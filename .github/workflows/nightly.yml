@@ -7,7 +7,14 @@
 #
 # The release is a normal release (not a prerelease): the updater reads /releases/latest,
 # which skips prereleases. The version is the project's (minus "-dev") plus
-# "-nightly.<UTC time>", the tag is "v<version>", the asset ends in "-windows.exe".
+# "-nightly.<UTC time>", the tag is "v<version>".
+#
+# Assets: PixelTowerDefense-windows.zip (exe + pck, for a first download), PixelTowerDefense.pck
+# (the game, a few MB) and PixelTowerDefense-engine.exe (the Godot engine, ~100 MB). The updater
+# always takes the pck and takes the engine only when its SHA-256 differs from the running exe.
+# The exported exe is the same byte for byte while Godot and the preset's exe options stay the
+# same, so keep application/file_version and product_version fixed (not the nightly version):
+# changing them per build would make every update download the engine.
 name: Nightly build
 
 on:
@@ -103,11 +110,16 @@ jobs:
       - name: Export
         if: steps.changes.outputs.build == 'true'
         run: |
-          mkdir -p builds
+          mkdir -p builds release
           "$HOME/godot/godot" --headless --path . --import || true
-          "$HOME/godot/godot" --headless --path . --export-release "Windows" builds/PixelTowerDefense-windows.exe
-          ls -la builds
-          test -s builds/PixelTowerDefense-windows.exe
+          "$HOME/godot/godot" --headless --path . --export-release "Windows" builds/PixelTowerDefense.exe
+          test -s builds/PixelTowerDefense.exe
+          test -s builds/PixelTowerDefense.pck
+          (cd builds && zip -9 ../release/PixelTowerDefense-windows.zip PixelTowerDefense.exe PixelTowerDefense.pck)
+          cp builds/PixelTowerDefense.pck release/PixelTowerDefense.pck
+          cp builds/PixelTowerDefense.exe release/PixelTowerDefense-engine.exe
+          ls -la builds release
+          sha256sum release/*
 
       - name: Publish release
         if: steps.changes.outputs.build == 'true'
@@ -119,7 +131,8 @@ jobs:
           {
             echo "Nightly build $VERSION."
             echo
-            echo "Download PixelTowerDefense-windows.exe, put it in a folder of its own (not Program Files) and run it. Later builds install from Settings > Check for updates."
+            echo "Download PixelTowerDefense-windows.zip, unzip it into a folder of its own (not Program Files) and run PixelTowerDefense.exe. Keep PixelTowerDefense.pck next to it. Later builds install from Settings > Check for updates, usually as a download of a few MB."
+            echo "The .pck and -engine.exe files are for the in-game updater."
             echo "Needs a GPU with Vulkan. Windows may warn that the app is unrecognized: More info > Run anyway."
             echo
             echo "Changes:"
@@ -129,7 +142,8 @@ jobs:
               git log --no-merges --format="- %s" -20
             fi
           } > notes.md
-          gh release create "v$VERSION" builds/PixelTowerDefense-windows.exe \
+          gh release create "v$VERSION" release/PixelTowerDefense-windows.zip \
+            release/PixelTowerDefense.pck release/PixelTowerDefense-engine.exe \
             --title "Nightly $VERSION" --notes-file notes.md --target "$(git rev-parse HEAD)" --latest
 
       - name: Remove old nightlies
