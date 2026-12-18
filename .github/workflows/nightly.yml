@@ -1,0 +1,137 @@
+# Nightly build: exports the Windows game and publishes it as a GitHub release, which the
+# in-game updater (game/update/updater.gd) picks up. Runs only by hand for now (Actions tab >
+# Nightly build > Run workflow); it skips the build when main has no new commits since the
+# last release, unless "force" is ticked. To run it every night, put the schedule back:
+#   schedule:
+#     - cron: "0 9 * * *" # 09:00 UTC every day
+#
+# The release is a normal release (not a prerelease): the updater reads /releases/latest,
+# which skips prereleases. The version is the project's (minus "-dev") plus
+# "-nightly.<UTC time>", the tag is "v<version>", the asset ends in "-windows.exe".
+name: Nightly build
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even if nothing changed since the last release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.8"
+  KEEP_RELEASES: 14
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Tags too, to compare with the last release.
+
+      - name: Anything new since the last release?
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last_tag=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
+          echo "last_tag=$last_tag" >> "$GITHUB_OUTPUT"
+          if [ -n "$last_tag" ] && [ "$(git rev-list -n 1 "$last_tag")" = "$(git rev-parse HEAD)" ] \
+              && [ "${{ inputs.force }}" != "true" ]; then
+            echo "No new commits since $last_tag: skipping."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Version number
+        if: steps.changes.outputs.build == 'true'
+        id: version
+        run: |
+          base=$(sed -n 's/^config\/version="\([0-9.]*\).*"/\1/p' project.godot)
+          version="${base}-nightly.$(date -u +%Y%m%d%H%M)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          sed -i "s/^config\/version=.*/config\/version=\"$version\"/" project.godot
+          # Editor plugins (MCP toolkit, GUT) aren't needed to export.
+          sed -i 's/^enabled=PackedStringArray(.*)/enabled=PackedStringArray()/' project.godot
+          grep -n "config/version\|^enabled=" project.godot
+
+      - name: Cache Godot and export templates
+        if: steps.changes.outputs.build == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-stable
+
+      - name: Install Godot
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          if [ ! -f "$HOME/godot/godot" ]; then
+            mkdir -p "$HOME/godot"
+            curl -fsSL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+            unzip -q /tmp/godot.zip -d /tmp/godot
+            mv /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 "$HOME/godot/godot"
+            chmod +x "$HOME/godot/godot"
+          fi
+          if [ ! -f "$templates/windows_release_x86_64.exe" ]; then
+            mkdir -p "$templates"
+            curl -fsSL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+            unzip -q /tmp/templates.tpz -d /tmp/templates
+            mv /tmp/templates/templates/* "$templates/"
+          fi
+          "$HOME/godot/godot" --version
+
+      - name: Export
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          mkdir -p builds
+          "$HOME/godot/godot" --headless --path . --import || true
+          "$HOME/godot/godot" --headless --path . --export-release "Windows" builds/PixelTowerDefense-windows.exe
+          ls -la builds
+          test -s builds/PixelTowerDefense-windows.exe
+
+      - name: Publish release
+        if: steps.changes.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          LAST_TAG: ${{ steps.changes.outputs.last_tag }}
+        run: |
+          {
+            echo "Nightly build $VERSION."
+            echo
+            echo "Download PixelTowerDefense-windows.exe, put it in a folder of its own (not Program Files) and run it. Later builds install from Settings > Check for updates."
+            echo "Needs a GPU with Vulkan. Windows may warn that the app is unrecognized: More info > Run anyway."
+            echo
+            echo "Changes:"
+            if [ -n "$LAST_TAG" ]; then
+              git log --no-merges --format="- %s" "$LAST_TAG"..HEAD
+            else
+              git log --no-merges --format="- %s" -20
+            fi
+          } > notes.md
+          gh release create "v$VERSION" builds/PixelTowerDefense-windows.exe \
+            --title "Nightly $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+
+      - name: Remove old nightlies
+        if: steps.changes.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            -q "sort_by(.createdAt) | reverse | .[${KEEP_RELEASES}:] | .[].tagName" |
+          while read -r tag; do
+            [[ "$tag" == *nightly* ]] && gh release delete "$tag" --cleanup-tag --yes
+          done

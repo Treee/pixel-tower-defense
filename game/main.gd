@@ -325,6 +325,13 @@ func _show_resources() -> void:
 	hud.show_tool_cost(BuildingCatalog.GENERATOR, buildings.placement_cost(BuildingCatalog.GENERATOR))
 
 
+## Developer tools (the debug panel with cheats, map and spawn tools; the bot; the noise overlay)
+## work in the editor and in builds exported with the custom feature "dev_tools". Player builds
+## leave them out.
+static func dev_tools() -> bool:
+	return OS.has_feature("editor") or OS.has_feature("dev_tools")
+
+
 static func _num(value: float) -> String:
 	return String.num(value, 1).trim_suffix(".0")
 
@@ -442,6 +449,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().reload_current_scene()
 	elif event.is_action_pressed("toggle_debug"):
 		debug_overlay.visible = not debug_overlay.visible
+	elif not dev_tools():
+		return # Player builds stop here: the keys below are developer tools.
 	elif event.is_action_pressed("toggle_bot"):
 		bot_player.set_active(not bot_player.active)
 	elif event.is_action_pressed("toggle_lighting"):

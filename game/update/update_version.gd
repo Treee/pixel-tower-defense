@@ -1,0 +1,71 @@
+class_name UpdateVersion
+extends RefCounted
+## Build numbers and GitHub releases for the in-game updater (static, unit tested).
+##
+## A build's version is `application/config/version`: "0.1.0" for a plain release,
+## "0.1.0-nightly.202612170300" for a nightly (the number is the build's UTC time,
+## YYYYMMDDHHMM), and anything with "dev" in it (like the project's own "0.1.0-dev") for a
+## build run from the editor, which never updates. A release's tag is the version with a
+## leading "v". The downloadable game is the release asset whose name ends in ASSET_SUFFIX.
+
+const ASSET_SUFFIX: String = "-windows.exe"
+## A plain release outranks every nightly with the same major.minor.patch.
+const PLAIN_RELEASE: int = 1 << 62
+
+
+## True for builds that can't be compared (editor runs, empty or unreadable versions).
+static func is_dev(version: String) -> bool:
+	return version.is_empty() or version.contains("dev") or parse(version).is_empty()
+
+
+## [major, minor, patch, nightly] or [] when the text isn't a version. A leading "v" is allowed.
+static func parse(version: String) -> Array[int]:
+	var text: String = version.strip_edges().trim_prefix("v")
+	var nightly: int = PLAIN_RELEASE
+	var dash: int = text.find("-")
+	if dash >= 0:
+		var suffix: String = text.substr(dash + 1)
+		text = text.substr(0, dash)
+		if not suffix.begins_with("nightly.") or not suffix.trim_prefix("nightly.").is_valid_int():
+			return []
+		nightly = suffix.trim_prefix("nightly.").to_int()
+	var parts: PackedStringArray = text.split(".")
+	if parts.size() != 3:
+		return []
+	var out: Array[int] = []
+	for part: String in parts:
+		if not part.is_valid_int():
+			return []
+		out.append(part.to_int())
+	out.append(nightly)
+	return out
+
+
+## True when `latest` is a newer build than `current`. Dev or unreadable versions never are.
+static func is_newer(latest: String, current: String) -> bool:
+	if is_dev(latest) or is_dev(current):
+		return false
+	var a: Array[int] = parse(latest)
+	var b: Array[int] = parse(current)
+	for i: int in a.size():
+		if a[i] != b[i]:
+			return a[i] > b[i]
+	return false
+
+
+## The game download in a GitHub release (the API's JSON as a Dictionary), or {} if none.
+## Returns {name, url, size}.
+static func pick_asset(release: Dictionary) -> Dictionary:
+	var assets: Array = release.get("assets", []) as Array
+	for asset: Variant in assets:
+		if asset is not Dictionary:
+			continue
+		var entry: Dictionary = asset as Dictionary
+		var asset_name: String = str(entry.get("name", ""))
+		if asset_name.ends_with(ASSET_SUFFIX):
+			return {
+				"name": asset_name,
+				"url": str(entry.get("browser_download_url", "")),
+				"size": int(entry.get("size", 0)),
+			}
+	return {}

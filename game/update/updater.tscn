@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/update/updater.gd" id="1_script"]
+
+[node name="Updater" type="Node"]
+process_mode = 3
+script = ExtResource("1_script")
+
+[node name="ReleaseRequest" type="HTTPRequest" parent="."]
+timeout = 15.0
+
+[node name="DownloadRequest" type="HTTPRequest" parent="."]
+use_threads = true
