@@ -36,16 +36,16 @@ const RANGES: Array[float] = [20.0, 28.0, 34.0, 10.0, 12.0, 0.0, 0.0, 14.0]
 const SIGHTS: Array[float] = [29.0, 41.0, 21.0, 19.0, 21.0, 27.0, 15.0, 19.0]
 ## Shots a full magazine holds, and shots one build power of ammo brings (before the Ammo
 ## efficiency upgrade; 2026-12-13: 2x dearer than before the economy rework, after a first
-## try at 2.5x starved the links). An extractor uses the same fields
-## for its rubble store and the rubble one shipment carries. 0 for other utility buildings.
+## try at 2.5x starved the links). An extractor and a transmitter (2026-12-18: it picks up
+## piles) use the same fields for their rubble store and the rubble one shipment carries.
 ## Rough damage per second of each turret kind at base (gun 1 every 0.25 s, railgun 3 every
 ## 1.5 s through several, mortar blasts, pulse 0.6 every 0.5 s to all near): only to size enemy
 ## buildings to the player's power (DenDirector), not used in combat. Flame: 0.75 every
 ## 0.25 s to every ground enemy in its cone, plus the fire it leaves.
 const BASE_DPS: Array[float] = [4.0, 2.0, 4.0, 1.2, 3.0]
 ## The mortar held 4 until 2026-12-15 (user: it shot once or twice, then waited for ammo).
-const MAGAZINES: Array[float] = [40.0, 8.0, 8.0, 12.0, 24.0, 0.0, 0.0, 40.0]
-const AMMO_PER_PACKET: Array[float] = [5.0, 1.0, 0.5, 1.5, 2.5, 0.0, 0.0, 5.0]
+const MAGAZINES: Array[float] = [40.0, 8.0, 8.0, 12.0, 24.0, 40.0, 0.0, 40.0]
+const AMMO_PER_PACKET: Array[float] = [5.0, 1.0, 0.5, 1.5, 2.5, 5.0, 0.0, 5.0]
 ## Bit per agent kind the turret may target (swarm, medium, digger, flyer). Flames can't
 ## reach flyers.
 const WHITELISTS: Array[int] = [0xF, 0xE, 0xF, 0xF, 0x7, 0, 0, 0]
@@ -63,7 +63,7 @@ const DESCRIPTIONS: Array[String] = [
 	"Slow area blast; also breaks terrain into rubble",
 	"Damages everything close around it",
 	"Sprays a short cone of flame: burns every ground enemy in it and sets the ground under them on fire; can't hit flyers",
-	"Extends the network: links to the core or other transmitters in reach",
+	"Extends the network: links to the core or other transmitters in reach, and picks up rubble and ore lying within its link range",
 	"Burns rubble into build power for blueprints",
 	"Siphons loose rubble piles in its square; T cycles Gather, Cut marked (stone you marked with the Mark tool, 9) and Clear all (every stone and ore pixel in its square)",
 ]
@@ -71,3 +71,9 @@ const DESCRIPTIONS: Array[String] = [
 
 static func is_turret(kind: int) -> bool:
 	return kind >= 0 and kind < TURRET_KINDS
+
+
+## Kinds that pick up piles into a store the network ships to the core: extractors and
+## (2026-12-18) transmitters.
+static func has_store(kind: int) -> bool:
+	return kind == EXTRACTOR or kind == TRANSMITTER

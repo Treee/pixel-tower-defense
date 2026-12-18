@@ -49,9 +49,9 @@ func test_a_railgun_beam_pierces_a_whole_line() -> void:
 
 
 func test_a_railgun_beam_bores_partway_into_rock() -> void:
-	# A stone block behind the target. One shot's rock budget (3, fading to nothing over the
-	# 28 px beam) eats about 5 of its 7 pixels on the beam's row: the near face goes, the far
-	# side stays.
+	# A stone block behind the target. One shot's rock power (18, fading to nothing over the
+	# 28 px beam, each pixel dearer than the last: see RAIL_ROCK_POWER) breaks 1-3 of the 7 pixels
+	# on the beam's row: the near face goes, the far side stays.
 	await start_game()
 	world.paint(Vector2i(core_at + ROCK_CENTER), ROCK_RADIUS, PixelMaterial.STONE)
 	await get_tree().physics_frame
@@ -69,7 +69,7 @@ func test_a_railgun_beam_bores_partway_into_rock() -> void:
 	gut.p("rock row after one shot: %s (%d bored)" % [ground, bored])
 	assert_ne(ground[0], PixelMaterial.STONE, "the near face was bored")
 	assert_eq(ground[ground.size() - 1], PixelMaterial.STONE, "the far side still stands")
-	assert_between(bored, 3, ground.size() - 2, "one shot bored partway in")
+	assert_between(bored, 1, 3, "one shot bored a few pixels in")
 
 
 func test_a_gun_kills_a_line_one_by_one() -> void:

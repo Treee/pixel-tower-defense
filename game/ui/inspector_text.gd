@@ -54,7 +54,7 @@ static func meters(info: BuildingInfo) -> Array[Array]:
 		rows.append(["Health", info.hp, info.max_hp, "%d / %d" % [ceili(info.hp), roundi(info.max_hp)]])
 	if info.has_ammo:
 		rows.append(["Ammo", info.ammo, maxf(info.magazine, 1.0), "%d / %d" % [floori(info.ammo), roundi(info.magazine)]])
-	if info.has_mode:
+	if info.has_store:
 		rows.append(["Rubble", info.store_rubble, maxf(info.store_cap, 1.0), "%d / %d" % [floori(info.store_rubble), floori(info.store_cap)]])
 		rows.append(["Ore", info.store_ore, maxf(info.store_cap, 1.0), "%d / %d" % [floori(info.store_ore), floori(info.store_cap)]])
 	if info.has_level:
@@ -78,6 +78,8 @@ static func hover_lines(info: BuildingInfo) -> PackedStringArray:
 		lines.append("Level %d%s" % [info.level, " (max)" if info.next_xp <= 0.0 else ""])
 	if info.has_mode:
 		lines.append("%s · %d rubble, %d ore held" % [info.mode_names[info.mode], floori(info.store_rubble), floori(info.store_ore)])
+	elif info.has_store:
+		lines.append("%d rubble, %d ore held" % [floori(info.store_rubble), floori(info.store_ore)])
 	if info.has_output:
 		lines.append("%s build power/s" % num(info.power_rate))
 	if info.is_relay:

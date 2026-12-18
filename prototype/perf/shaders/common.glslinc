@@ -217,6 +217,16 @@ uint rock_cell(ivec2 size, ivec2 g) {
 	return drops_base(size) + side * side + 1u + c.y * side + c.x;
 }
 uint rock_noise(uint m) { return m == M_ORE ? ROCK_NOISE_ORE : ROCK_NOISE_STONE; }
+// Rock wear (user, 2026-12-18: turrets dig the rock the player marks): a stone or ore cell's life
+// byte holds the damage it has taken, ROCK_WEAR_PER_HP life units per point; it breaks into a
+// pile of ROCK_YIELD units (rubble or ore bits) once worn through. Ore is harder than stone.
+const float ROCK_WEAR_PER_HP = 16.0;
+const float ROCK_HP_STONE = 4.0;
+const float ROCK_HP_ORE = 8.0;
+const uint ROCK_YIELD = 1u;
+float rock_hp(uint m) { return m == M_ORE ? ROCK_HP_ORE : ROCK_HP_STONE; }
+// Share of its hit points a rock cell has lost (0 whole, near 1 about to break).
+float rock_wear(uint c) { return float(life_of(c)) / (ROCK_WEAR_PER_HP * rock_hp(mat_of(c))); }
 struct Variant {
 	float max_hp;
 	float speed; // Pixels per second at agent speed scale 1.

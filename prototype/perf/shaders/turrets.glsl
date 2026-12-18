@@ -98,7 +98,7 @@ layout(push_constant, std430) uniform Params {
 	float damage_scale[5];
 	float rate_scale[5];
 	float range_scale[5];
-	float pad_end;
+	uint dig; // 1 = idle turrets dig marked rock (off in the perf spiral).
 } p;
 
 float height_at(ivec2 q) {
@@ -177,23 +177,55 @@ float segment_distance(vec2 q, vec2 a, vec2 b) {
 	return distance(q, a + ab * t);
 }
 
-// Railgun rock budget (DESIGN.md, "Underground world"): the beam bores through rock with a budget
-// equal to the shot's damage. Each rock pixel uses its hardness; the budget fades linearly to
-// nothing at the beam's full length, so a long shot barely scratches the far wall. Bored rock
-// breaks into one unit of debris (stone: rubble, ore: ore bits). Bedrock stops the beam.
-const float RAIL_STONE_COST = 0.3;
-const float RAIL_ORE_COST = 0.6;
+// Wears stone or ore cell [param q] (read as [param c]) by [param amount] damage (rock_wear),
+// or breaks it into a pile once worn through. Compare-and-swap, so of two turrets hitting the
+// same pixel at once only one changes it. True when it broke.
+bool wear_rock(ivec2 q, uint c, float amount) {
+	uint m = mat_of(c);
+	if ((m != M_STONE && m != M_ORE) || amount <= 0.0) {
+		return false;
+	}
+	float worn = float(life_of(c)) + amount * ROCK_WEAR_PER_HP;
+	bool broke = worn >= rock_hp(m) * ROCK_WEAR_PER_HP;
+	uint want = broke ? make_cell(m == M_ORE ? M_ORE_BITS : M_RUBBLE, ROCK_YIELD, shade_of(c))
+		: (c & ~0xFF00u) | (clamp(uint(worn), life_of(c) + 1u, 255u) << 8);
+	if (imageAtomicCompSwap(world, q, c, want) != c) {
+		return false;
+	}
+	if (broke) {
+		atomicAdd(stats[rock_cell(p.world_size, q)], rock_noise(m)); // Breaking rock is loud.
+	}
+	return broke;
+}
+
+// Hit points a rock cell has left before it breaks.
+float rock_hp_left(uint c) {
+	return rock_hp(mat_of(c)) - float(life_of(c)) / ROCK_WEAR_PER_HP;
+}
+
+// Railgun penetration (user, 2026-12-18): the beam carries rock power, the shot's damage times
+// RAIL_ROCK_POWER, which fades linearly to nothing at the beam's full length. Each rock pixel it
+// meets costs the hit points that pixel has left, and every pixel already bored makes the next
+// one dearer by RAIL_DISSIPATE (the 3rd costs 2x at 0.5): a beam pierces a few pixels, never a
+// long tunnel. When the power left can't break a pixel it wears it with what is left and stops
+// there. The same rule holds for combat and dig shots, so how far a shot gets is predictable.
+// Bored rock breaks into a pile (ROCK_YIELD). Bedrock stops the beam.
+const float RAIL_ROCK_POWER = 6.0;
+const float RAIL_DISSIPATE = 0.5;
 
 // Walks the railgun beam from [param from] (eye height [param eye]) toward [param target]
 // (aim height [param aim]) for up to [param max_len] px and returns where it stops. Up to the
 // target it follows the sight line; past it the beam runs level at the aim height, so on flat
 // ground it reaches full range. Ground rising above the beam (a ledge) stops it; rock uses up
-// [param budget] and is chipped into debris.
-float rail_beam(vec2 from, float eye, vec2 target, float aim, float max_len, float budget) {
+// the rock power of a shot of [param damage] (see RAIL_ROCK_POWER).
+// With [param marked_only] (a dig shot) the beam also stops at the first rock that isn't marked.
+float rail_beam(vec2 from, float eye, vec2 target, float aim, float max_len, float damage, bool marked_only) {
+	float power = damage * RAIL_ROCK_POWER;
 	float len = distance(from, target);
 	vec2 dir = (target - from) / max(len, 1e-3);
 	float slope = len < 1.0 ? 0.0 : (aim - eye) / len;
 	float spent = 0.0;
+	float bored = 0.0; // Rock pixels the beam has gone through.
 	int steps = int(max_len);
 	for (int i = 1; i <= steps; i++) {
 		float s = float(i);
@@ -211,12 +243,19 @@ float rail_beam(vec2 from, float eye, vec2 target, float aim, float max_len, flo
 			return s - 1.0;
 		}
 		if (m == M_STONE || m == M_ORE) {
-			spent += m == M_ORE ? RAIL_ORE_COST : RAIL_STONE_COST;
-			if (spent > budget * (1.0 - s / max_len)) {
+			if (marked_only && !is_marked(c)) {
 				return s - 1.0;
 			}
-			imageStore(world, q, uvec4(make_cell(m == M_ORE ? M_ORE_BITS : M_RUBBLE, 1u, shade_of(c))));
-			atomicAdd(stats[rock_cell(p.world_size, q)], rock_noise(m)); // Boring rock is loud.
+			float dearer = 1.0 + RAIL_DISSIPATE * bored;
+			float left = power * (1.0 - s / max_len) - spent;
+			float need = rock_hp_left(c) * dearer;
+			if (left < need) {
+				wear_rock(q, c, left / dearer); // What is left only wears it.
+				return s - 1.0;
+			}
+			wear_rock(q, c, rock_hp_left(c) + 0.01);
+			spent += need;
+			bored += 1.0;
 		}
 	}
 	return max_len;
@@ -328,6 +367,137 @@ void consider(uint ai, Turret t, float edge, float reach, float own_h, bool need
 	best_factor = factor;
 }
 
+// --- Digging (user, 2026-12-18) ----------------------------------------------------------
+// A turret with no enemy to shoot digs the rock the player marked, each kind its own way: the
+// gun chips one pixel, the railgun bores a line, the mortar's shell cracks an area of the face,
+// the pulse cracks every exposed marked pixel around it; the flame doesn't dig. A dig shot costs
+// a shot of ammo like any other. Only the exposed face is hit: what a sight line from the
+// turret reaches first. Broken rock drops a pile (see ROCK_YIELD) for transmitters to pick up.
+// Rays per idle scan: the first along the last direction that found rock (the record's ore
+// field, which turrets don't otherwise use), the rest at random angles.
+const int DIG_RAYS = 4;
+const float DIG_JITTER = 0.15; // Radians either side of the remembered direction.
+// A mortar shell's damage to each marked rock pixel within its blast radius of the impact.
+const float MORTAR_ROCK_DAMAGE = 3.0;
+const vec3 DIG_SPARK = vec3(1.0, 0.8, 0.45);
+
+// Hits rock cell [param q] for [param amount] damage if it is marked stone or ore (wear_rock).
+// True when it broke.
+bool hit_rock(ivec2 q, float amount) {
+	uint c = imageLoad(world, q).r;
+	return is_marked(c) && wear_rock(q, c, amount);
+}
+
+// Walks a sight line from [param from] (eye height [param eye]) at [param ang] for up to
+// [param reach] px. True when the first rock it meets is marked: [param face] is that pixel and
+// [param before] the last open point in front of it. Rising ground or unmarked rock: false.
+bool dig_ray(vec2 from, float eye, float ang, float reach, out ivec2 face, out vec2 before) {
+	vec2 dir = vec2(cos(ang), sin(ang));
+	before = from;
+	face = ivec2(-1);
+	for (int i = 1; i <= int(reach); i++) {
+		vec2 at = from + dir * float(i);
+		ivec2 q = ivec2(at);
+		if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, p.world_size))) {
+			return false;
+		}
+		uint c = imageLoad(world, q).r;
+		if (is_opaque(mat_of(c))) {
+			face = q;
+			return mat_of(c) != M_BEDROCK && is_marked(c);
+		}
+		if (height_at(q) > eye) {
+			return false;
+		}
+		before = at;
+	}
+	return false;
+}
+
+// True when rock pixel [param q] touches open ground on a side (part of the face).
+bool exposed(ivec2 q) {
+	const ivec2 SIDES[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+	for (int k = 0; k < 4; k++) {
+		ivec2 n = clamp(q + SIDES[k], ivec2(0), p.world_size - 1);
+		if (!is_solid(mat_of(imageLoad(world, n).r))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// The pulse's dig: cracks every exposed marked rock pixel within its range. True if any.
+bool pulse_dig(Turret t, float damage) {
+	int r = int(t.range);
+	ivec2 c = ivec2(t.pos);
+	bool any_hit = false;
+	for (int y = -r; y <= r; y++) {
+		for (int x = -r; x <= r; x++) {
+			ivec2 q = c + ivec2(x, y);
+			if (x * x + y * y > r * r || any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, p.world_size))) {
+				continue;
+			}
+			uint cell = imageLoad(world, q).r;
+			uint m = mat_of(cell);
+			if ((m == M_STONE || m == M_ORE) && is_marked(cell) && exposed(q)) {
+				hit_rock(q, damage);
+				any_hit = true;
+			}
+		}
+	}
+	return any_hit;
+}
+
+// An idle gun, railgun or mortar looks for a marked face in range and shoots it. True if it
+// fired (the caller spends the shot and starts the cooldown).
+bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale) {
+	if (t.kind == T_FLAME) {
+		return false; // Fire doesn't dig (until the Sprayer: see DESIGN.md).
+	}
+	float eye = own_h + EYE_HEIGHT;
+	ivec2 face;
+	vec2 before;
+	float ang = 0.0;
+	bool found = false;
+	for (int k = 0; k < DIG_RAYS && !found; k++) {
+		uint hk = hash3(idx, p.frame, uint(k) + 4441u);
+		ang = k == 0 ? t.ore + (rand01(hk) - 0.5) * 2.0 * DIG_JITTER : rand01(hk) * 6.2831853;
+		found = dig_ray(t.pos, eye, ang, t.range, face, before);
+	}
+	if (!found) {
+		return false;
+	}
+	t.ore = mod(ang, 6.2831853); // Kept positive: the ore field is clamped at 0 each tick.
+	vec2 target = vec2(face) + 0.5;
+	if (t.kind == T_GUN) {
+		hit_rock(face, T_DAMAGE[T_GUN] * damage_scale);
+		draw_line(t.pos, target, vec3(1.0, 0.95, 0.6));
+		plot(face, DIG_SPARK);
+	} else if (t.kind == T_RAIL) {
+		float beam = rail_beam(t.pos, eye, target, eye, t.range, T_DAMAGE[T_RAIL] * damage_scale, true);
+		draw_line(t.pos, t.pos + normalize(target - t.pos) * beam, vec3(0.6, 1.0, 1.0));
+	} else if (t.kind == T_MORTAR) {
+		// The shell lands on the face: every marked rock pixel within the blast radius cracks.
+		float blast_r = 2.24 * damage_scale;
+		int br = int(ceil(blast_r));
+		ivec2 g0 = ivec2(before);
+		for (int y = -br; y <= br; y++) {
+			for (int x = -br; x <= br; x++) {
+				ivec2 g = g0 + ivec2(x, y);
+				if (float(x * x + y * y) > blast_r * blast_r || any(lessThan(g, ivec2(0)))
+						|| any(greaterThanEqual(g, p.world_size))) {
+					continue;
+				}
+				hit_rock(g, MORTAR_ROCK_DAMAGE * damage_scale);
+				if (rand01(hash3(idx, p.frame, uint(y * 17 + x) + 991u)) < 0.4) {
+					plot(g, DIG_SPARK);
+				}
+			}
+		}
+	}
+	return true;
+}
+
 void main() {
 	uint idx = gl_GlobalInvocationID.x;
 	if (idx >= p.turret_count) {
@@ -343,9 +513,9 @@ void main() {
 	bool dark = building_status[idx * 2u + STATUS_DARK] > p.frame;
 	t.timer -= p.dt * (chilled ? CHILL_RATE : 1.0);
 	// Ammo delivered by the network arrives here (the CPU wrote it before this tick).
-	// Extractors only ever get shipments taken out, and their store can be upgraded past the
+	// Extractors and transmitters only ever get shipments taken out, and their store can be upgraded past the
 	// magazine field (extract.glsl caps it), so only turrets clamp to the magazine.
-	float cap = t.kind == T_EXTRACTOR ? 1e9 : t.magazine * p.magazine_scale;
+	float cap = t.kind >= T_UTILITY ? 1e9 : t.magazine * p.magazine_scale;
 	t.ammo = clamp(t.ammo + t.ammo_add, 0.0, cap);
 	// XP a mortar earned from its blasts and their fire (credited by the agents pass).
 	if (p.frozen == 0u && t.kind < T_UTILITY) {
@@ -433,9 +603,11 @@ void main() {
 				hits++;
 			}
 		}
-		// No one in range: wait a moment before scanning again (idle scans dominate the cost).
-		t.timer = hits > 0u ? cooldown : IDLE_RETRY * (0.75 + 0.5 * rand01(h));
-		if (hits > 0u) {
+		// No one in range: crack marked rock around it, or wait a moment before scanning again
+		// (idle scans dominate the cost).
+		bool dug = hits == 0u && p.dig != 0u && pulse_dig(t, T_DAMAGE[T_PULSE] * damage_scale);
+		t.timer = hits > 0u || dug ? cooldown : IDLE_RETRY * (0.75 + 0.5 * rand01(h));
+		if (hits > 0u || dug) {
 			t.ammo -= 1.0;
 			for (int k = 0; k < 16; k++) {
 				float ang = float(k) * 0.3927;
@@ -472,7 +644,13 @@ void main() {
 		}
 	}
 	if (best == 0xFFFFFFFFu) {
-		t.timer = IDLE_RETRY * (0.75 + 0.5 * rand01(h)); // Nothing in range: rescan shortly.
+		// Nothing in range: dig marked rock if there is a face in reach, else rescan shortly.
+		if (p.dig != 0u && dig_shot(t, idx, own_h, damage_scale)) {
+			t.timer = cooldown * (0.9 + 0.2 * rand01(h));
+			t.ammo -= 1.0;
+		} else {
+			t.timer = IDLE_RETRY * (0.75 + 0.5 * rand01(h));
+		}
 		t.range = turrets[idx].range;
 		turrets[idx] = t;
 		return;
@@ -490,7 +668,7 @@ void main() {
 		float aim = height_at(ivec2(target)) + target_lift(agents[best]);
 		float beam = t.range * best_factor;
 		if (p.use_sight != 0u) {
-			beam = rail_beam(t.pos, eye, target, aim, beam, T_DAMAGE[T_RAIL] * damage_scale * best_factor);
+			beam = rail_beam(t.pos, eye, target, aim, beam, T_DAMAGE[T_RAIL] * damage_scale * best_factor, false);
 		}
 		vec2 end = t.pos + normalize(target - t.pos + vec2(1e-5)) * beam;
 		for (int by = lo.y; by <= hi.y; by++) {

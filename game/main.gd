@@ -131,7 +131,7 @@ func _ready() -> void:
 	gpu_world.drops_seen.connect(_on_drops_seen)
 	gpu_world.sight_read.connect(bot_player.set_visibility) # The real picture, also with fog off.
 	gpu_world.sight_read.connect(_tell_dens)
-	gpu_world.transmitter_preview_range = buildings.link_range
+	gpu_world.link_range = buildings.link_range
 	gpu_world.tick_stats.connect(_on_tick_stats)
 	day_cycle.light_changed.connect(gpu_world.set_light)
 	day_cycle.light_changed.connect(_on_light_changed)
@@ -539,6 +539,8 @@ func _on_debug_cheat(cheat: StringName) -> void:
 			run_state.heal_core()
 		&"next_wave":
 			wave_director.skip_break()
+		&"unlock_all":
+			run_state.unlock_all()
 
 
 # The map picked in the debug map builder (MapSetup outlives the scene reload a new map
@@ -686,7 +688,7 @@ func _on_upgrade_changed(track: int, level: int) -> void:
 	var value: float = UpgradeCatalog.scale(track, level)
 	match track:
 		UpgradeCatalog.LINK_RANGE:
-			gpu_world.transmitter_preview_range = buildings.network.link_range
+			gpu_world.link_range = buildings.network.link_range
 		UpgradeCatalog.EXTRACTOR_REACH:
 			gpu_world.extractor_reach_scale = value
 		UpgradeCatalog.SIGHT_RANGE:

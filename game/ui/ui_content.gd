@@ -86,7 +86,8 @@ static func tool_description(tool_id: int, price: int, locked: bool) -> String:
 		BuildController.TOOL_WALL:
 			lines.append("Paint walls: 1 rubble per stroke.")
 		BuildController.TOOL_MARK:
-			lines.append("Drag to mark stone and ore for mining; right drag clears marks.")
+			lines.append("Drag to mark stone and ore to dig; right drag clears marks.")
+			lines.append("Turrets with no enemy to shoot dig the marked rock in their sight (a shot of ammo each); transmitters pick up what drops.")
 			lines.append("Extractors in Cut marked mine only marked cells (Clear all ignores marks).")
 		_:
 			lines.append(BuildingCatalog.DESCRIPTIONS[tool_id] + ".")

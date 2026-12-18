@@ -64,6 +64,14 @@ func test_an_extractor_has_modes_and_stores() -> void:
 	assert_gt(info.store_cap, 0.0)
 
 
+func test_a_transmitter_has_a_pickup_store_but_no_modes() -> void:
+	var info: BuildingInfo = _buildings.info(_built(BuildingCatalog.TRANSMITTER))
+	assert_true(info.has_store, "it picks up piles into a store")
+	assert_false(info.has_mode)
+	assert_gt(info.store_cap, 0.0)
+	assert_eq(InspectorText.meters(info)[0][0], "Rubble", "the store shows as meters")
+
+
 func test_the_core_is_a_relay_with_overdrive_and_queues() -> void:
 	var gun: int = _buildings.buy(AT, BuildingCatalog.GUN)
 	var info: BuildingInfo = _buildings.info(Network.CORE)

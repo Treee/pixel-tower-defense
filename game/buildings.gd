@@ -613,11 +613,13 @@ func _info(slot: int, queues: Array[Dictionary]) -> BuildingInfo:
 		result.mode = mode_of(slot)
 		result.mode_names = PackedStringArray(EXTRACTOR_MODE_NAMES)
 		result.description = EXTRACTOR_MODE_DESCRIPTIONS[result.mode]
+	if BuildingCatalog.has_store(kind):
+		result.has_store = true
 		var held: Vector2 = _store.get(slot, Vector2.ZERO)
 		result.store_rubble = held.x
 		result.store_ore = held.y
 		result.store_cap = store_size()
-	elif kind == BuildingCatalog.TRANSMITTER:
+	if kind == BuildingCatalog.TRANSMITTER:
 		result.has_level = true
 		result.xp_unit = "packets relayed"
 		result.xp = _xp.get(slot, 0.0)
@@ -799,7 +801,7 @@ func _process(delta: float) -> void:
 		_dispatch(slot, network.relay_of(slot), generator_packet_rate * _rate_scale * _boost(), delta)
 	FrameCosts.add(&"buildings_dispatch", cost_start)
 	cost_start = Time.get_ticks_usec()
-	_run_extractors(delta)
+	_ship_stores(delta)
 	FrameCosts.add(&"buildings_extractors", cost_start)
 	cost_start = Time.get_ticks_usec()
 	_move_packets(delta)
@@ -996,11 +998,11 @@ func _boost() -> float:
 	return overdrive_boost if overdrive else 1.0
 
 
-# Connected extractors ship their stores to the core, ore first: a full packet as soon as
+# Connected extractors and transmitters ship their stores to the core, ore first: a full packet as soon as
 # there is one, a part load only after extractor_ship_wait, so link slots carry full loads.
 # Shipped goods leave the store at once (a negative delivery on the GPU), so they are never
 # counted twice.
-func _run_extractors(delta: float) -> void:
+func _ship_stores(delta: float) -> void:
 	var per_packet: float = BuildingCatalog.AMMO_PER_PACKET[BuildingCatalog.EXTRACTOR]
 	for slot: int in _store:
 		var held: Vector2 = _store[slot]
@@ -1019,7 +1021,8 @@ func _run_extractors(delta: float) -> void:
 			if not ships_ore and not (_store[slot].x >= full or (waited and _store[slot].x >= 1.0)):
 				break # Nothing full yet: keep filling.
 			var amount: float = minf(floorf(_store[slot].y if ships_ore else _store[slot].x), full)
-			if not _launch(slot, Network.CORE, Cargo.ORE if ships_ore else Cargo.RUBBLE, amount, "Extractors"):
+			var source: String = "Extractors" if layout.kind_of(slot) == BuildingCatalog.EXTRACTOR else "Transmitters"
+			if not _launch(slot, Network.CORE, Cargo.ORE if ships_ore else Cargo.RUBBLE, amount, source):
 				_charge[slot] = 1.0 # No route or the first link is full: wait.
 				break
 			_use_units(units)
@@ -1322,7 +1325,7 @@ func _deliver_power(slot: int, amount: int) -> void:
 			_ammo[slot] = 0.0 # Built empty: it asks for ammo next.
 			if not _xp.has(slot):
 				_xp[slot] = 0.0 # A rebuilt ruin keeps its XP.
-		elif layout.kind_of(slot) == BuildingCatalog.EXTRACTOR:
+		elif BuildingCatalog.has_store(layout.kind_of(slot)):
 			_store[slot] = Vector2.ZERO
 			_gathered_at[slot] = _clock
 		_emit_built(slot)

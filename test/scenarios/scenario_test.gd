@@ -46,6 +46,9 @@ var _followed: ProbeResult.Enemy
 var acted: Array[Array] = []
 ## Game seconds since start_game.
 var game_time: float = 0.0
+## Set before start_game to keep the run's turret locks (only for testing the locks
+## themselves); otherwise every turret starts unlocked.
+var keep_locks: bool = false
 
 
 ## Starts a fresh game on a blank map, or with [param blank] false on the slice's cocoon map
@@ -91,6 +94,9 @@ func start_game(blank: bool = true, waves_on: bool = false, configure: Callable 
 	if not waves_on:
 		waves.set_sandbox(true)
 	main.set_time(false, 1.0)
+	# Tests check behavior, not progression (user, 2026-12-18): every turret is usable.
+	if not keep_locks:
+		run_state.unlock_all()
 	Engine.max_fps = MAX_FPS
 	# The map is generated on the GPU; placement needs the first masks (about a second).
 	var ready: bool = await run_until(func() -> bool: return main.masks.is_ready(), 10.0)
@@ -104,6 +110,7 @@ func after_each() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 	MapSetup.clear()
+	keep_locks = false
 	Engine.time_scale = 1.0
 
 
@@ -260,10 +267,10 @@ func _on_tick_stats(damage: int, killed: int, rubble_in: int, _alive: int, _ore:
 func _on_probe_read(result: ProbeResult) -> void:
 	if _followed == null or result.follow_asked != _followed.index:
 		return
-	var enemy: ProbeResult.Enemy = result.followed
+	var seen: ProbeResult.Enemy = result.followed
 	# A dead enemy's slot can hold a new one later: the seed tells them apart.
-	var same: bool = enemy != null and enemy.agent_seed == _followed.agent_seed
-	followed_hp.append(enemy.hp if same else 0.0)
-	if not same or enemy.hp <= 0.0:
+	var same: bool = seen != null and seen.agent_seed == _followed.agent_seed
+	followed_hp.append(seen.hp if same else 0.0)
+	if not same or seen.hp <= 0.0:
 		world.probe_follow = -1
 		_followed = null

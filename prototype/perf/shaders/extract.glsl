@@ -1,7 +1,8 @@
 #[compute]
 #version 450
 // Extractors work the ground in a square around them (reach = half the side, so cuts tile
-// cleanly): one workgroup per building slot.
+// cleanly): one workgroup per building slot. Transmitters (user, 2026-12-18: they pick up what
+// turrets break) gather like an extractor in Gather mode, in a circle of the link range.
 // - Always: siphons loose debris piles in reach at a steady rate (units per second, not
 //   pixels): rubble into the rubble store (the ammo field), ore bits into the ore store. A pile
 //   is drained a few units at a time and shrinks until it's gone. Essence shards are siphoned
@@ -41,8 +42,8 @@ layout(push_constant, std430) uniform Params {
 	float stone_ore_chance; // Extract: chance that a ground stone pixel also yields one ore.
 	float reach_scale; // Upgrade: multiplies every extractor's reach (its range field).
 	float store_scale; // Upgrade: multiplies every extractor's store size (its magazine field).
+	float pickup_reach; // Transmitters: radius they gather in (the link range).
 	uint pad0;
-	uint pad1;
 } p;
 
 // Extract mode only takes a pixel when this random roll passes, so it picks spots all over
@@ -77,10 +78,11 @@ void main() {
 		return;
 	}
 	Turret t = turrets[idx];
-	if (t.kind != T_EXTRACTOR || is_wrecked(t) || building_status[idx * 2u + STATUS_DARK] > p.frame) {
+	bool picker = t.kind == T_TRANSMITTER;
+	if ((t.kind != T_EXTRACTOR && !picker) || is_wrecked(t) || building_status[idx * 2u + STATUS_DARK] > p.frame) {
 		return; // The whole group returns together, so the barriers below are safe.
 	}
-	bool cutting = t.mode >= 1u;
+	bool cutting = !picker && t.mode >= 1u;
 	bool clearing = t.mode == 2u;
 	float store = t.magazine * p.store_scale;
 	uint rubble_room = uint(max(store - t.ammo, 0.0));
@@ -115,12 +117,14 @@ void main() {
 		essence_got = 0u;
 	}
 	barrier();
-	// The reach is a square: every cell within r of the extractor's cell on both axes.
-	int r = int(ceil(t.range * p.reach_scale));
+	// The reach is a square: every cell within r of the extractor's cell on both axes; a
+	// transmitter's is the circle inside its square.
+	int r = int(ceil(picker ? p.pickup_reach : t.range * p.reach_scale));
 	int side = 2 * r + 1;
 	for (int i = int(gl_LocalInvocationIndex); i < side * side; i += 64) {
 		ivec2 g = ivec2(t.pos) + ivec2(i % side - r, i / side - r);
-		if (any(lessThan(g, ivec2(0))) || any(greaterThanEqual(g, p.size))) {
+		ivec2 off = g - ivec2(t.pos);
+		if (any(lessThan(g, ivec2(0))) || any(greaterThanEqual(g, p.size)) || (picker && dot(off, off) > r * r)) {
 			continue;
 		}
 		uint c = imageLoad(world, g).r;

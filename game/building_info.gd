@@ -55,10 +55,12 @@ var level_bonus: String = ""
 ## What XP counts, e.g. "damage dealt" or "packets relayed".
 var xp_unit: String = ""
 
-## Extractors: mode and stores.
+## Extractors: mode.
 var has_mode: bool = false
 var mode: int = 0
 var mode_names: PackedStringArray = PackedStringArray()
+## Extractors and transmitters: what they picked up and hold until it ships to the core.
+var has_store: bool = false
 var store_rubble: float = 0.0
 var store_ore: float = 0.0
 var store_cap: float = 0.0
@@ -96,7 +98,7 @@ func is_low_ammo() -> bool:
 
 
 func is_store_full() -> bool:
-	return has_mode and store_cap > 0.0 and (store_rubble >= store_cap or store_ore >= store_cap)
+	return has_store and store_cap > 0.0 and (store_rubble >= store_cap or store_ore >= store_cap)
 
 
 ## The one line that says how it is doing, most urgent first.

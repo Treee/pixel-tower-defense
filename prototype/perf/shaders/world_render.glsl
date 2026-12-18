@@ -164,6 +164,11 @@ void main() {
 	if (is_marked(c) && (m == M_STONE || m == M_ORE) && (g.x + g.y) % 4 < 2) {
 		col = mix(col, PAL_MARK, 0.4);
 	}
+	// Rock being dug: dark cracks spread over it as it wears (rock_wear).
+	if ((m == M_STONE || m == M_ORE) && life_of(c) > 0u
+			&& rand01(hash3(uint(g.x), uint(g.y), 31u)) < rock_wear(c) * 0.8) {
+		col *= 0.55;
+	}
 	// Terrain: bare ground gets lighter with height; steep cliff faces show as rock.
 	float h = height_at(g);
 	float hx = height_at(g + ivec2(1, 0)) - height_at(g - ivec2(1, 0));

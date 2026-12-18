@@ -56,6 +56,7 @@ func test_generators_cost_more_each() -> void:
 
 
 func test_locked_turrets_cant_be_built() -> void:
+	keep_locks = true
 	await start_game()
 	var locked: int = -1
 	for kind: int in BuildingCatalog.TURRET_KINDS:

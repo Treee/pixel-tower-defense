@@ -46,6 +46,15 @@ func reset() -> void:
 	core_hp_changed.emit(core_hp, core_max_hp)
 
 
+## Cheat for tests and playtests (user, 2026-12-18: tests check behavior, so every turret must
+## be usable): unlocks every turret kind without paying.
+func unlock_all() -> void:
+	for track: int in UpgradeCatalog.count():
+		if UpgradeCatalog.is_unlock(track) and _levels[track] == 0:
+			_levels[track] = 1
+			upgrade_changed.emit(track, 1)
+
+
 func upgrade_level(track: int) -> int:
 	return _levels[track] if track < _levels.size() else 0
 

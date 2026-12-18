@@ -50,6 +50,7 @@ const CHEATS: Array[Array] = [
 	[&"add_ore", "+200 ore"],
 	[&"heal_core", "Heal core"],
 	[&"next_wave", "Next wave"],
+	[&"unlock_all", "Unlock all turrets"],
 ]
 
 ## The Map and Spawns tabs (main connects to their signals).

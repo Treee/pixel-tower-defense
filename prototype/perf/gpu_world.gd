@@ -317,8 +317,9 @@ var _sim_time: float = 0.0
 # Placement preview drawn by the render pass: x, y = turret position, z = base range,
 # w = PREVIEW_* mode.
 var _preview: Vector4 = Vector4.ZERO
-## Radius shown when placing a transmitter (its link range; set by the game).
-var transmitter_preview_range: float = 24.0
+## Transmitters' link range (set by the game): the radius shown when placing one and the
+## circle each picks up piles in (extract.glsl).
+var link_range: float = 24.0
 
 var _turrets_dirty: bool = false
 # Player turret records waiting for upload, by slot. Only changed slots are uploaded, so the
@@ -1083,7 +1084,7 @@ func set_preview(at: Vector2, kind: int) -> void:
 		_preview = Vector4.ZERO
 		return
 	if kind == BuildingCatalog.TRANSMITTER:
-		_preview = Vector4(at.x, at.y, transmitter_preview_range, PREVIEW_FLAT)
+		_preview = Vector4(at.x, at.y, link_range, PREVIEW_FLAT)
 		return
 	var mode: int = PREVIEW_SIGHT
 	if kind == BuildingCatalog.MORTAR:
@@ -1400,7 +1401,7 @@ func _gpu_frame(tick: TickInput) -> void:
 			ceili(tick.turrets / 256.0), 1)
 	if tick.turrets > 0:
 		_dispatch(list, _p_turrets, _set_turrets, _push([ws, ws, bins, bin_px, bin_cap, tick.turrets, _frame, tick.dt,
-			int(line_of_sight), int(tick.view_only), hazard_scale, magazine_scale] + turret_damage_scale + turret_rate_scale + turret_range_scale + [0.0]),
+			int(line_of_sight), int(tick.view_only), hazard_scale, magazine_scale] + turret_damage_scale + turret_rate_scale + turret_range_scale + [int(not use_turret_spiral)]),
 			ceili(tick.turrets / 64.0), 1)
 	# Light the finished picture (or copy it through when lighting is off). First the light map:
 	# gather what glows, blur it across, then down.
@@ -1425,7 +1426,7 @@ func _gpu_frame(tick: TickInput) -> void:
 		if not use_turret_spiral and tick.turrets > 0:
 			_dispatch(list, _p_extract, _set_extract, _push([ws, ws, tick.turrets, siphon_rate * extract_speed_scale / Engine.physics_ticks_per_second, _frame,
 				maxi(roundi(grind_every / extract_speed_scale), 1), maxi(roundi(ore_every / extract_speed_scale), 1),
-				stone_ore_chance, extractor_reach_scale, extractor_store_scale]), tick.turrets, 1)
+				stone_ore_chance, extractor_reach_scale, extractor_store_scale, link_range]), tick.turrets, 1)
 		if collect_radius > 0.0:
 			_dispatch(list, _p_collect, _set_collect, _push([ws, ws, collect_radius, collect_rate, _frame]),
 				world_groups, world_groups)

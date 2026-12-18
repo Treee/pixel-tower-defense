@@ -37,6 +37,8 @@ bool is_wrecked(Turret t) {
 // Utility buildings (transmitter, generator, extractor) share the buffer: drawn and used as fog
 // viewers, never fire. Kinds from T_UTILITY up. An extractor's ammo field is its rubble store.
 #define T_UTILITY 5u
+// A transmitter's ammo and ore fields are its pickup store (rubble, ore), like an extractor's.
+#define T_TRANSMITTER 5u
 #define T_EXTRACTOR 7u
 const float T_RANGE[5] = float[5](48.0, 90.0, 120.0, 20.0, 24.0);
 // Perf-test sight radii (the slice sets sight per kind from TurretCatalog.SIGHTS).
