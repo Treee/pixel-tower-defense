@@ -1,0 +1,269 @@
+class_name ScenarioTest
+extends GutTest
+## Base for scenario tests (2026-12-16): the whole game (main.tscn, GPU world included) started
+## on a fixed map and seed, changed through PlayerActions like a player would, and checked in
+## game time. Needs a window (the GPU sim needs a renderer), so these run apart from the
+## headless unit tests: see run_scenarios.ps1 in this folder.
+##
+## A test: `await start_game()`, act (place, spawn...), `await run_for(seconds)` or
+## `await run_until(...)`, then assert. Waves are off unless asked for (sandbox), the bot is
+## off, and the game runs at 1x, at most MAX_FPS frames a second.
+##
+## Maps are blank unless a test asks for the slice's cocoon map (user, 2026-12-16): flat empty
+## ground everywhere (the core's hollow covers the whole map), no water, ore, tunnels or dens,
+## so only what the test puts there matters.
+
+const MAIN_SCENE: String = "res://game/main.tscn"
+## Flat land with nothing on it; with BLANK_HOLLOW the whole map is cleared ground.
+const BLANK_TERRAIN: TerrainSettings = preload("res://test/scenarios/blank_terrain.tres")
+## A hollow reaching past the corners of the 512 px map.
+const BLANK_HOLLOW: float = 400.0
+## Frame cap for scenario runs (user, 2026-12-16): with --fixed-fps 60 that is 2x real time.
+const MAX_FPS: int = 120
+## The cocoon map's seed and the run's seed when a test doesn't pick its own.
+const MAP_SEED: int = 4242
+const RUN_SEED: int = 777
+
+var main: Main
+var actions: PlayerActions
+var buildings: Buildings
+var run_state: RunState
+var waves: WaveDirector
+var world: GpuWorld
+var core_at: Vector2
+## Totals from the world's per-tick stats since the game started.
+var kills: int = 0
+var core_damage: int = 0
+var picked_rubble: int = 0
+## Kills of each tick that had any, oldest first: several enemies killed by one shot show as
+## one entry.
+var kill_ticks: Array[int] = []
+## The HP of the enemy picked with follow_enemy, every tick the probe saw it, oldest first
+## (the last entry is 0 or less once it died).
+var followed_hp: Array[float] = []
+var _followed: ProbeResult.Enemy
+## Every action taken through PlayerActions: [action, details].
+var acted: Array[Array] = []
+## Game seconds since start_game.
+var game_time: float = 0.0
+
+
+## Starts a fresh game on a blank map, or with [param blank] false on the slice's cocoon map
+## (rock, tunnel, dens; [param hollow] overrides its hollow, world px). [param waves_on] keeps
+## the wave timer; [param configure] gets main before it enters the tree (before its _ready),
+## to change exports such as den or nest counts.
+func start_game(blank: bool = true, waves_on: bool = false, configure: Callable = Callable(),
+		hollow: float = -1.0, map_seed: int = MAP_SEED, run_seed: int = RUN_SEED) -> void:
+	MapSetup.clear()
+	MapSetup.map_seed = map_seed
+	MapSetup.run_seed = run_seed
+	MapSetup.hollow = BLANK_HOLLOW if blank else hollow
+	if blank:
+		MapSetup.terrain = BLANK_TERRAIN
+	BotPlayer.stay_on = false
+	var scene: PackedScene = load(MAIN_SCENE)
+	main = scene.instantiate()
+	if blank:
+		var dens: DenDirector = main.get_node("DenDirector") as DenDirector
+		dens.min_dens = 0
+		dens.max_dens = 0
+	if configure.is_valid():
+		configure.call(main)
+	add_child(main)
+	actions = main.player_actions
+	buildings = main.buildings
+	run_state = main.run_state
+	waves = main.wave_director
+	world = main.gpu_world
+	core_at = Vector2(world.world_size, world.world_size) * 0.5
+	kills = 0
+	core_damage = 0
+	picked_rubble = 0
+	kill_ticks.clear()
+	followed_hp.clear()
+	_followed = null
+	acted.clear()
+	game_time = 0.0
+	world.tick_stats.connect(_on_tick_stats)
+	world.probe_read.connect(_on_probe_read)
+	actions.acted.connect(func(action: StringName, details: Dictionary) -> void: acted.append([action, details]))
+	main.bot_player.set_active(false)
+	if not waves_on:
+		waves.set_sandbox(true)
+	main.set_time(false, 1.0)
+	Engine.max_fps = MAX_FPS
+	# The map is generated on the GPU; placement needs the first masks (about a second).
+	var ready: bool = await run_until(func() -> bool: return main.masks.is_ready(), 10.0)
+	assert_true(ready, "the world masks arrived")
+
+
+func after_each() -> void:
+	if is_instance_valid(main):
+		main.queue_free()
+		main = null
+		await get_tree().process_frame
+		await get_tree().process_frame
+	MapSetup.clear()
+	Engine.time_scale = 1.0
+
+
+# --- Time ---------------------------------------------------------------------------------
+
+## Lets [param seconds] of game time pass (scaled by the game speed; run with --fixed-fps for
+## repeatable steps).
+func run_for(seconds: float) -> void:
+	var left: float = seconds
+	while left > 0.0:
+		await get_tree().process_frame
+		var step: float = get_process_delta_time()
+		left -= step
+		game_time += step
+
+
+## Lets one frame pass (1/60 game second at 1x with --fixed-fps 60).
+func next_frame() -> void:
+	await get_tree().process_frame
+	game_time += get_process_delta_time()
+
+
+## Runs until [param done] returns true or [param max_seconds] of game time pass; returns
+## whether it came true.
+func run_until(done: Callable, max_seconds: float) -> bool:
+	var left: float = max_seconds
+	while not done.call():
+		if left <= 0.0:
+			return false
+		await get_tree().process_frame
+		var step: float = get_process_delta_time()
+		left -= step
+		game_time += step
+	return true
+
+
+## Runs for [param seconds] of game time and returns the CPU cost per part (FrameCosts) and
+## the real frame time of every frame in it.
+func measure(seconds: float) -> FrameStats:
+	var stats: FrameStats = FrameStats.new()
+	var left: float = seconds
+	var last_usec: int = Time.get_ticks_usec()
+	while left > 0.0:
+		await get_tree().process_frame
+		var now: int = Time.get_ticks_usec()
+		stats.add(FrameCosts.last, now - last_usec)
+		last_usec = now
+		var step: float = get_process_delta_time()
+		left -= step
+		game_time += step
+	return stats
+
+
+# --- Acting and setting up ----------------------------------------------------------------
+
+## Builds a [param kind] at [param offset] from the core through PlayerActions (rules and
+## costs as for the player); returns the slot or BuildingLayout.NO_BUILDING.
+func build_at(offset: Vector2, kind: int) -> int:
+	return actions.build(core_at + offset, kind)
+
+
+## Puts a [param kind] at [param offset] from the core and finishes it at once, free: for
+## setting a scene up, not for testing costs.
+func place_built(offset: Vector2, kind: int) -> int:
+	var at: Vector2 = (core_at + offset).floor() + Vector2(0.5, 0.5)
+	if not actions.can_place(at):
+		return BuildingLayout.NO_BUILDING
+	var slot: int = buildings.place(at, kind)
+	buildings.debug_complete(slot)
+	return slot
+
+
+## Spawns [param count] enemies of [param variant] at [param offset] from the core (at wave
+## [param level]'s HP).
+func spawn(variant: EnemyVariant, count: int, offset: Vector2, level: int = 1) -> void:
+	world.spawn_custom(variant, waves.plan_for(level).hp_scale, count, GpuWorld.SpawnMode.POINT, core_at + offset)
+
+
+## Spawns one [param variant] made still (it never moves: a target) exactly at [param offset]
+## from the core (at wave [param level]'s HP), and waits for the tick that puts it there.
+## Spawn spots are one per tick, so each still enemy takes its own call.
+func spawn_still(variant: EnemyVariant, offset: Vector2, level: int = 1) -> void:
+	variant.still = true
+	spawn(variant, 1, offset.floor() + Vector2(0.5, 0.5), level)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## Follows the enemy at [param offset] from the core (it must be in sight) with the world probe,
+## like a clicked enemy card: from then on [member followed_hp] gets its HP every tick.
+## Returns whether an enemy was found there.
+func follow_enemy(offset: Vector2, max_seconds: float = 3.0) -> bool:
+	main.probe_by_mouse = false # The test aims the probe now.
+	_followed = null
+	followed_hp.clear()
+	world.probe_follow = -1
+	world.probe_at = core_at + offset.floor() + Vector2(0.5, 0.5)
+	world.probing = true
+	var found: Array[ProbeResult.Enemy] = []
+	var look: Callable = func(result: ProbeResult) -> void:
+		if result.hovered != null and found.is_empty():
+			found.append(result.hovered)
+	world.probe_read.connect(look)
+	var seen: bool = await run_until(func() -> bool: return not found.is_empty(), max_seconds)
+	world.probe_read.disconnect(look)
+	world.probing = false
+	if seen:
+		_followed = found[0]
+		world.probe_follow = _followed.index
+	return seen
+
+
+## The damage of each hit the followed enemy took so far (drops in its HP between ticks).
+func followed_hits() -> Array[float]:
+	var hits: Array[float] = []
+	for i: int in range(1, followed_hp.size()):
+		var lost: float = followed_hp[i - 1] - followed_hp[i]
+		if lost > 0.001:
+			hits.append(lost)
+	return hits
+
+
+## An enemy variant: [param kind] (EnemyCatalog), [param element] (ElementCatalog), and its body
+## [param size] in px (0 = the kind's own size; bigger bodies have more HP).
+static func enemy(kind: int = EnemyCatalog.SWARM, element: int = ElementCatalog.NONE, size: int = 0) -> EnemyVariant:
+	var variant: EnemyVariant = EnemyVariant.new(kind)
+	variant.element = element
+	if size > 0:
+		variant.size = size
+	return variant
+
+
+## The actions of one name taken so far (their details).
+func actions_named(action: StringName) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for entry: Array in acted:
+		if entry[0] == action:
+			found.append(entry[1])
+	return found
+
+
+func rubble() -> int:
+	return run_state.amount_of(ResourceCatalog.RUBBLE)
+
+
+func _on_tick_stats(damage: int, killed: int, rubble_in: int, _alive: int, _ore: int, _acid_ate: int) -> void:
+	kills += killed
+	if killed > 0:
+		kill_ticks.append(killed)
+	core_damage += damage
+	picked_rubble += rubble_in
+
+
+func _on_probe_read(result: ProbeResult) -> void:
+	if _followed == null or result.follow_asked != _followed.index:
+		return
+	var enemy: ProbeResult.Enemy = result.followed
+	# A dead enemy's slot can hold a new one later: the seed tells them apart.
+	var same: bool = enemy != null and enemy.agent_seed == _followed.agent_seed
+	followed_hp.append(enemy.hp if same else 0.0)
+	if not same or enemy.hp <= 0.0:
+		world.probe_follow = -1
+		_followed = null

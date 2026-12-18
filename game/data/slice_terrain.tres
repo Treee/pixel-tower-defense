@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="TerrainSettings" format=3 uid="uid://4p1mpwyat5kc"]
+
+[ext_resource type="Script" uid="uid://cw61gv2e3mmw1" path="res://game/data/terrain_settings.gd" id="1_terrain"]
+
+[resource]
+script = ExtResource("1_terrain")
+cocoon_size = 0.8
+tunnel_count = 1
+tunnel_width = 40.0

@@ -1,0 +1,582 @@
+#[compute]
+#version 450
+// Runs every turret: cooldown, targeting through the spatial grid, firing and drawing.
+// Damage goes into the per-agent damage buffer with atomics (many turrets may hit one agent);
+// the agents pass applies it next tick. Mortars drop BLAST into the world, so the material
+// sim handles their area damage and terrain destruction.
+// High ground: shooting down a tier adds range and damage, shooting up takes it away. Guns
+// and railguns need line of sight over the height map; mortars lob over hills; pulses hit
+// everything close around them.
+#include "common.glslinc"
+#include "turret_common.glslinc"
+
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, r32ui) uniform restrict uimage2D world;
+layout(set = 0, binding = 2, rgba8) uniform restrict writeonly image2D color_out;
+
+struct Agent {
+	vec2 pos;
+	vec2 dir;
+	float hp;
+	uint kind;
+	uint seed;
+	uint variant; // Its slot in the variant table.
+};
+layout(set = 0, binding = 3, std430) restrict readonly buffer Agents {
+	Agent agents[];
+};
+// Enemy variants: each hit is scaled by the target's resist to the turret's damage type.
+layout(set = 0, binding = 15, std430) restrict readonly buffer Variants {
+	uint spawn_counts[VARIANT_SLOTS];
+	Variant variants[];
+};
+// Damage types (the columns of Variant.resist), one per turret kind: gun bludgeon, railgun
+// pierce, mortar blast (applied in the agents pass), pulse area.
+#define DT_BLUDGEON 0
+#define DT_PIERCE 1
+#define DT_AREA 3
+layout(set = 0, binding = 4, std430) restrict buffer Damage {
+	uint damage[];
+};
+layout(set = 0, binding = 5, std430) restrict readonly buffer BinCounts {
+	uint bin_counts[];
+};
+layout(set = 0, binding = 6, std430) restrict readonly buffer BinItems {
+	uint bin_items[];
+};
+layout(set = 0, binding = 7, std430) restrict buffer Turrets {
+	Turret turrets[];
+};
+layout(set = 0, binding = 8, rg32f) uniform restrict readonly image2D height;
+// Fog of war: bit 0 ground visible, bit 1 air visible (see fog_sight.glsl).
+layout(set = 0, binding = 9, r32ui) uniform restrict readonly uimage2D vis;
+// XP from blast and fire damage per turret slot, in hundredths (credited by the agents pass to
+// the mortar whose blast it was); this pass moves it into the turret record.
+layout(set = 0, binding = 11, std430) restrict buffer XpGain {
+	uint xp_gain[];
+};
+
+// Damage enemies did to each building this tick, in thousandths of HP (atomic adds from the
+// agents pass); the CPU writes repairs here as negative amounts before the tick. Moved into
+// the record's wear and zeroed by this pass.
+layout(set = 0, binding = 12, std430) restrict buffer BuildingDamage {
+	int building_damage[];
+};
+
+// Chill and EMP frames per building, written by the agents pass (STATUS_CHILL in common.glslinc).
+layout(set = 0, binding = 17, std430) restrict readonly buffer BuildingStatus {
+	uint building_status[];
+};
+
+// Per-tick counters (see agents.glsl); this pass adds only the rock its rail beams bore
+// (rock_cell in common.glslinc).
+layout(set = 0, binding = 22, std430) restrict buffer Stats {
+	uint stats[];
+};
+
+// Mortar blasts this pass fired (read by the agents pass to credit blast and fire damage).
+layout(set = 0, binding = 13, std430) restrict buffer Blasts {
+	uint blast_head;
+	uint blast_pad[7];
+	Blast blasts[];
+};
+
+layout(push_constant, std430) uniform Params {
+	ivec2 world_size;
+	uint bins;
+	uint bin_px;
+	uint bin_cap;
+	uint turret_count;
+	uint frame;
+	float dt;
+	uint use_sight; // 0 = turrets see through hills (perf comparison).
+	uint frozen; // 1 = the game is paused: only draw the buildings.
+	float hazard_scale; // Multiplies fire and acid damage to buildings (grows with the waves).
+	float magazine_scale; // Upgrade: every turret holds this many times its magazine field.
+	// Combat upgrades, one multiplier per turret kind (gun, rail, mortar, pulse, flame): damage
+	// (the mortar: blast radius), fire rate (divides the cooldown) and range.
+	float damage_scale[5];
+	float rate_scale[5];
+	float range_scale[5];
+	float pad_end;
+} p;
+
+float height_at(ivec2 q) {
+	return imageLoad(height, clamp(q, ivec2(0), p.world_size - 1)).r;
+}
+bool blocks_sight(ivec2 q) {
+	return is_opaque(mat_of(imageLoad(world, clamp(q, ivec2(0), p.world_size - 1)).r));
+}
+#include "sight.glslinc"
+
+// Damage per second to a building from each burning or acid cell in its footprint (7x7), before
+// hazard_scale. Checked every HAZARD_EVERY ticks per building (staggered), to keep it cheap.
+const float FIRE_BURN = 0.25;
+const float ACID_BURN = 0.1;
+const uint HAZARD_EVERY = 4u;
+
+// Damage per second from fire and acid on the ground under [param t]'s footprint.
+float hazard_damage(Turret t) {
+	ivec2 c = ivec2(t.pos);
+	float burn = 0.0;
+	for (int y = -FOOTPRINT_HALF; y <= FOOTPRINT_HALF; y++) {
+		for (int x = -FOOTPRINT_HALF; x <= FOOTPRINT_HALF; x++) {
+			uint m = mat_of(imageLoad(world, clamp(c + ivec2(x, y), ivec2(0), p.world_size - 1)).r);
+			burn += m == M_FIRE ? FIRE_BURN : (m == M_ACID ? ACID_BURN : 0.0);
+		}
+	}
+	return burn;
+}
+
+// Reload speed while chilled by a frost enemy, and the looks of chilled and dark buildings.
+const float CHILL_RATE = 0.5;
+const vec3 FROST_TINT = vec3(0.6, 0.85, 1.0);
+const vec3 SPARK_COLOR = vec3(1.0, 1.0, 0.6);
+
+// Sight checks per scan at most: a turret whose candidates are all hidden would otherwise
+// ray-march every one of them. Past the cap it gives up and rescans shortly.
+const int MAX_SIGHT_CHECKS = 4;
+
+// Seconds an idle turret waits before scanning again (jittered so scans spread across ticks).
+const float IDLE_RETRY = 0.1;
+
+// Building icons, 5x5: bit (y * 5 + x) set = glyph pixel in the kind color; the rest of the
+// body is a dim fill of that color. Gun: plus barrel; railgun: three rails; mortar: ring and
+// dot; pulse: diamond rings; transmitter: X mast; generator: bolt; extractor: corner teeth.
+// Mirrored from BuildingCatalog.GLYPHS (the UI's icons use the same masks): keep both in sync.
+const uint GLYPHS[8] = uint[8](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u, 28869179u);
+
+// [param tag] says what drew the pixel (TAG_* in common.glslinc): beams and rings glow.
+void plot(ivec2 q, vec3 col, float tag) {
+	if (q.x >= 0 && q.y >= 0 && q.x < p.world_size.x && q.y < p.world_size.y) {
+		imageStore(color_out, q, vec4(col, tag));
+	}
+}
+void plot(ivec2 q, vec3 col) {
+	plot(q, col, TAG_GLOW);
+}
+
+void draw_line(vec2 a, vec2 b, vec3 col) {
+	int steps = int(distance(a, b));
+	for (int i = 0; i <= steps; i++) {
+		plot(ivec2(mix(a, b, float(i) / float(max(steps, 1)))), col);
+	}
+}
+
+// Damages an agent with [param hp] left by [param amount] of damage type [param dt] (scaled by
+// its variant's resist); returns the XP it earns (the damage dealt, capped at hp).
+float hit(uint agent_index, float amount, int dt, float hp) {
+	float dealt = amount * variants[agents[agent_index].variant].resist[dt];
+	atomicAdd(damage[agent_index], uint(dealt * 1000.0));
+	return clamp(hp, 0.0, dealt);
+}
+
+float segment_distance(vec2 q, vec2 a, vec2 b) {
+	vec2 ab = b - a;
+	float t = clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
+	return distance(q, a + ab * t);
+}
+
+// Railgun rock budget (DESIGN.md, "Underground world"): the beam bores through rock with a budget
+// equal to the shot's damage. Each rock pixel uses its hardness; the budget fades linearly to
+// nothing at the beam's full length, so a long shot barely scratches the far wall. Bored rock
+// breaks into one unit of debris (stone: rubble, ore: ore bits). Bedrock stops the beam.
+const float RAIL_STONE_COST = 0.3;
+const float RAIL_ORE_COST = 0.6;
+
+// Walks the railgun beam from [param from] (eye height [param eye]) toward [param target]
+// (aim height [param aim]) for up to [param max_len] px and returns where it stops. Up to the
+// target it follows the sight line; past it the beam runs level at the aim height, so on flat
+// ground it reaches full range. Ground rising above the beam (a ledge) stops it; rock uses up
+// [param budget] and is chipped into debris.
+float rail_beam(vec2 from, float eye, vec2 target, float aim, float max_len, float budget) {
+	float len = distance(from, target);
+	vec2 dir = (target - from) / max(len, 1e-3);
+	float slope = len < 1.0 ? 0.0 : (aim - eye) / len;
+	float spent = 0.0;
+	int steps = int(max_len);
+	for (int i = 1; i <= steps; i++) {
+		float s = float(i);
+		ivec2 q = ivec2(from + dir * s);
+		if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, p.world_size))) {
+			return s - 1.0;
+		}
+		float beam_h = s < len ? eye + slope * s : aim;
+		if (height_at(q) > beam_h) {
+			return s - 1.0;
+		}
+		uint c = imageLoad(world, q).r;
+		uint m = mat_of(c);
+		if (m == M_BEDROCK) {
+			return s - 1.0;
+		}
+		if (m == M_STONE || m == M_ORE) {
+			spent += m == M_ORE ? RAIL_ORE_COST : RAIL_STONE_COST;
+			if (spent > budget * (1.0 - s / max_len)) {
+				return s - 1.0;
+			}
+			imageStore(world, q, uvec4(make_cell(m == M_ORE ? M_ORE_BITS : M_RUBBLE, 1u, shade_of(c))));
+			atomicAdd(stats[rock_cell(p.world_size, q)], rock_noise(m)); // Boring rock is loud.
+		}
+	}
+	return max_len;
+}
+
+// Flame: the cone's half angle (cosine), the life of the fire it leaves (bursts above LONG_FIRE
+// burn down at half speed: about 2 s), the chance per enemy hit that the ground under it lights,
+// and how close to its own body it never lights (its 7x7 footprint and a bit).
+const float FLAME_CONE_COS = 0.94; // ~20 degrees either side.
+const uint FLAME_FIRE_LIFE = 130u;
+const float FLAME_IGNITE = 0.5;
+const float FLAME_SAFE = 4.5;
+
+// Fire damage: like standing in fire, scaled by the enemy's fire factor (color.a).
+float hit_fire(uint agent_index, float amount, float hp) {
+	float dealt = amount * variants[agents[agent_index].variant].color.a;
+	atomicAdd(damage[agent_index], uint(dealt * 1000.0));
+	return clamp(hp, 0.0, dealt);
+}
+
+// Lights the open ground under an enemy the flame hit (never right by the flame itself).
+void ignite(vec2 at, vec2 from, uint h) {
+	ivec2 g = ivec2(at);
+	if (distance(at, from) < FLAME_SAFE || rand01(h) > FLAME_IGNITE || any(lessThan(g, ivec2(0)))
+			|| any(greaterThanEqual(g, p.world_size))) {
+		return;
+	}
+	uint c = imageLoad(world, g).r;
+	uint m = mat_of(c);
+	if (m == M_EMPTY || m == M_SMOKE || m == M_GRASS || (m == M_FIRE && life_of(c) < FLAME_FIRE_LIFE)) {
+		imageStore(world, g, uvec4(make_cell(M_FIRE, FLAME_FIRE_LIFE, shade_of(c))));
+	}
+}
+
+// Turrets only shoot what someone can see: ground agents need visible ground, flyers
+// visible air.
+bool visible_at(vec2 q, uint kind) {
+	uint bit = kind == 3u ? 2u : 1u;
+	return (imageLoad(vis, clamp(ivec2(q), ivec2(0), p.world_size - 1)).r & bit) != 0u;
+}
+bool visible(Agent a) {
+	return visible_at(a.pos, a.kind);
+}
+
+bool targetable(Agent a, Turret t) {
+	return a.hp > 0.0 && ((t.whitelist >> a.kind) & 1u) != 0u && visible(a);
+}
+
+float target_lift(Agent a) {
+	return a.kind == 3u ? FLYER_HEIGHT : TARGET_HEIGHT;
+}
+
+// Bosses aren't in the bins: they sit on their own list after the bin counts (BOSS_SLOTS).
+uint boss_count() {
+	return min(bin_counts[p.bins * p.bins], BOSS_SLOTS);
+}
+uint boss_at(uint i) {
+	return bin_counts[p.bins * p.bins + 1u + i];
+}
+// How far inside an agent's body its edge is: bosses are in range once their edge is.
+float body_reach(Agent a) {
+	return 0.5 * float(body_size(variants[a.variant]));
+}
+
+// One candidate for a turret's target: replaces the best so far if it's targetable, in range
+// at its tier, better by the turret's rule (closest or strongest) and, when needed, in sight.
+// [param edge] is subtracted from its distance (a boss's half body).
+void consider(uint ai, Turret t, float edge, float reach, float own_h, bool needs_sight,
+		inout uint best, inout float best_dist, inout float best_hp, inout float best_factor, inout int sight_checks) {
+	Agent a = agents[ai];
+	vec2 d = a.pos - t.pos;
+	float dist_sq = dot(d, d);
+	// A big body (a boss) is seen and in range by its near edge, not only its center: it sticks
+	// out of a tunnel well before its center does.
+	vec2 near_edge = a.pos;
+	if (edge > 0.0) {
+		float center_dist = sqrt(dist_sq);
+		float dist = max(center_dist - edge, 0.0);
+		dist_sq = dist * dist;
+		near_edge = a.pos - d / max(center_dist, 1e-3) * min(edge, center_dist);
+	}
+	if (dist_sq > reach * reach || a.hp <= 0.0 || ((t.whitelist >> a.kind) & 1u) == 0u
+			|| !(visible(a) || (edge > 0.0 && visible_at(near_edge, a.kind)))) {
+		return;
+	}
+	bool better = t.mode == 0u
+		? dist_sq < best_dist
+		: (a.hp > best_hp || (a.hp == best_hp && dist_sq < best_dist));
+	if (!better) {
+		return;
+	}
+	float factor = high_ground_factor(own_h, height_at(ivec2(a.pos)));
+	if (dist_sq > t.range * t.range * factor * factor) {
+		return;
+	}
+	if (needs_sight) {
+		if (sight_checks >= MAX_SIGHT_CHECKS) {
+			return;
+		}
+		sight_checks++;
+		if (!can_see(t.pos, a.pos, target_lift(a))
+				&& (edge <= 0.0 || !can_see(t.pos, near_edge, target_lift(a)))) {
+			return;
+		}
+	}
+	best = ai;
+	best_dist = dist_sq;
+	best_hp = a.hp;
+	best_factor = factor;
+}
+
+void main() {
+	uint idx = gl_GlobalInvocationID.x;
+	if (idx >= p.turret_count) {
+		return;
+	}
+	Turret t = turrets[idx];
+	if (t.kind == T_NONE) {
+		building_damage[idx] = 0; // Bites that landed as it went don't carry over to the next one.
+		return; // Empty slot: the turret was sold.
+	}
+	// Frost nearby: the turret reloads at half speed. EMP: it goes dark for a few seconds.
+	bool chilled = building_status[idx * 2u + STATUS_CHILL] > p.frame;
+	bool dark = building_status[idx * 2u + STATUS_DARK] > p.frame;
+	t.timer -= p.dt * (chilled ? CHILL_RATE : 1.0);
+	// Ammo delivered by the network arrives here (the CPU wrote it before this tick).
+	// Extractors only ever get shipments taken out, and their store can be upgraded past the
+	// magazine field (extract.glsl caps it), so only turrets clamp to the magazine.
+	float cap = t.kind == T_EXTRACTOR ? 1e9 : t.magazine * p.magazine_scale;
+	t.ammo = clamp(t.ammo + t.ammo_add, 0.0, cap);
+	// XP a mortar earned from its blasts and their fire (credited by the agents pass).
+	if (p.frozen == 0u && t.kind < T_UTILITY) {
+		t.xp += float(atomicExchange(xp_gain[idx], 0u)) / 100.0;
+	}
+	// The second store: an extractor's ore.
+	t.ore = max(t.ore + t.ore_add, 0.0);
+	t.ammo_add = 0.0;
+	t.ore_add = 0.0;
+	// Bites from enemies and repairs from the CPU.
+	if (p.frozen == 0u) {
+		int bitten = atomicExchange(building_damage[idx], 0);
+		t.wear = clamp(t.wear + float(bitten) / 1000.0, 0.0, t.max_hp);
+		// Fire and acid on the ground under it.
+		if (t.max_hp > 0.0 && (p.frame + idx) % HAZARD_EVERY == 0u) {
+			float burn = hazard_damage(t) * p.hazard_scale * p.dt * float(HAZARD_EVERY);
+			t.wear = min(t.wear + burn, t.max_hp);
+		}
+	}
+	bool wrecked = is_wrecked(t);
+	bool empty = t.kind < T_UTILITY && t.ammo < 1.0;
+
+	// Body: the kind's 5x5 icon (see GLYPHS); the center turns red when out of ammo. A wrecked
+	// building goes dark until the CPU turns it into a ruin.
+	ivec2 c = ivec2(t.pos);
+	// Chilled buildings frost over; dark ones dim, with sparks crawling over them.
+	vec3 color = T_COLOR[t.kind] * (wrecked ? 0.3 : (dark ? 0.35 : 1.0));
+	if (chilled && !wrecked) {
+		color = mix(color, FROST_TINT, 0.55);
+	}
+	for (int y = 0; y < 5; y++) {
+		for (int x = 0; x < 5; x++) {
+			bool glyph = (GLYPHS[t.kind] & (1u << uint(y * 5 + x))) != 0u;
+			vec3 col = glyph ? color : color * 0.3;
+			if (dark && !wrecked && rand01(hash3(idx, p.frame / 4u, uint(y * 5 + x))) < 0.12) {
+				col = SPARK_COLOR;
+			}
+			if (x == 2 && y == 2 && empty) {
+				col = vec3(0.9, 0.15, 0.1);
+			}
+			plot(c + ivec2(x - 2, y - 2), col, TAG_BUILDING);
+		}
+	}
+	if (t.timer > 0.0 || t.kind >= T_UTILITY || empty || wrecked || dark || p.frozen != 0u) {
+		turrets[idx] = t; // Cooling down, a utility building (never fires), out of ammo, wrecked, dark or paused.
+		return;
+	}
+
+	int bin_px = int(p.bin_px);
+	t.range *= p.range_scale[t.kind]; // Only for this pass: the stored range stays the base.
+	uint level = level_of(t.xp);
+	float damage_scale = p.damage_scale[t.kind] * (1.0 + LEVEL_DAMAGE * float(level));
+	float cooldown = T_COOLDOWN[t.kind] / (p.rate_scale[t.kind] * (1.0 + LEVEL_RATE * float(level)));
+	// Pulses ignore high ground; shooters may reach further from a hill.
+	float reach = t.kind == T_PULSE ? t.range : t.range * MAX_HIGH_GROUND;
+	ivec2 lo = clamp(ivec2(t.pos - reach) / bin_px, ivec2(0), ivec2(int(p.bins) - 1));
+	ivec2 hi = clamp(ivec2(t.pos + reach) / bin_px, ivec2(0), ivec2(int(p.bins) - 1));
+	float range_sq = t.range * t.range;
+	float own_h = height_at(ivec2(t.pos));
+	bool needs_sight = t.kind != T_MORTAR && p.use_sight != 0u;
+	uint h = hash3(idx, p.frame, 999u);
+
+	if (t.kind == T_PULSE) {
+		uint hits = 0u;
+		for (int by = lo.y; by <= hi.y; by++) {
+			for (int bx = lo.x; bx <= hi.x; bx++) {
+				uint b = uint(by) * p.bins + uint(bx);
+				uint n = min(bin_counts[b], p.bin_cap);
+				for (uint i = 0u; i < n; i++) {
+					uint ai = bin_items[b * p.bin_cap + i];
+					Agent a = agents[ai];
+					vec2 d = a.pos - t.pos;
+					if (targetable(a, t) && dot(d, d) <= range_sq) {
+						t.xp += hit(ai, T_DAMAGE[T_PULSE] * damage_scale, DT_AREA, a.hp);
+						hits++;
+					}
+				}
+			}
+		}
+		for (uint i = 0u; i < boss_count(); i++) {
+			uint ai = boss_at(i);
+			Agent a = agents[ai];
+			if (targetable(a, t) && distance(a.pos, t.pos) - body_reach(a) <= t.range) {
+				t.xp += hit(ai, T_DAMAGE[T_PULSE] * damage_scale, DT_AREA, a.hp);
+				hits++;
+			}
+		}
+		// No one in range: wait a moment before scanning again (idle scans dominate the cost).
+		t.timer = hits > 0u ? cooldown : IDLE_RETRY * (0.75 + 0.5 * rand01(h));
+		if (hits > 0u) {
+			t.ammo -= 1.0;
+			for (int k = 0; k < 16; k++) {
+				float ang = float(k) * 0.3927;
+				plot(ivec2(t.pos + t.range * vec2(cos(ang), sin(ang))), T_COLOR[T_PULSE]);
+			}
+		}
+		t.range = turrets[idx].range; // Keep the base range stored.
+		turrets[idx] = t;
+		return;
+	}
+
+	// Pick a target by rule: closest, or strongest (ties go to the closer one). Range depends
+	// on the target's tier, and sight is checked only for a candidate that would be the new
+	// best, so most agents cost one distance test.
+	uint best = 0xFFFFFFFFu;
+	float best_dist = 1e30;
+	float best_hp = -1.0;
+	float best_factor = 1.0;
+	int sight_checks = 0;
+	// Bosses first: with the closest rule a boss's near edge often wins anyway.
+	for (uint i = 0u; i < boss_count(); i++) {
+		uint ai = boss_at(i);
+		consider(ai, t, body_reach(agents[ai]), reach, own_h, needs_sight,
+			best, best_dist, best_hp, best_factor, sight_checks);
+	}
+	for (int by = lo.y; by <= hi.y; by++) {
+		for (int bx = lo.x; bx <= hi.x; bx++) {
+			uint b = uint(by) * p.bins + uint(bx);
+			uint n = min(bin_counts[b], p.bin_cap);
+			for (uint i = 0u; i < n; i++) {
+				consider(bin_items[b * p.bin_cap + i], t, 0.0, reach, own_h, needs_sight,
+					best, best_dist, best_hp, best_factor, sight_checks);
+			}
+		}
+	}
+	if (best == 0xFFFFFFFFu) {
+		t.timer = IDLE_RETRY * (0.75 + 0.5 * rand01(h)); // Nothing in range: rescan shortly.
+		t.range = turrets[idx].range;
+		turrets[idx] = t;
+		return;
+	}
+	vec2 target = agents[best].pos;
+	t.timer = cooldown * (0.9 + 0.2 * rand01(h));
+	t.ammo -= 1.0;
+
+	if (t.kind == T_GUN) {
+		t.xp += hit(best, T_DAMAGE[T_GUN] * damage_scale * best_factor, DT_BLUDGEON, best_hp);
+		draw_line(t.pos, target, vec3(1.0, 0.95, 0.6));
+	} else if (t.kind == T_RAIL) {
+		// The beam runs level past the target to full range, boring into rock (rail_beam).
+		float eye = own_h + EYE_HEIGHT;
+		float aim = height_at(ivec2(target)) + target_lift(agents[best]);
+		float beam = t.range * best_factor;
+		if (p.use_sight != 0u) {
+			beam = rail_beam(t.pos, eye, target, aim, beam, T_DAMAGE[T_RAIL] * damage_scale * best_factor);
+		}
+		vec2 end = t.pos + normalize(target - t.pos + vec2(1e-5)) * beam;
+		for (int by = lo.y; by <= hi.y; by++) {
+			for (int bx = lo.x; bx <= hi.x; bx++) {
+				uint b = uint(by) * p.bins + uint(bx);
+				uint n = min(bin_counts[b], p.bin_cap);
+				for (uint i = 0u; i < n; i++) {
+					uint ai = bin_items[b * p.bin_cap + i];
+					Agent a = agents[ai];
+					if (a.hp > 0.0 && segment_distance(a.pos, t.pos, end) < 1.0 + body_reach(a)) {
+						t.xp += hit(ai, T_DAMAGE[T_RAIL] * damage_scale * best_factor, DT_PIERCE, a.hp);
+					}
+				}
+			}
+		}
+		for (uint i = 0u; i < boss_count(); i++) {
+			uint ai = boss_at(i);
+			Agent a = agents[ai];
+			if (a.hp > 0.0 && segment_distance(a.pos, t.pos, end) < 1.0 + body_reach(a)) {
+				t.xp += hit(ai, T_DAMAGE[T_RAIL] * damage_scale * best_factor, DT_PIERCE, a.hp);
+			}
+		}
+		draw_line(t.pos, end, vec3(0.6, 1.0, 1.0));
+	} else if (t.kind == T_FLAME) {
+		// A cone toward the target: every ground enemy in it burns, and the ground under some of
+		// them catches fire. The fire hurts whoever walks through after (and buildings it reaches).
+		vec2 aim = normalize(target - t.pos + vec2(1e-5));
+		float cone = t.range * best_factor;
+		float damage = T_DAMAGE[T_FLAME] * damage_scale;
+		uint n_hit = 0u;
+		for (int by = lo.y; by <= hi.y; by++) {
+			for (int bx = lo.x; bx <= hi.x; bx++) {
+				uint b = uint(by) * p.bins + uint(bx);
+				uint n = min(bin_counts[b], p.bin_cap);
+				for (uint i = 0u; i < n; i++) {
+					uint ai = bin_items[b * p.bin_cap + i];
+					Agent a = agents[ai];
+					vec2 d = a.pos - t.pos;
+					float dist = length(d);
+					if (dist > cone || !targetable(a, t) || dot(d, aim) < FLAME_CONE_COS * dist - 1.0) {
+						continue;
+					}
+					t.xp += hit_fire(ai, damage, a.hp);
+					ignite(a.pos, t.pos, hash3(idx, p.frame, ai));
+					n_hit++;
+				}
+			}
+		}
+		for (uint i = 0u; i < boss_count(); i++) {
+			uint ai = boss_at(i);
+			Agent a = agents[ai];
+			vec2 d = a.pos - t.pos;
+			float dist = max(length(d) - body_reach(a), 0.0);
+			if (dist <= cone && targetable(a, t) && dot(normalize(d + vec2(1e-5)), aim) >= FLAME_CONE_COS - 0.1) {
+				t.xp += hit_fire(ai, damage, a.hp);
+			}
+		}
+		// Draw the spray: flickering flame pixels filling the cone, hot near the nozzle.
+		for (int k = 0; k < 14; k++) {
+			uint hk = hash3(idx, p.frame, uint(k) + 77u);
+			float along = 2.5 + rand01(hk) * (cone - 2.5);
+			float side = (rand01(hash(hk)) - 0.5) * 2.0 * along * 0.34;
+			vec2 q = t.pos + aim * along + vec2(-aim.y, aim.x) * side;
+			plot(ivec2(q), mix(vec3(1.0, 0.85, 0.35), vec3(0.95, 0.25, 0.05), along / cone));
+		}
+	} else {
+		// Mortar: a small blast; the material sim spreads it, damages agents and breaks terrain.
+		// The damage upgrade widens it (base radius ~2.2 px).
+		ivec2 g0 = ivec2(target);
+		float blast_r = 2.24 * damage_scale;
+		uint entry = atomicAdd(blast_head, 1u) % BLAST_SLOTS;
+		blasts[entry] = Blast(vec2(g0) + 0.5, blast_r, idx + 1u, p.frame, 0u, 0u, 0u);
+		int br = int(ceil(blast_r));
+		for (int y = -br; y <= br; y++) {
+			for (int x = -br; x <= br; x++) {
+				ivec2 g = g0 + ivec2(x, y);
+				if (float(x * x + y * y) > blast_r * blast_r || g.x < 0 || g.y < 0 || g.x >= p.world_size.x || g.y >= p.world_size.y) {
+					continue;
+				}
+				uint cell = imageLoad(world, g).r;
+				if (mat_of(cell) != M_CORE && mat_of(cell) != M_BEDROCK) { // Bedrock never breaks.
+					imageStore(world, g, uvec4(make_cell(M_BLAST, 5u, shade_of(cell))));
+				}
+			}
+		}
+	}
+	t.range = turrets[idx].range;
+	turrets[idx] = t;
+}

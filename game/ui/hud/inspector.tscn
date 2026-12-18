@@ -1,0 +1,159 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/hud/inspector.gd" id="1_script"]
+[ext_resource type="Script" path="res://game/ui/hud/stat_list.gd" id="2_stats"]
+
+[node name="Inspector" type="PanelContainer"]
+custom_minimum_size = Vector2(300, 0)
+size_flags_horizontal = 8
+script = ExtResource("1_script")
+
+[node name="Rows" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="Rows"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Icon" type="TextureRect" parent="Rows/Header"]
+unique_name_in_owner = true
+texture_filter = 1
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+stretch_mode = 5
+
+[node name="Titles" type="VBoxContainer" parent="Rows/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="TitleLabel" type="Label" parent="Rows/Header/Titles"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+
+[node name="StatusLabel" type="Label" parent="Rows/Header/Titles"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+
+[node name="CloseButton" type="Button" parent="Rows/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+tooltip_text = "Deselect (Esc)"
+icon_alignment = 1
+
+[node name="DescriptionLabel" type="Label" parent="Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+
+[node name="Meters" type="VBoxContainer" parent="Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Stats" type="GridContainer" parent="Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 2
+columns = 2
+script = ExtResource("2_stats")
+
+[node name="ModeRow" type="HBoxContainer" parent="Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ModeLabel" type="Label" parent="Rows/ModeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(70, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+text = "Mode"
+
+[node name="ModeButtons" type="HBoxContainer" parent="Rows/ModeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="RelaySection" type="VBoxContainer" parent="Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="SupplyButton" type="Button" parent="Rows/RelaySection"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Who gets served first through this relay: First come serves the oldest request, Round robin takes turns between the connections in the order below."
+
+[node name="OrderLabel" type="Label" parent="Rows/RelaySection"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+text = "Connections, in serving order · bar = link load"
+
+[node name="ConnectionsScroll" type="ScrollContainer" parent="Rows/RelaySection"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Connections" type="VBoxContainer" parent="Rows/RelaySection/ConnectionsScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 1
+
+[node name="OverdriveButton" type="Button" parent="Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+
+[node name="GroupSection" type="VBoxContainer" parent="Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="GroupGrid" type="GridContainer" parent="Rows/GroupSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 4
+
+[node name="GroupLabel" type="Label" parent="Rows/GroupSection"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+
+[node name="Commands" type="HBoxContainer" parent="Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 2
+
+[node name="RelocateButton" type="Button" parent="Rows/Commands"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Pick up and put down elsewhere: free, keeps level, mode and settings. Click to put it down; Esc or right click cancels."
+text = "Relocate"
+
+[node name="SellButton" type="Button" parent="Rows/Commands"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Sell"

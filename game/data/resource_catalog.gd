@@ -1,0 +1,23 @@
+class_name ResourceCatalog
+extends RefCounted
+## The materials the player collects and spends, in display order. Tiers from DESIGN.md:
+## rubble (common debris) → ore (mined by extractors) → crystal → essence (later). Build power
+## is made from rubble at the core and by generators, stored in the core and sent out as packets
+## (construction and ammo). Essence comes from destroyed nests (user, 2026-12-15); it has no
+## use yet and only builds up over a run.
+
+const RUBBLE: int = 0
+const ORE: int = 1
+const POWER: int = 2
+const ESSENCE: int = 3
+
+const NAMES: Array[String] = ["Rubble", "Ore", "Power", "Essence"]
+const COLORS: Array[Color] = [Color(0.85, 0.75, 0.6), Color(0.95, 0.55, 0.3), Color(1.0, 0.85, 0.4),
+	Color(0.85, 0.5, 1.0)]
+## Most the core holds of each before storage upgrades; income past it is lost. Essence has
+## no storage upgrade.
+const BASE_CAPACITY: Array[int] = [1500, 200, 100, 99999]
+
+
+static func count() -> int:
+	return NAMES.size()

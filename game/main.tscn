@@ -1,0 +1,107 @@
+[gd_scene format=3 uid="uid://bo2vhk3hqy645"]
+
+[ext_resource type="Script" uid="uid://wa25anlu6b83" path="res://game/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://dnbf56yxa82n8" path="res://prototype/perf/gpu_world.gd" id="2_world"]
+[ext_resource type="Script" uid="uid://chmrvpuk1yqen" path="res://game/run_state.gd" id="3_run"]
+[ext_resource type="Resource" path="res://game/data/cave_terrain.tres" id="3_tv0fx"]
+[ext_resource type="Script" uid="uid://b3a6ypw6wlhv2" path="res://game/buildings.gd" id="3_xkbyp"]
+[ext_resource type="Script" uid="uid://corsib4kpay05" path="res://game/wave_director.gd" id="4_waves"]
+[ext_resource type="Script" uid="uid://dpil4u48dwwgk" path="res://game/build_controller.gd" id="5_build"]
+[ext_resource type="PackedScene" uid="uid://b60m8bvnblsl4" path="res://game/ui/hud.tscn" id="6_hud"]
+[ext_resource type="PackedScene" path="res://game/ui/debug_overlay.tscn" id="7_debug"]
+[ext_resource type="Script" uid="uid://ekbfhq216ghd" path="res://game/day_cycle.gd" id="10_itumj"]
+[ext_resource type="Shader" uid="uid://bdptjuoe6k6gd" path="res://game/fx/post_fx.gdshader" id="11_dp3pf"]
+[ext_resource type="PackedScene" path="res://game/ui/debug_panel.tscn" id="12_ioaqv"]
+[ext_resource type="Script" uid="uid://bhq7arm8gnec0" path="res://game/tools/sandbox_input.gd" id="13_li27q"]
+[ext_resource type="Script" uid="uid://bk46xhdylecmm" path="res://game/nest_director.gd" id="14_g6fv7"]
+[ext_resource type="Script" uid="uid://ccr4nf2or8m3c" path="res://game/den_director.gd" id="15_frwyw"]
+[ext_resource type="PackedScene" path="res://game/bot/bot_player.tscn" id="15_yyxey"]
+[ext_resource type="Script" uid="uid://cmbump1atspdr" path="res://game/player_actions.gd" id="17_tv0fx"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ioaqv"]
+shader = ExtResource("11_dp3pf")
+shader_parameter/glow_threshold = 0.72
+shader_parameter/glow_strength = 0.9
+shader_parameter/glow_tint = Color(1, 0.96, 0.88, 1)
+shader_parameter/saturation = 0.88
+shader_parameter/contrast = 1.06
+shader_parameter/shadow_tint = Vector3(0.94, 0.98, 1.08)
+shader_parameter/highlight_tint = Vector3(1.06, 1, 0.9)
+shader_parameter/vignette = 0.25
+
+[node name="Main" type="Node2D" unique_id=1210797801]
+script = ExtResource("1_main")
+
+[node name="GpuWorld" type="Node" parent="." unique_id=40083729]
+script = ExtResource("2_world")
+cell_px = 2
+max_agents = 32768
+max_turrets = 1024
+noise_scale = 10.0
+core_radius = 4.0
+clear_radius = 60.0
+collect_radius = 16.0
+terrain = ExtResource("3_tv0fx")
+core_sight = 79.0
+agent_speed_scale = 0.4
+auto_respawn = false
+use_turret_spiral = false
+lighting = true
+
+[node name="WorldSprite" type="Sprite2D" parent="." unique_id=421768877]
+texture_filter = 1
+centered = false
+
+[node name="NoiseOverlay" type="Sprite2D" parent="." unique_id=131980259]
+visible = false
+modulate = Color(0.75, 0.55, 1, 0.55)
+texture_filter = 2
+centered = false
+
+[node name="Buildings" type="Node2D" parent="." unique_id=1423732211]
+script = ExtResource("3_xkbyp")
+
+[node name="BuildController" type="Node2D" parent="." unique_id=1122845175]
+script = ExtResource("5_build")
+
+[node name="Camera" type="Camera2D" parent="." unique_id=136786094]
+
+[node name="RunState" type="Node" parent="." unique_id=569118005]
+script = ExtResource("3_run")
+
+[node name="WaveDirector" type="Node" parent="." unique_id=245235739]
+script = ExtResource("4_waves")
+
+[node name="Hud" parent="." unique_id=402720877 instance=ExtResource("6_hud")]
+layer = 2
+
+[node name="DebugOverlay" parent="." unique_id=1218993840 instance=ExtResource("7_debug")]
+layer = 3
+
+[node name="DayCycle" type="Node" parent="." unique_id=495178734]
+script = ExtResource("10_itumj")
+
+[node name="PostFx" type="CanvasLayer" parent="." unique_id=2056688879]
+
+[node name="Screen" type="ColorRect" parent="PostFx" unique_id=1104780068]
+material = SubResource("ShaderMaterial_ioaqv")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="DebugPanel" parent="." unique_id=1235425976 instance=ExtResource("12_ioaqv")]
+
+[node name="NestDirector" type="Node" parent="." unique_id=636294244]
+script = ExtResource("14_g6fv7")
+
+[node name="DenDirector" type="Node" parent="." unique_id=2038567396]
+script = ExtResource("15_frwyw")
+
+[node name="BotPlayer" parent="." unique_id=609281291 instance=ExtResource("15_yyxey")]
+
+[node name="SandboxInput" type="Node" parent="." unique_id=1751813776]
+script = ExtResource("13_li27q")
+
+[node name="PlayerActions" type="Node" parent="." unique_id=304057068]
+script = ExtResource("17_tv0fx")

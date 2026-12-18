@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://batfpvogdkorl"
+path="res://.godot/imported/masks.glsl-3f55ddfc871e156c365eaf911ccfb555.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/masks.glsl"
+dest_files=["res://.godot/imported/masks.glsl-3f55ddfc871e156c365eaf911ccfb555.res"]
+
+[params]
+

@@ -1,0 +1,46 @@
+// Value noise and the cocoon's shape (its rough edge and the winding tunnels), shared by
+// the world generator and the agents pass (agents spawn at the tunnels' outer ends).
+// Needs common.glslinc first. Takes the map's numbers as arguments, since each pass names
+// its push constants differently.
+
+float value_noise(vec2 x, uint s) {
+	ivec2 i = ivec2(floor(x));
+	vec2 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = rand01(hash3(uint(i.x), uint(i.y), s));
+	float b = rand01(hash3(uint(i.x + 1), uint(i.y), s));
+	float c = rand01(hash3(uint(i.x), uint(i.y + 1), s));
+	float d = rand01(hash3(uint(i.x + 1), uint(i.y + 1), s));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(vec2 x, uint s, int octaves) {
+	float v = 0.0;
+	float amp = 0.5;
+	float total = 0.0;
+	for (int o = 0; o < octaves; o++) {
+		v += amp * value_noise(x, s + uint(o) * 101u);
+		total += amp;
+		x *= 2.0;
+		amp *= 0.5;
+	}
+	return v / total;
+}
+
+// The cocoon's edge in direction [dir] (a unit vector from the core), as a distance from
+// the core: a circle roughened by noise.
+float cocoon_edge(vec2 dir, uint seed, float map_size, float cocoon_size) {
+	float rough = fbm(dir * 3.0 + 11.0, seed + 950u, 3) - 0.5;
+	return cocoon_size * map_size * 0.5 * (1.0 + 0.12 * rough);
+}
+
+// How far a tunnel's heading may wander from straight, in radians either way (user,
+// 2026-12-14: straight tunnels with only a little wiggle; was 1.0, then 0.18).
+const float TUNNEL_SWAY = 0.1;
+
+// Angle of tunnel i's center line at distance d from the core: its own heading plus a sway.
+float tunnel_angle(uint i, float d, uint seed, uint tunnel_count) {
+	float offset = rand01(hash(seed + 77u)) * 6.2831853;
+	float sway = (fbm(vec2(d / 70.0, float(i) * 7.3), seed + 900u + i, 2) - 0.5) * 2.0 * TUNNEL_SWAY;
+	return offset + float(i) * 6.2831853 / float(tunnel_count) + sway;
+}

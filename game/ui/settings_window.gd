@@ -1,0 +1,64 @@
+class_name SettingsWindow
+extends Control
+## The centered settings window: window mode, resolution and interface size. Changes apply at
+## once through the Preferences autoload (which saves them). Gameplay keeps running while it is
+## open; Hud closes it on Escape.
+
+@onready var panel: PanelContainer = %Panel
+@onready var mode_option: OptionButton = %ModeOption
+@onready var resolution_option: OptionButton = %ResolutionOption
+@onready var ui_scale_option: OptionButton = %UiScaleOption
+@onready var close_button: Button = %CloseButton
+@onready var note_label: Label = %NoteLabel
+
+
+func _ready() -> void:
+	hide()
+	for mode_name: String in UiPreferences.WINDOW_MODE_NAMES:
+		mode_option.add_item(mode_name)
+	for window_size: Vector2i in UiPreferences.RESOLUTIONS:
+		resolution_option.add_item(UiPreferences.resolution_name(window_size))
+	for ui_scale: float in UiPreferences.UI_SCALES:
+		ui_scale_option.add_item("%d%%" % roundi(ui_scale * 100.0))
+	mode_option.item_selected.connect(func(_index: int) -> void: _apply())
+	resolution_option.item_selected.connect(func(_index: int) -> void: _apply())
+	ui_scale_option.item_selected.connect(func(index: int) -> void:
+		Preferences.set_ui_scale(UiPreferences.UI_SCALES[index]))
+	close_button.icon = UiIcons.symbol(&"close")
+	close_button.text = ""
+	close_button.pressed.connect(close)
+
+
+func toggle() -> void:
+	if visible:
+		close()
+	else:
+		show()
+		_refresh()
+
+
+func close() -> void:
+	hide()
+
+
+func _refresh() -> void:
+	mode_option.select(Preferences.window_mode)
+	ui_scale_option.select(maxi(UiPreferences.UI_SCALES.find(Preferences.ui_scale), 0))
+	var screen: Vector2i = DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()).size
+	for i: int in UiPreferences.RESOLUTIONS.size():
+		var too_big: bool = not UiPreferences.fits(UiPreferences.RESOLUTIONS[i], screen)
+		resolution_option.set_item_disabled(i, too_big)
+		resolution_option.set_item_tooltip(i, "Bigger than this screen's free area" if too_big else "")
+	resolution_option.select(maxi(UiPreferences.RESOLUTIONS.find(Preferences.resolution), 0))
+	var windowed: bool = Preferences.window_mode == UiPreferences.WindowMode.WINDOWED
+	resolution_option.disabled = not windowed
+	note_label.text = "Window size. Fullscreen uses the screen's own resolution." if windowed \
+		else "Fullscreen uses the screen's own resolution."
+	if not Preferences.can_change_window():
+		note_label.text = "The game runs inside the editor: run it on its own to change the window."
+
+
+func _apply() -> void:
+	Preferences.set_display(mode_option.selected as UiPreferences.WindowMode,
+		UiPreferences.RESOLUTIONS[resolution_option.selected])
+	_refresh()

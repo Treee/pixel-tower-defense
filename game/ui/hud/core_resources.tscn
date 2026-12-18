@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/hud/core_resources.gd" id="1_script"]
+
+[node name="CoreResources" type="PanelContainer"]
+script = ExtResource("1_script")
+
+[node name="Rows" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="CoreRow" type="HBoxContainer" parent="Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="CoreIcon" type="TextureRect" parent="Rows/CoreRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+stretch_mode = 3
+
+[node name="CoreLabel" type="Label" parent="Rows/CoreRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+mouse_filter = 2
+text = "100"
+horizontal_alignment = 2
+
+[node name="CoreBar" type="ProgressBar" parent="Rows/CoreRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 8)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="Separator" type="HSeparator" parent="Rows"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ResourceRows" type="VBoxContainer" parent="Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3

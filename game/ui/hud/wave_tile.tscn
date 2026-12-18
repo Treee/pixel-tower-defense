@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://wcc8t86og3if"]
+
+[ext_resource type="Script" uid="uid://dqmndcu8m1jn0" path="res://game/ui/hud/wave_tile.gd" id="1_script"]
+
+[node name="WaveTile" type="PanelContainer" unique_id=1465061033]
+custom_minimum_size = Vector2(104, 0)
+script = ExtResource("1_script")
+
+[node name="Rows" type="VBoxContainer" parent="." unique_id=674205729]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="Thumbs" type="HBoxContainer" parent="Rows" unique_id=703507202]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+alignment = 1
+
+[node name="NumberLabel" type="Label" parent="Rows/Thumbs" unique_id=515509939]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+text = "W1"

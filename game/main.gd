@@ -1,0 +1,971 @@
+class_name Main
+extends Node2D
+## The playable slice. Only wires the parts together: world, run state, waves, building,
+## HUD, camera and the debug overlay. Also owns game speed: Engine.time_scale scales every
+## delta (waves, packets, the GPU sim's tick count), 0 while paused. A run starts paused so
+## the player can build first.
+
+## Game speeds the player steps through.
+const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
+## Waves shown in the debug overlay's tuning readout.
+const REPORT_WAVES: int = 6
+## Real seconds between refreshes of the HUD's resource row.
+const RESOURCES_REFRESH: float = 0.25
+
+@export var pan_speed: float = 300.0
+@export var zoom_step: float = 1.15
+@export var min_zoom: float = 1.0
+@export var max_zoom: float = 24.0
+## Frames longer than this (real ms) are logged with what cost the most (0 = off).
+@export var spike_ms: float = 50.0
+## Heat per HP of damage enemies take, on the activity map (the bot's fronts).
+@export var heat_per_damage: float = 1.0
+## How long a den waking stays in the alert strip (real seconds).
+@export var den_alert_seconds: float = 30.0
+@export_group("Noise")
+## Noise (DESIGN.md "Stream, surges and noise"; revised 2026-12-17: rock loud, shots quiet):
+## per rock pixel the player's turrets, blasts and extractors break (ore counts double, see
+## ROCK_NOISE_* in common.glslinc); per shot a turret is loaded with, by kind (gun, railgun,
+## mortar, pulse, flame); per build power of a finished building.
+@export var noise_per_rock: float = 1.0
+@export var noise_per_shot: PackedFloat32Array = PackedFloat32Array([0.15, 0.6, 0.9, 0.2, 0.08])
+@export var noise_per_build_power: float = 0.5
+## NoiseMap: seconds to fade to half, and how fast it spreads (see NoiseMap.spread).
+@export var noise_half_life: float = 90.0
+@export var noise_spread: float = 2.0
+## How much noise solid rock still carries (0..1 of open ground; NoiseMap.rock_carry).
+@export var noise_rock_carry: float = 0.05
+## Noise at which the overlay's cloud is fully opaque.
+@export var noise_overlay_full: float = 40.0
+@export_group("")
+
+@onready var gpu_world: GpuWorld = $GpuWorld
+@onready var world_sprite: Sprite2D = $WorldSprite
+@onready var camera: Camera2D = $Camera
+@onready var run_state: RunState = $RunState
+@onready var wave_director: WaveDirector = $WaveDirector
+@onready var build_controller: BuildController = $BuildController
+@onready var player_actions: PlayerActions = $PlayerActions
+@onready var buildings: Buildings = $Buildings
+@onready var hud: Hud = $Hud
+@onready var debug_overlay: DebugOverlay = $DebugOverlay
+@onready var day_cycle: DayCycle = $DayCycle
+@onready var post_fx: CanvasLayer = $PostFx
+@onready var debug_panel: DebugPanel = $DebugPanel
+@onready var sandbox_input: SandboxInput = $SandboxInput
+@onready var nest_director: NestDirector = $NestDirector
+@onready var den_director: DenDirector = $DenDirector
+@onready var bot_player: BotPlayer = $BotPlayer
+@onready var noise_overlay: Sprite2D = $NoiseOverlay
+
+var _paused: bool = true
+var _speed_index: int = 1
+var _last_frame_usec: int = 0
+# GPU world values before upgrades (upgrades scale these).
+var _base_stone_ore_chance: float = 0.0
+## Per-wave tuning readout (shown in the debug overlay, printed to the log as waves end).
+var _wave_log: WaveLog = WaveLog.new()
+# The world probe (GpuWorld.probe_read): the last result, and the enemy the card follows
+# (agent index and seed, -1 = none; the seed tells a reused agent slot from the same enemy).
+var _last_probe: ProbeResult
+var _followed_seed: int = -1
+var _followed_variant: EnemyVariant
+var _followed_hp_scale: float = 1.0
+# Mouse position in viewport pixels from the last mouse event (the OS cursor can be elsewhere
+# in MCP playtests).
+var _mouse_screen: Vector2 = Vector2(-1, -1)
+## The world probe follows the mouse (hover texts); off, someone else aims it (scenario tests
+## reading an enemy's HP).
+var probe_by_mouse: bool = true
+var _flow: ResourceFlow = ResourceFlow.new()
+# The next wave's plan as last forecast (shown again when the debris efficiency changes).
+var _forecast: WavePlan
+# Real seconds until the HUD's resource row is refreshed again.
+var _resources_refresh_left: float = 0.0
+# Debug sandbox tools in use: the paint brush, click-to-spawn.
+var _painting: bool = false
+var _click_spawning: bool = false
+## Where the fighting is (where enemies get hit): GpuWorld reports it, the bot reads it.
+var activity: ActivityMap
+## Loose rubble and ore lying past the core's pickup (GpuWorld.drops_seen); no fading, each
+## count replaces the last.
+var drops: ActivityMap
+## The world masks (WorldMasks): per-pixel answers for placement, from the GPU about once a
+## second.
+var masks: WorldMasks
+var _fade_pending: float = 0.0
+## What the player's activity sends out into the land (nests stream harder, dens grow restless).
+var noise: NoiseMap
+## Noise made this run by source (shots, rock, building), for calibrating (debug_noise).
+var _noise_made: Dictionary[StringName, float] = {}
+
+
+func _ready() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	gpu_world.world_seed = randi()
+	_apply_map_setup()
+	gpu_world.agent_count = gpu_world.max_agents
+	world_sprite.texture = gpu_world.texture
+	_fit_camera()
+
+	var core_at: Vector2 = Vector2(gpu_world.world_size, gpu_world.world_size) * 0.5
+	activity = ActivityMap.new(gpu_world.world_size)
+	drops = ActivityMap.new(gpu_world.world_size, GpuWorld.HEAT_CELL)
+	noise = NoiseMap.new(gpu_world.world_size, 16.0, noise_half_life, noise_spread)
+	noise.rock_carry = noise_rock_carry
+	gpu_world.rock_broken.connect(_on_rock_broken)
+	noise_overlay.scale = Vector2.ONE * noise.cell
+	noise_overlay.visible = false
+	buildings.ammo_delivered.connect(_on_ammo_delivered)
+	buildings.building_built.connect(_on_building_built_noise)
+	nest_director.rates_changed.connect(wave_director.set_nest_rates)
+	wave_director.stream_site_chosen.connect(_on_stream_site_chosen)
+	den_director.den_stirring.connect(_on_den_stirring)
+	gpu_world.enemies_hit.connect(_on_enemies_hit)
+	buildings.setup(run_state, core_at, gpu_world.core_radius)
+	player_actions.setup(run_state, buildings, gpu_world.world_size)
+	build_controller.setup(run_state, buildings, player_actions, gpu_world.world_size)
+	bot_player.setup(run_state, buildings, player_actions, core_at, gpu_world.world_size, gpu_world.clear_radius)
+	bot_player.activity = activity
+	bot_player.drops = drops
+	gpu_world.drops_seen.connect(_on_drops_seen)
+	gpu_world.sight_read.connect(bot_player.set_visibility) # The real picture, also with fog off.
+	gpu_world.sight_read.connect(_tell_dens)
+	gpu_world.transmitter_preview_range = buildings.link_range
+	gpu_world.tick_stats.connect(_on_tick_stats)
+	day_cycle.light_changed.connect(gpu_world.set_light)
+	day_cycle.light_changed.connect(_on_light_changed)
+	debug_panel.setting_changed.connect(_on_debug_setting)
+	debug_panel.cheat_pressed.connect(_on_debug_cheat)
+	debug_panel.map_tools.new_map_requested.connect(_on_new_map)
+	debug_panel.map_tools.paint_changed.connect(_on_paint_changed)
+	debug_panel.map_tools.map_save_requested.connect(_on_map_save)
+	debug_panel.map_tools.map_load_requested.connect(_on_map_load)
+	gpu_world.map_saved.connect(_on_map_saved)
+	debug_panel.spawn_tools.hp_scale_for = func(level: int) -> float: return wave_director.plan_for(level).hp_scale
+	debug_panel.spawn_tools.sandbox_changed.connect(wave_director.set_sandbox)
+	debug_panel.spawn_tools.stream_changed.connect(wave_director.set_stream)
+	debug_panel.spawn_tools.surge_requested.connect(wave_director.surge_now)
+	debug_panel.spawn_tools.spawn_requested.connect(_on_spawn_requested)
+	debug_panel.spawn_tools.click_spawn_changed.connect(_on_click_spawn_changed)
+	debug_panel.spawn_tools.kill_all_requested.connect(gpu_world.kill_all)
+	sandbox_input.painted.connect(gpu_world.paint)
+	sandbox_input.spawn_clicked.connect(_on_spawn_clicked)
+	buildings.building_built.connect(gpu_world.set_turret)
+	buildings.building_removed.connect(gpu_world.clear_turret)
+	buildings.ammo_delivered.connect(gpu_world.add_ammo)
+	buildings.mode_changed.connect(gpu_world.set_mode)
+	hud.set_buildings(buildings)
+	hud.set_core_position(core_at)
+	hud.setup_waves(_wave_log, wave_director.plan_for)
+	hud.set_world(gpu_world.texture, gpu_world.world_size)
+	hud.quickbar_changed.connect(build_controller.set_slot_tools)
+	build_controller.set_slot_tools(hud.quickbar_tools())
+	hud.locate_requested.connect(_look_at)
+	hud.upgrade_drawer.setup(run_state)
+	hud.upgrade_drawer.buy_pressed.connect(_on_buy_pressed)
+	run_state.upgrade_changed.connect(_on_upgrade_changed)
+	# The core picks up every pile in the hollow, the safe zone (user 2026-12-15; the Collect
+	# radius upgrade is gone).
+	gpu_world.collect_radius = maxf(gpu_world.collect_radius, gpu_world.clear_radius)
+	_base_stone_ore_chance = gpu_world.stone_ore_chance
+	gpu_world.ammo_read.connect(buildings.set_ammo_levels)
+	gpu_world.dark_read.connect(buildings.set_dark)
+	build_controller.selection_changed.connect(hud.show_selection)
+	build_controller.hover_changed.connect(hud.show_hover)
+	build_controller.placement_changed.connect(hud.show_placement)
+	build_controller.ground_clicked.connect(_on_ground_clicked)
+	gpu_world.probe_read.connect(_on_probe_read)
+	hud.enemy_card_closed.connect(_stop_following)
+	build_controller.preview_changed.connect(gpu_world.set_preview)
+	gpu_world.visibility_read.connect(player_actions.set_visibility)
+	# The world masks (one byte of answers per pixel, worked out on the GPU): one object, kept
+	# current here, read by whoever checks placement.
+	masks = WorldMasks.new(gpu_world.world_size)
+	gpu_world.masks_read.connect(masks.update)
+	player_actions.set_masks(masks)
+	bot_player.set_masks(masks)
+	buildings.set_world_size(gpu_world.world_size)
+	player_actions.wall_painted.connect(_on_wall_painted)
+	player_actions.stone_marked.connect(gpu_world.mark)
+	build_controller.tool_changed.connect(hud.select_tool)
+	hud.tool_selected.connect(build_controller.select_tool)
+	run_state.resource_flowed.connect(_flow.record)
+	var inspector: Inspector = hud.inspector
+	inspector.mode_set.connect(_on_mode_set)
+	inspector.supply_mode_toggled.connect(player_actions.toggle_supply_mode)
+	inspector.connection_moved.connect(player_actions.move_connection)
+	inspector.overdrive_toggled.connect(player_actions.toggle_overdrive)
+	inspector.relocate_pressed.connect(build_controller.start_relocate)
+	inspector.sell_pressed.connect(build_controller.sell_selected)
+	inspector.narrow_pressed.connect(build_controller.narrow_selection)
+	inspector.close_pressed.connect(build_controller.clear_selection)
+	run_state.resource_changed.connect(_wave_log.observe_resource)
+	run_state.resource_flowed.connect(_wave_log.observe_flow)
+	buildings.ammo_sent.connect(_wave_log.add_ammo)
+	buildings.repaired.connect(gpu_world.add_repair)
+	buildings.repair_sent.connect(_wave_log.add_repair)
+	buildings.building_ruined.connect(_wave_log.add_ruin)
+	run_state.core_hp_changed.connect(hud.set_core_hp)
+	run_state.core_destroyed.connect(_on_core_destroyed)
+	wave_director.break_started.connect(_on_break_started)
+	wave_director.forecast_changed.connect(_on_forecast_changed)
+	wave_director.wave_started.connect(_on_wave_started)
+	wave_director.spawn_requested.connect(gpu_world.queue_spawns)
+	wave_director.surge_warned.connect(_on_surge_warned)
+	wave_director.surge_started.connect(_on_surge_started)
+	wave_director.rest_started.connect(_on_rest_started)
+	nest_director.center = core_at
+	nest_director.nest_requested.connect(gpu_world.place_nest)
+	nest_director.sources_changed.connect(wave_director.set_nests)
+	nest_director.sources_changed.connect(bot_player.set_open_nests) # Dig out while all are sealed.
+	gpu_world.structures_open.connect(nest_director.set_open)
+	gpu_world.structures_open.connect(den_director.set_open)
+	nest_director.nests_changed.connect(_on_nests_changed)
+	nest_director.nest_destroyed.connect(_on_nest_destroyed)
+	gpu_world.structures_reported.connect(nest_director.report)
+	gpu_world.structures_reported.connect(den_director.report)
+	gpu_world.structures_hit.connect(den_director.on_hit)
+	den_director.den_requested.connect(gpu_world.place_den)
+	den_director.den_state_changed.connect(gpu_world.set_den_state)
+	den_director.horde_loaded.connect(gpu_world.set_den_horde)
+	den_director.horde_spawn_requested.connect(gpu_world.queue_den_spawns)
+	den_director.den_woke.connect(_on_den_woke)
+	den_director.boss_released.connect(gpu_world.release_den_boss)
+	den_director.boss_released.connect(_on_den_boss_released)
+	gpu_world.essence_collected.connect(_on_essence_collected)
+	buildings.building_built.connect(den_director.on_building_built)
+	buildings.building_removed.connect(den_director.on_building_removed)
+	wave_director.enemies_remaining_changed.connect(hud.set_enemies)
+	gpu_world.gpu_time_measured.connect(debug_overlay.set_gpu_ms)
+	debug_overlay.max_fps_changed.connect(_on_max_fps_changed)
+	_on_max_fps_changed(debug_overlay.max_fps())
+	debug_overlay.hide()
+
+	hud.play_pause_pressed.connect(_toggle_pause)
+	hud.speed_step_pressed.connect(_step_speed)
+	hud.next_wave_pressed.connect(wave_director.skip_break)
+
+	run_state.reset()
+	wave_director.start(MapSetup.run_seed)
+	if gpu_world.terrain.caves:
+		# The closed underground world has no outer land to send waves from: enemies stream out
+		# of the nests the player has opened, and only once one is open.
+		wave_director.stream = true
+		wave_director.sources_only = true
+		bot_player.caves = true # The bot digs out to burrows and dens instead of walking to them.
+	nest_director.start(wave_director.run_seed)
+	var first: WavePlan = wave_director.plan_for(1)
+	den_director.set_wave(1, first.hp_scale, first.total_count())
+	den_director.start(wave_director.run_seed)
+	_apply_time()
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0 # Don't leave the next scene paused.
+
+
+func _process(delta: float) -> void:
+	_flow.advance(delta) # Game time: rates are per game second, and nothing flows while paused.
+	_fade_pending += delta
+	if _fade_pending >= 0.5: # Heat fades in game time, a few times a second (cheap enough).
+		activity.fade(_fade_pending)
+		_step_noise(_fade_pending)
+		_fade_pending = 0.0
+	# The camera pans in real time, so it still moves while the game is paused or slowed.
+	var now: int = Time.get_ticks_usec()
+	var frame_usec: int = now - _last_frame_usec if _last_frame_usec > 0 else 0
+	var real_delta: float = minf(frame_usec / 1000000.0, 0.1)
+	_last_frame_usec = now
+	_log_spike(frame_usec)
+	var pan: Vector2 = Input.get_vector("pan_left", "pan_right", "pan_up", "pan_down")
+	camera.position += pan * pan_speed * real_delta / camera.zoom.x
+	var view: Vector2 = get_viewport_rect().size / camera.zoom
+	hud.show_view(Rect2(camera.get_screen_center_position() - view * 0.5, view))
+	_update_probe()
+	_resources_refresh_left -= real_delta
+	if _resources_refresh_left <= 0.0:
+		_resources_refresh_left = RESOURCES_REFRESH
+		_show_resources()
+
+
+# Prints a frame that took longer than spike_ms (real time), with the CPU parts that cost the
+# most in it (FrameCosts). A long frame with little CPU time in our parts points at the GPU, a
+# readback or the engine.
+func _log_spike(frame_usec: int) -> void:
+	var costs: Dictionary[StringName, int] = FrameCosts.take()
+	if spike_ms <= 0.0 or frame_usec < spike_ms * 1000.0 or wave_director.wave == 0:
+		return
+	print("Spike %.0f ms at W%d (%d enemies, %d buildings): %s" % [frame_usec / 1000.0, wave_director.wave,
+		wave_director.alive(), buildings.layout.slots().size(), FrameCosts.describe(costs)])
+
+
+# Hands the HUD each resource's amount, cap, flows and limits.
+func _show_resources() -> void:
+	for resource: int in ResourceCatalog.count():
+		var cap: int = run_state.capacity_of(resource)
+		var limits: PackedStringArray = []
+		match resource:
+			ResourceCatalog.POWER:
+				limits.append("Makes up to %s/s (core and %d generators)" % [_num(buildings.power_rate()), buildings.generator_count()])
+				limits.append("Sends up to %s packets/s, %s build power each" % [_num(buildings.packet_rate()), _num(buildings.power_per_packet())])
+				if buildings.overdrive:
+					limits.append("Overdrive on")
+			ResourceCatalog.RUBBLE:
+				if buildings.overdrive:
+					limits.append("Overdrive burns up to %s/s" % _num(buildings.power_rate() * buildings.rubble_cost_per_power()))
+				limits.append("Kills drop %d%% of their rubble (Debris efficiency)" % roundi(gpu_world.salvage_scale * 100.0))
+			ResourceCatalog.ESSENCE:
+				limits.append("Earned by destroying dens (%d on the map); no use yet" % [
+					den_director.count()])
+		if UpgradeCatalog.storage_track(resource) >= 0:
+			limits.append("Stores up to %d (Storage upgrades)" % cap)
+		hud.show_resource(resource, run_state.amount_of(resource), cap, _flow.sources(resource),
+			_flow.net(resource), _flow.trend(resource), limits)
+	hud.show_tool_cost(BuildingCatalog.GENERATOR, buildings.placement_cost(BuildingCatalog.GENERATOR))
+
+
+static func _num(value: float) -> String:
+	return String.num(value, 1).trim_suffix(".0")
+
+
+func _input(event: InputEvent) -> void:
+	var mouse: InputEventMouse = event as InputEventMouse
+	if mouse != null:
+		_mouse_screen = mouse.position # Only noted; the event goes on as usual.
+
+
+# Points the world probe at the cursor while it is over the world (not a panel); off the world
+# the hover text goes away at once.
+func _update_probe() -> void:
+	if not probe_by_mouse:
+		return
+	var over_world: bool = _mouse_screen.x >= 0.0 and get_viewport().gui_get_hovered_control() == null
+	gpu_world.probing = over_world
+	if over_world:
+		gpu_world.probe_at = get_viewport().get_canvas_transform().affine_inverse() * _mouse_screen
+	else:
+		hud.show_world_hover({}, null)
+
+
+# What the probe found: the hover text (an enemy, else a den, else the ground) and the card of
+# the followed enemy.
+func _on_probe_read(result: ProbeResult) -> void:
+	_last_probe = result
+	if _followed_seed >= 0 and result.follow_asked == gpu_world.probe_follow:
+		_show_followed(result.followed)
+	if not gpu_world.probing:
+		return
+	var den: int = den_director.den_at(result.at)
+	var nest: int = nest_director.nest_at(result.at, 2.0)
+	if nest >= 0 and result.is_explored():
+		hud.show_world_hover(WorldText.nest(nest_director.activity_of(nest), nest_director.rate_of(nest)),
+			UiIcons.symbol(&"nest", 2))
+	elif result.hovered != null:
+		var variant: EnemyVariant = gpu_world.variant_in_slot(result.hovered.variant_slot)
+		hud.show_world_hover(WorldText.enemy(variant, gpu_world.hp_scale_in_slot(result.hovered.variant_slot),
+			result.hovered.hp), _enemy_icon(variant))
+	elif den >= 0 and (result.is_explored() or den_director.state_of(den) != DenDirector.State.EMPTY):
+		var state: DenDirector.State = den_director.state_of(den)
+		var left: int = den_director.expected_horde(den) if state == DenDirector.State.ASLEEP else den_director.left_in(den)
+		hud.show_world_hover(WorldText.den(state, left, den_director.kinds_in(den), den_director.restless_of(den),
+			den_director.stir_at), UiIcons.symbol(&"den", 2))
+	else:
+		hud.show_world_hover(WorldText.ground(result), null)
+
+
+# A click on open ground: on an enemy, open its card and follow it.
+func _on_ground_clicked(at: Vector2) -> void:
+	if _last_probe == null or _last_probe.hovered == null:
+		return
+	var enemy: ProbeResult.Enemy = _last_probe.hovered
+	if enemy.position.distance_to(at) > 8.0:
+		return # The hover is stale (the cursor moved since).
+	_followed_seed = enemy.agent_seed
+	_followed_variant = gpu_world.variant_in_slot(enemy.variant_slot)
+	_followed_hp_scale = gpu_world.hp_scale_in_slot(enemy.variant_slot)
+	gpu_world.probe_follow = enemy.index
+	_show_followed(enemy)
+
+
+# Refreshes the card from the followed enemy as the probe saw it; once it is dead (or its
+# agent slot holds a new enemy) the card says so and following stops.
+func _show_followed(enemy: ProbeResult.Enemy) -> void:
+	var alive: bool = enemy != null and enemy.is_alive() and enemy.agent_seed == _followed_seed
+	var variant: EnemyVariant = _followed_variant
+	var max_hp: float = variant.max_hp(_followed_hp_scale) if variant != null else 0.0
+	var description: String = variant.description() if variant != null else ""
+	hud.show_enemy_card(WorldText.enemy(variant, _followed_hp_scale, enemy.hp if alive else 0.0, alive),
+		_enemy_icon(variant), enemy.hp if alive else 0.0, max_hp, description)
+	if not alive:
+		gpu_world.probe_follow = -1
+		_followed_seed = -1
+
+
+func _stop_following() -> void:
+	gpu_world.probe_follow = -1
+	_followed_seed = -1
+
+
+static func _enemy_icon(variant: EnemyVariant) -> Texture2D:
+	if variant == null:
+		return UiIcons.missing(2)
+	return UiIcons.enemy(mini(variant.size, 9), variant.color(), 11, 2)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("zoom_in"):
+		if not _mouse_over_ui(event):
+			camera.zoom = (camera.zoom * zoom_step).clampf(min_zoom, max_zoom)
+	elif event.is_action_pressed("zoom_out"):
+		if not _mouse_over_ui(event):
+			camera.zoom = (camera.zoom / zoom_step).clampf(min_zoom, max_zoom)
+	elif event.is_action_pressed("time_play_pause"):
+		_toggle_pause()
+	elif event.is_action_pressed("time_slower"):
+		_step_speed(-1)
+	elif event.is_action_pressed("time_faster"):
+		_step_speed(1)
+	elif event.is_action_pressed("toggle_upgrades"):
+		hud.toggle_upgrades()
+	elif event.is_action_pressed("toggle_settings"):
+		hud.toggle_settings()
+	elif event.is_action_pressed("toggle_build_catalog"):
+		hud.toggle_build_catalog()
+	elif event.is_action_pressed("toggle_resources"):
+		hud.toggle_resources()
+	elif event.is_action_pressed("toggle_statistics"):
+		hud.toggle_statistics()
+	elif event.is_action_pressed("next_wave"):
+		wave_director.skip_break()
+	elif event.is_action_pressed("restart"):
+		get_tree().reload_current_scene()
+	elif event.is_action_pressed("toggle_debug"):
+		debug_overlay.visible = not debug_overlay.visible
+	elif event.is_action_pressed("toggle_bot"):
+		bot_player.set_active(not bot_player.active)
+	elif event.is_action_pressed("toggle_lighting"):
+		gpu_world.lighting = not gpu_world.lighting
+	elif event.is_action_pressed("toggle_post_fx"):
+		post_fx.visible = not post_fx.visible
+	elif event.is_action_pressed("toggle_noise"):
+		noise_overlay.visible = not noise_overlay.visible
+		_draw_noise()
+	elif event.is_action_pressed("toggle_debug_panel"):
+		debug_panel.show_settings(_debug_settings())
+		debug_panel.map_tools.show_map(gpu_world.terrain, gpu_world.world_seed, gpu_world.clear_radius)
+		debug_panel.spawn_tools.show_sandbox(wave_director.sandbox)
+		debug_panel.spawn_tools.show_stream(wave_director.stream)
+		debug_panel.toggle()
+
+
+# A mouse event over a panel (upgrades, card, debug panel...): a scroll list at its end lets the
+# wheel through, and that shouldn't zoom the map. Keys zoom anywhere.
+# Links glow brighter at night.
+func _on_light_changed(_direction: Vector3, _light: Color, _ambient: Color, _glow: Color, night: float) -> void:
+	buildings.night_share = night
+
+
+func _mouse_over_ui(event: InputEvent) -> bool:
+	return event is InputEventMouse and get_viewport().gui_get_hovered_control() != null
+
+
+# Current values of the debug panel's switches and time slider.
+func _debug_settings() -> Dictionary[StringName, Variant]:
+	return {
+		&"lighting": gpu_world.lighting,
+		&"post_fx": post_fx.visible,
+		&"day_cycle": day_cycle.is_processing(),
+		&"fog_of_war": gpu_world.fog_of_war,
+		&"hide_unexplored": gpu_world.hide_unexplored,
+		&"contours": gpu_world.show_contours,
+		&"flow_view": gpu_world.show_flow,
+		&"line_of_sight": gpu_world.line_of_sight,
+		&"stats_overlay": debug_overlay.visible,
+		&"bot": bot_player.active,
+		&"bot_profile": BotPlayer.chosen_profile,
+		&"time_of_day": day_cycle.time_of_day,
+	}
+
+
+func _on_debug_setting(setting: StringName, value: Variant) -> void:
+	match setting:
+		&"lighting":
+			gpu_world.lighting = value
+		&"post_fx":
+			post_fx.visible = value
+		&"day_cycle":
+			day_cycle.set_process(value)
+		&"fog_of_war":
+			gpu_world.fog_of_war = value
+		&"hide_unexplored":
+			gpu_world.hide_unexplored = value
+		&"contours":
+			gpu_world.show_contours = value
+		&"flow_view":
+			gpu_world.show_flow = value
+		&"line_of_sight":
+			gpu_world.line_of_sight = value
+		&"bot":
+			bot_player.set_active(value)
+		&"bot_profile":
+			bot_player.use_profile(value)
+		&"stats_overlay":
+			debug_overlay.visible = value
+		&"time_of_day":
+			day_cycle.time_of_day = value
+			# Show the new light at once, even while paused or with the cycle stopped.
+			gpu_world.set_light(day_cycle.light_direction(value), day_cycle.light_color(value),
+				day_cycle.ambient(value), day_cycle.glow(value), day_cycle.night_share(value))
+
+
+func _on_debug_cheat(cheat: StringName) -> void:
+	match cheat:
+		&"add_rubble":
+			run_state.add(ResourceCatalog.RUBBLE, 1000)
+		&"add_ore":
+			run_state.add(ResourceCatalog.ORE, 200)
+		&"heal_core":
+			run_state.heal_core()
+		&"next_wave":
+			wave_director.skip_break()
+
+
+# The map picked in the debug map builder (MapSetup outlives the scene reload a new map
+# needs): a saved map, or generator settings, seed and hollow radius. A fixed seed is used
+# once, so restarting (R) rolls a new map with the same settings; a saved map stays loaded
+# until a new map is picked.
+func _apply_map_setup() -> void:
+	if not MapSetup.map_path.is_empty():
+		var saved: Dictionary = MapFile.read(MapSetup.map_path)
+		var info: Dictionary = saved.get("meta", {})
+		if saved.is_empty() or info.get("size", 0) != gpu_world.world_size:
+			push_warning("Saved map %s couldn't be loaded" % MapSetup.map_path)
+			MapSetup.map_path = ""
+		else:
+			gpu_world.terrain = MapFile.dict_to_terrain(info["terrain"])
+			gpu_world.world_seed = info["seed"]
+			_set_hollow(info["hollow"])
+			gpu_world.load_world(saved["world"], saved["heights"])
+			return
+	if MapSetup.terrain != null:
+		gpu_world.terrain = MapSetup.terrain.duplicate()
+	if MapSetup.map_seed >= 0:
+		gpu_world.world_seed = MapSetup.map_seed
+		MapSetup.map_seed = -1
+	if MapSetup.hollow > 0.0:
+		_set_hollow(MapSetup.hollow)
+
+
+# The hollow around the core; the core always sees a little past its rim.
+func _set_hollow(radius: float) -> void:
+	gpu_world.clear_radius = radius
+	gpu_world.core_sight = maxf(gpu_world.core_sight, radius + 13.0)
+
+
+func _on_new_map(terrain: TerrainSettings, map_seed: int, hollow: float) -> void:
+	MapSetup.clear()
+	MapSetup.terrain = terrain
+	MapSetup.map_seed = map_seed
+	MapSetup.hollow = hollow
+	get_tree().reload_current_scene()
+
+
+func _on_map_save(path: String) -> void:
+	gpu_world.save_map(path, MapFile.meta(gpu_world.terrain, gpu_world.world_seed, gpu_world.clear_radius, gpu_world.world_size))
+
+
+func _on_map_saved(path: String, ok: bool) -> void:
+	debug_panel.map_tools.show_status("Saved %s." % path.get_file().get_basename() if ok else "Couldn't save %s." % path)
+
+
+func _on_map_load(path: String) -> void:
+	MapSetup.clear()
+	MapSetup.map_path = path
+	get_tree().reload_current_scene()
+
+
+func _on_paint_changed(on: bool, paint_material: int, radius: int) -> void:
+	_painting = on
+	sandbox_input.paint_material = paint_material
+	sandbox_input.erase_material = PixelMaterial.EMPTY | MapTools.FORCE
+	sandbox_input.radius = radius
+	_update_sandbox_tool()
+
+
+func _on_click_spawn_changed(on: bool) -> void:
+	_click_spawning = on
+	_update_sandbox_tool()
+
+
+# The brush wins over click-to-spawn when both are on; with neither, clicks build as usual.
+func _update_sandbox_tool() -> void:
+	if _painting:
+		sandbox_input.tool = SandboxInput.Tool.PAINT
+	elif _click_spawning:
+		sandbox_input.tool = SandboxInput.Tool.SPAWN
+	else:
+		sandbox_input.tool = SandboxInput.Tool.NONE
+
+
+func _on_spawn_requested(variant: EnemyVariant, level: int, where: int) -> void:
+	gpu_world.spawn_custom(variant, wave_director.plan_for(level).hp_scale, variant.count, SpawnTools.spawn_mode(where), Vector2.ZERO)
+
+
+func _on_spawn_clicked(at: Vector2) -> void:
+	var variant: EnemyVariant = debug_panel.spawn_tools.variant()
+	gpu_world.spawn_custom(variant, wave_director.plan_for(variant.level).hp_scale, variant.count, GpuWorld.SpawnMode.POINT, at)
+
+
+func _fit_camera() -> void:
+	var extent: float = gpu_world.world_size
+	camera.position = Vector2(extent, extent) * 0.5
+	# Start framed on the core's hollow (about three hollow radii tall); zoom out to see more.
+	var view: float = minf(gpu_world.clear_radius * 3.0, extent)
+	camera.zoom = Vector2.ONE * (get_viewport_rect().size.y / view * 0.8)
+
+
+func _on_tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: int, acid_ate: int) -> void:
+	_wave_log.add_acid_ate(acid_ate)
+	_wave_log.add_kills(kills)
+	_wave_log.add_core_damage(core_damage)
+	run_state.add(ResourceCatalog.RUBBLE, rubble, "Core pickup")
+	if ore > 0:
+		run_state.add(ResourceCatalog.ORE, ore, "Core pickup")
+	run_state.damage_core(core_damage)
+	wave_director.report_alive(alive)
+	debug_overlay.set_info(alive, gpu_world.turret_count, gpu_world.world_size, "-", 0)
+
+
+# Once a second (with the fog picture): the bot keeps clear of sleeping dens, and placement
+# ghosts show the wake circles of dens near them. Both know where every sleeping den is, seen or
+# not: fair, since every sleeping den twinkles through fog for the player (agents.glsl
+# draw_den_twinkle).
+func _tell_dens(_data: PackedByteArray) -> void:
+	var dens: Array[Vector2] = den_director.sleeping_dens()
+	bot_player.set_dens(dens, den_director.wake_radius)
+	bot_player.set_standing_dens(den_director.standing_dens())
+	build_controller.set_dens(dens, den_director.wake_radius)
+
+
+func _on_drops_seen(seen: Dictionary[Vector2, float]) -> void:
+	drops.clear()
+	for at: Vector2 in seen:
+		drops.add(at, seen[at])
+
+
+func _on_enemies_hit(heat: Dictionary[Vector2, float]) -> void:
+	for at: Vector2 in heat:
+		activity.add(at, heat[at] * heat_per_damage)
+
+
+func _on_forecast_changed(plan: WavePlan) -> void:
+	_forecast = plan
+	hud.show_forecast(plan, gpu_world.salvage_scale)
+
+
+func _on_buy_pressed(track: int) -> void:
+	player_actions.buy_upgrade(track)
+
+
+# Hands an upgrade's new level to whoever it concerns: Buildings (packets, links, stores),
+# the GPU world (extractor reach and pace, ore yield, collect radius, turret damage, fire
+# rate and range) and the HUD (locked turret buttons).
+func _on_upgrade_changed(track: int, level: int) -> void:
+	buildings.apply_upgrade(track, level)
+	var value: float = UpgradeCatalog.scale(track, level)
+	match track:
+		UpgradeCatalog.LINK_RANGE:
+			gpu_world.transmitter_preview_range = buildings.network.link_range
+		UpgradeCatalog.EXTRACTOR_REACH:
+			gpu_world.extractor_reach_scale = value
+		UpgradeCatalog.SIGHT_RANGE:
+			gpu_world.sight_scale = value
+		UpgradeCatalog.MAST_HEIGHT:
+			gpu_world.eye_bonus = UpgradeCatalog.bonus(track, level)
+		UpgradeCatalog.STORE_SIZE:
+			gpu_world.extractor_store_scale = value
+		UpgradeCatalog.MAGAZINE_SIZE:
+			gpu_world.magazine_scale = value
+		UpgradeCatalog.GRIND_SPEED:
+			gpu_world.extract_speed_scale = value
+		UpgradeCatalog.ORE_YIELD:
+			gpu_world.stone_ore_chance = _base_stone_ore_chance + UpgradeCatalog.bonus(track, level)
+		UpgradeCatalog.DEBRIS_EFFICIENCY:
+			gpu_world.salvage_scale = UpgradeCatalog.debris_efficiency(level)
+			if _forecast != null:
+				hud.show_forecast(_forecast, gpu_world.salvage_scale)
+	var kind: int = UpgradeCatalog.kind_of(track)
+	if UpgradeCatalog.is_unlock(track):
+		hud.set_tool_locked(kind, level == 0)
+	elif kind >= 0:
+		match track - UpgradeCatalog.combat_track(kind, UpgradeCatalog.Stat.DAMAGE):
+			UpgradeCatalog.Stat.DAMAGE:
+				gpu_world.turret_damage_scale[kind] = value
+			UpgradeCatalog.Stat.FIRE_RATE:
+				gpu_world.turret_rate_scale[kind] = value
+			UpgradeCatalog.Stat.RANGE:
+				gpu_world.turret_range_scale[kind] = value
+
+
+func _on_mode_set(slots: Array[int], mode: int) -> void:
+	for slot: int in slots:
+		player_actions.set_mode(slot, mode as Buildings.ExtractorMode)
+
+
+func _on_wall_painted(cell: Vector2i) -> void:
+	gpu_world.paint(cell, 1, PixelMaterial.WALL)
+
+
+func _on_wave_started(plan: WavePlan) -> void:
+	_finish_wave_record() # Stream mode has no breaks: a level's record closes when the next starts.
+	gpu_world.set_variants(plan.variants, plan.hp_scale, plan.wave)
+	gpu_world.set_spawn_sites(plan.sites, plan.site_nests)
+	nest_director.hp_scale = plan.hp_scale
+	nest_director.on_wave_started(plan.wave)
+	den_director.set_wave(plan.wave, plan.hp_scale, plan.total_count())
+	bot_player.set_wave(plan.wave)
+	_wave_log.begin(plan) # Before the HUD, so the carousel finds the wave's record.
+	hud.show_wave(plan.wave)
+	debug_overlay.set_report(_wave_log.recent_lines(REPORT_WAVES))
+
+
+# Stream mode (feel test): surges and rests are announced as alerts.
+func _on_surge_warned(seconds: float, count: int, angle: float) -> void:
+	var from: String = "" if is_nan(angle) else " from the %s" % WavePlan.direction_name(angle)
+	hud.show_alert("A surge is coming%s in %d s: about %d enemies!" % [from, roundi(seconds), count])
+
+
+# Noise (DESIGN.md "Stream, surges and noise"): spreads and fades in game time; nests and dens
+# listen to it; the overlay redraws while shown.
+func _step_noise(seconds: float) -> void:
+	var cost_start: int = Time.get_ticks_usec()
+	noise.update_openness(masks, ceili(noise.size() / 8.0)) # The whole grid every ~4 s.
+	noise.step(seconds)
+	nest_director.listen(noise, seconds)
+	den_director.listen(noise, seconds)
+	_draw_noise()
+	FrameCosts.add(&"noise", cost_start)
+
+
+func _draw_noise() -> void:
+	if not noise_overlay.visible:
+		return
+	var image: Image = noise.to_image(noise_overlay_full)
+	var texture: ImageTexture = noise_overlay.texture as ImageTexture
+	if texture == null or texture.get_size() != Vector2(image.get_size()):
+		noise_overlay.texture = ImageTexture.create_from_image(image)
+	else:
+		texture.update(image)
+
+
+# A turret loaded with shots makes noise for the shots it will fire (it is refilled as it
+# fires). Extractors make theirs where they break rock (_on_rock_broken); gathering is quiet.
+func _on_ammo_delivered(slot: int, shots: float, _ore: float) -> void:
+	var kind: int = buildings.layout.kind_of(slot)
+	if shots > 0.0 and kind < noise_per_shot.size():
+		_make_noise(&"shots", buildings.layout.position_of(slot), shots * noise_per_shot[kind])
+
+
+# Rock the player broke (turrets boring, blasts, extractors cutting) is the loudest noise.
+func _on_rock_broken(cells: Dictionary[Vector2, float]) -> void:
+	for at: Vector2 in cells:
+		_make_noise(&"rock", at, cells[at] * noise_per_rock)
+
+
+func _make_noise(source: StringName, at: Vector2, amount: float) -> void:
+	noise.add(at, amount)
+	_noise_made[source] = _noise_made.get(source, 0.0) + amount
+
+
+func _on_building_built_noise(_slot: int, at: Vector2, kind: int, _ammo: float, _ore: float, _mode: int,
+		_xp: float, _wear: float) -> void:
+	_make_noise(&"building", at, BuildingCatalog.COSTS[kind] * noise_per_build_power)
+
+
+# Stream mode: the next spawns come out of one nest (WaveDirector picks it by its share).
+func _on_stream_site_chosen(angle: float, nest: int) -> void:
+	gpu_world.set_spawn_sites(PackedFloat32Array([angle]), PackedInt32Array([nest]))
+
+
+func _on_den_stirring(_index: int, at: Vector2) -> void:
+	var direction: String = WavePlan.direction_name((at - nest_director.center).angle())
+	hud.show_alert("A den to the %s is stirring: the noise will wake it." % direction)
+	hud.raise_alert(&"den", &"den", BuildingInfo.Severity.WARNING, "Den stirring",
+		"To the %s: noise is waking it" % direction, at, den_alert_seconds, true)
+
+
+func _on_surge_started(count: int) -> void:
+	hud.show_alert("Surge! About %d enemies pouring in." % count)
+	print("Surge at level %d: %d enemies" % [wave_director.wave, count])
+
+
+func _on_rest_started(seconds: float) -> void:
+	hud.show_alert("The horde falls quiet for %d s." % roundi(seconds))
+
+
+# The bot's expedition targets: where each nest stands.
+func _on_nests_changed(nests: Dictionary[int, float]) -> void:
+	var positions: Dictionary[int, Vector2] = {}
+	for slot: int in nests:
+		positions[slot] = nest_director.position_of(slot)
+	bot_player.set_nests(positions)
+
+
+func _on_nest_destroyed(_slot: int, _at: Vector2, essence: int) -> void:
+	run_state.add(ResourceCatalog.ESSENCE, essence, "Nests")
+
+
+func _on_den_boss_released(index: int, boss: EnemyVariant, hp_scale: float) -> void:
+	var at: Vector2 = den_director.position_of(index)
+	var direction: String = WavePlan.direction_name((at - nest_director.center).angle())
+	hud.raise_alert(&"den_boss", &"den", BuildingInfo.Severity.DANGER, "Den boss",
+		"To the %s: %s, %d HP, carries %d essence" % [direction, boss.display_name(), roundi(boss.max_hp(hp_scale)),
+		boss.essence], at, den_alert_seconds, true)
+	print("Den boss out at %s (%s): %s, %d HP, %d essence" % [at, direction, boss.display_name(),
+		roundi(boss.max_hp(hp_scale)), boss.essence])
+
+
+# Extractors (or the core) picked up essence shards a den boss spilled.
+func _on_essence_collected(units: int) -> void:
+	run_state.add(ResourceCatalog.ESSENCE, units, "Den bosses")
+
+
+func _on_den_woke(_index: int, at: Vector2, horde: int) -> void:
+	var direction: String = WavePlan.direction_name((at - nest_director.center).angle())
+	hud.show_alert("A den woke to the %s: %d enemies pouring out!" % [direction, horde])
+	hud.raise_alert(&"den", &"den", BuildingInfo.Severity.DANGER, "Den woke",
+		"To the %s: %d enemies" % [direction, horde], at, den_alert_seconds, true)
+	print("Den woke at %s (%s), horde %d" % [at, direction, horde])
+
+
+# An alert's Locate or an edge arrow: center the camera on a world position.
+func _look_at(at: Vector2) -> void:
+	camera.position = at
+
+
+func _on_break_started(seconds: float) -> void:
+	hud.show_break(seconds, wave_director.wave + 1)
+	_finish_wave_record()
+
+
+# Closes the current wave's record, logs it and refreshes the overlay's readout.
+func _finish_wave_record() -> void:
+	var record: WaveLog.Record = _wave_log.current()
+	if record == null or record.ended():
+		return
+	_wave_log.finish(wave_director.elapsed, _built_turrets(), _turret_mix())
+	print(record.summary())
+	print(record.burn_summary())
+	debug_overlay.set_report(_wave_log.recent_lines(REPORT_WAVES))
+
+
+## Playtest helper (MCP): everything a playtest check reads, in one call.
+## Noise readout for playtests: the loudest cell and the total, each nest's noise, activity and
+## rate, each sleeping den's noise and restlessness, the surge clock.
+func debug_noise() -> Dictionary:
+	var loudest: float = 0.0
+	for y: int in noise.size():
+		for x: int in noise.size():
+			loudest = maxf(loudest, noise.level_at(Vector2(x + 0.5, y + 0.5) * noise.cell))
+	var nests: Array = []
+	for slot: int in nest_director.placed():
+		var at: Vector2 = nest_director.position_of(slot)
+		nests.append([slot, roundi(at.distance_to(nest_director.center)), snappedf(noise.level_at(at), 0.01),
+			snappedf(nest_director.activity_of(slot), 0.01), snappedf(nest_director.rate_of(slot), 0.01)])
+	var dens: Array = []
+	for index: int in DenDirector.MAX_DENS:
+		var at: Vector2 = den_director.position_of(index)
+		if at != Vector2.INF and den_director.state_of(index) == DenDirector.State.ASLEEP:
+			dens.append([index, roundi(at.distance_to(nest_director.center)), snappedf(noise.level_at(at), 0.01),
+				snappedf(den_director.restless_of(index), 0.01)])
+	return {"loudest": snappedf(loudest, 0.1), "total": roundi(noise.total()), "nests": nests, "dens": dens,
+		"surge_clock": wave_director.surge_clock(), "level": wave_director.wave,
+		"made": _noise_made.keys().map(func(k: StringName) -> String: return "%s %d" % [k, roundi(_noise_made[k])])}
+
+
+func debug_snapshot() -> Dictionary:
+	var built: int = 0
+	var slots: Array[int] = buildings.layout.slots()
+	for slot: int in slots:
+		if buildings.layout.is_built(slot):
+			built += 1
+	return {
+		"rubble": run_state.amount_of(ResourceCatalog.RUBBLE),
+		"ore": run_state.amount_of(ResourceCatalog.ORE),
+		"power": "%d/%d" % [run_state.amount_of(ResourceCatalog.POWER), run_state.capacity_of(ResourceCatalog.POWER)],
+		"power_net": snappedf(_flow.net(ResourceCatalog.POWER), 0.1),
+		"rubble_net": snappedf(_flow.net(ResourceCatalog.RUBBLE), 0.1),
+		"core": run_state.core_hp,
+		"wave": wave_director.wave,
+		"phase": wave_director.phase,
+		"speed": SPEEDS[_speed_index],
+		"paused": _paused,
+		"buildings": "%d/%d built" % [built, slots.size()],
+		"turrets": _built_turrets(),
+		"waves": _wave_log.recent_lines(2),
+		"nests": nest_director.placed(),
+		"dens": den_director.count(),
+		"essence": run_state.amount_of(ResourceCatalog.ESSENCE),
+	}
+
+
+# Built turrets per kind.
+func _turret_mix() -> Array[int]:
+	var mix: Array[int] = []
+	mix.resize(BuildingCatalog.TURRET_KINDS)
+	for slot: int in buildings.layout.slots():
+		var kind: int = buildings.layout.kind_of(slot)
+		if BuildingCatalog.is_turret(kind) and buildings.layout.is_built(slot):
+			mix[kind] += 1
+	return mix
+
+
+func _built_turrets() -> int:
+	var count: int = 0
+	for slot: int in buildings.layout.slots():
+		if BuildingCatalog.is_turret(buildings.layout.kind_of(slot)) and buildings.layout.is_built(slot):
+			count += 1
+	return count
+
+
+func _on_core_destroyed() -> void:
+	gpu_world.paused = true
+	buildings.shut_down()
+	bot_player.set_physics_process(false) # Stops thinking; stay_on still carries to the restart.
+	wave_director.stop()
+	_finish_wave_record()
+	build_controller.enabled = false
+	hud.show_game_over(wave_director.wave)
+
+
+func _toggle_pause() -> void:
+	_paused = not _paused
+	_apply_time()
+
+
+## Pauses the game, or runs it at [param speed] (the nearest of SPEEDS). Scenario tests use
+## this; the player uses the time module and keys.
+func set_time(paused: bool, speed: float = 1.0) -> void:
+	_paused = paused
+	var nearest: int = 0
+	for i: int in SPEEDS.size():
+		if absf(SPEEDS[i] - speed) < absf(SPEEDS[nearest] - speed):
+			nearest = i
+	_speed_index = nearest
+	_apply_time()
+
+
+func _step_speed(direction: int) -> void:
+	_speed_index = clampi(_speed_index + direction, 0, SPEEDS.size() - 1)
+	_apply_time()
+
+
+func _apply_time() -> void:
+	Engine.time_scale = 0.0 if _paused else SPEEDS[_speed_index]
+	gpu_world.frozen = _paused
+	hud.show_time(_paused, SPEEDS[_speed_index])
+
+
+func _on_max_fps_changed(fps: int) -> void:
+	Engine.max_fps = fps

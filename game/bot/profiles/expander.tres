@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BotProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/bot/bot_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Expander"
+description = "Goes for the nests early (wave 2), with bigger strike groups and two guards per relay; lighter home defense."
+turrets_per_wave = 1.8
+reserve_rubble = 40
+expedition_from_wave = 2
+expedition_share = 0.3
+escorts_per_relay = 2
+strike_base = 8
+strike_per_wave = 1.0

@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://b60m8bvnblsl4"]
+
+[ext_resource type="Script" uid="uid://clnurjpr37bkr" path="res://game/ui/hud.gd" id="1_hud"]
+[ext_resource type="PackedScene" path="res://game/ui/hud/floating_hud.tscn" id="2_43u44"]
+[ext_resource type="PackedScene" path="res://game/ui/build_catalog.tscn" id="3_wsmuv"]
+[ext_resource type="PackedScene" path="res://game/ui/statistics_window.tscn" id="4_43u44"]
+[ext_resource type="PackedScene" path="res://game/ui/settings_window.tscn" id="4_wsmuv"]
+
+[node name="Hud" type="CanvasLayer" unique_id=2126161758]
+script = ExtResource("1_hud")
+
+[node name="FloatingHud" parent="." unique_id=848105048 instance=ExtResource("2_43u44")]
+unique_name_in_owner = true
+
+[node name="GameOverPanel" type="CenterContainer" parent="." unique_id=1113887529]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="GameOverPanel" unique_id=1898275418]
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="GameOverPanel/Panel" unique_id=88836176]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 16
+
+[node name="Rows" type="VBoxContainer" parent="GameOverPanel/Panel/Margin" unique_id=1794619994]
+layout_mode = 2
+
+[node name="GameOverLabel" type="Label" parent="GameOverPanel/Panel/Margin/Rows" unique_id=1259110006]
+unique_name_in_owner = true
+layout_mode = 2
+text = "The core was destroyed."
+horizontal_alignment = 1
+
+[node name="RestartLabel" type="Label" parent="GameOverPanel/Panel/Margin/Rows" unique_id=749706303]
+layout_mode = 2
+text = "Press R to try again"
+horizontal_alignment = 1
+
+[node name="BuildCatalog" parent="." unique_id=163417834 instance=ExtResource("3_wsmuv")]
+unique_name_in_owner = true
+
+[node name="StatisticsWindow" parent="." unique_id=781249867 instance=ExtResource("4_43u44")]
+unique_name_in_owner = true
+
+[node name="SettingsWindow" parent="." unique_id=1811686528 instance=ExtResource("4_wsmuv")]
+unique_name_in_owner = true

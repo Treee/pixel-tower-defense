@@ -1,0 +1,160 @@
+[gd_scene format=3 uid="uid://begnwjl7rd4hy"]
+
+[ext_resource type="Script" uid="uid://ca4jkvi58m4ox" path="res://game/ui/spawn_tools.gd" id="1_spawn"]
+
+[node name="SpawnTools" type="ScrollContainer" unique_id=509328268]
+custom_minimum_size = Vector2(0, 300)
+horizontal_scroll_mode = 0
+script = ExtResource("1_spawn")
+
+[node name="Rows" type="VBoxContainer" parent="." unique_id=1356446229]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Sandbox" type="CheckButton" parent="Rows" unique_id=879992746]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Sandbox: no automatic waves"
+
+[node name="Stream" type="CheckButton" parent="Rows" unique_id=1428261270]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Stream: no breaks, enemies all the time (test)"
+
+[node name="Surge" type="Button" parent="Rows" unique_id=113842871]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+disabled = true
+text = "Surge now"
+
+[node name="GroupHeading" type="Label" parent="Rows" unique_id=1548444356]
+modulate = Color(1, 0.85, 0.55, 1)
+layout_mode = 2
+text = "Enemy group"
+
+[node name="Grid" type="GridContainer" parent="Rows" unique_id=1579787148]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+columns = 2
+
+[node name="KindName" type="Label" parent="Rows/Grid" unique_id=1831917637]
+layout_mode = 2
+text = "Kind"
+
+[node name="Kind" type="OptionButton" parent="Rows/Grid" unique_id=1902891176]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="LevelName" type="Label" parent="Rows/Grid" unique_id=150077764]
+layout_mode = 2
+text = "Level (wave)"
+
+[node name="Level" type="SpinBox" parent="Rows/Grid" unique_id=2132451953]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 80.0
+value = 1.0
+rounded = true
+
+[node name="SizeName" type="Label" parent="Rows/Grid" unique_id=1431993154]
+layout_mode = 2
+text = "Size (px)"
+
+[node name="Size" type="SpinBox" parent="Rows/Grid" unique_id=1668516012]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 21.0
+value = 1.0
+rounded = true
+
+[node name="ElementName" type="Label" parent="Rows/Grid" unique_id=1925245091]
+layout_mode = 2
+text = "Element"
+
+[node name="Element" type="OptionButton" parent="Rows/Grid" unique_id=194827782]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="CountName" type="Label" parent="Rows/Grid" unique_id=1782061441]
+layout_mode = 2
+text = "Count"
+
+[node name="Count" type="SpinBox" parent="Rows/Grid" unique_id=670415654]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 2000.0
+value = 10.0
+rounded = true
+
+[node name="WhereName" type="Label" parent="Rows/Grid" unique_id=1655982227]
+layout_mode = 2
+text = "Where"
+
+[node name="Where" type="OptionButton" parent="Rows/Grid" unique_id=666627905]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="Affixes" type="HFlowContainer" parent="Rows" unique_id=303876140]
+layout_mode = 2
+
+[node name="Fast" type="CheckBox" parent="Rows/Affixes" unique_id=395362017]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Fast"
+
+[node name="Tough" type="CheckBox" parent="Rows/Affixes" unique_id=979629138]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Tough"
+
+[node name="Sapper" type="CheckBox" parent="Rows/Affixes" unique_id=917399481]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Sapper"
+
+[node name="Boss" type="CheckBox" parent="Rows/Affixes" unique_id=571626992]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Boss"
+
+[node name="Summary" type="Label" parent="Rows" unique_id=1571912810]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 0
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Rows" unique_id=1435429359]
+layout_mode = 2
+
+[node name="Spawn" type="Button" parent="Rows/Buttons" unique_id=1804723664]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Spawn"
+
+[node name="KillAll" type="Button" parent="Rows/Buttons" unique_id=520619977]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Kill all enemies"

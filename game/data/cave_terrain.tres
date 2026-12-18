@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="TerrainSettings" format=3]
+
+[ext_resource type="Script" uid="uid://cw61gv2e3mmw1" path="res://game/data/terrain_settings.gd" id="1_terrain"]
+
+[resource]
+script = ExtResource("1_terrain")
+hill_height = 12.0
+cliff_amount = 0.0
+canyon_amount = 0.0
+water_level = 0.15
+cocoon_size = 0.0
+caves = true

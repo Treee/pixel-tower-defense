@@ -1,0 +1,104 @@
+class_name WorldText
+extends RefCounted
+## The words for things in the world that aren't the player's buildings: the ground under the
+## cursor (material, a debris pile's units), enemies (hover tooltip and card) and dens. Pure,
+## so it is unit tested. Each text is a Dictionary: title, status (may be empty), severity
+## (BuildingInfo.Severity, the status color) and lines.
+
+## Damage type names, in ElementCatalog.RESIST order (bludgeon, pierce, blast, area).
+const DAMAGE_SOURCES: Array[String] = ["guns", "railguns", "mortars", "pulses"]
+
+
+static func _text(title: String, status: String, severity: BuildingInfo.Severity,
+		lines: PackedStringArray) -> Dictionary:
+	return {"title": title, "status": status, "severity": severity, "lines": lines}
+
+
+## The ground at the probe's point (null result: nothing known yet).
+static func ground(result: ProbeResult) -> Dictionary:
+	if result == null or not result.is_explored():
+		return _text("Unexplored", "", BuildingInfo.Severity.OK, PackedStringArray())
+	var lines: PackedStringArray = []
+	var units: int = result.pile_units()
+	if units > 0:
+		lines.append("Pile of %d %s" % [units, "rubble" if result.material == PixelMaterial.RUBBLE else "ore bits"])
+	var status: String = "" if result.is_seen() else "Out of sight: as last seen"
+	return _text(PixelMaterial.display_name(result.material), status, BuildingInfo.Severity.OK, lines)
+
+
+## A hovered or followed enemy: [param variant] at [param hp_scale] with [param hp] left.
+## Null variant (a slot reused since): only its HP.
+static func enemy(variant: EnemyVariant, hp_scale: float, hp: float, alive: bool = true) -> Dictionary:
+	if variant == null:
+		return _text("Enemy", "", BuildingInfo.Severity.OK, PackedStringArray(["HP %s" % _num(hp)]))
+	var title: String = "%s · Lv %d" % [variant.display_name(), variant.level]
+	if not alive:
+		return _text(title, "Killed", BuildingInfo.Severity.OK, PackedStringArray())
+	var lines: PackedStringArray = [
+		"HP %s / %s" % [_num(hp), _num(variant.max_hp(hp_scale))],
+		"Speed %s px/s · %d px" % [_num(variant.speed()), variant.size],
+	]
+	if variant.bite(hp_scale) > 0.0:
+		lines.append("Bites buildings for %s HP/s" % _num(variant.bite(hp_scale)))
+	lines.append("Hits the core for %d" % variant.core_damage())
+	lines.append("Drops up to %s rubble, %d%% ore" % [_num(variant.worth(hp_scale)), roundi(minf(variant.ore_drop(), 1.0) * 100.0)])
+	var takes: String = damage_taken(variant.resist())
+	if takes != "":
+		lines.append(takes)
+	return _text(title, "", BuildingInfo.Severity.OK, lines)
+
+
+## "Resists railguns ×0.5 · weak to mortars ×1.5", or "" when every type hits normally.
+static func damage_taken(resist: Vector4) -> String:
+	var resists: PackedStringArray = []
+	var weak: PackedStringArray = []
+	for i: int in 4:
+		if resist[i] < 0.999:
+			resists.append("%s ×%s" % [DAMAGE_SOURCES[i], _num(resist[i])])
+		elif resist[i] > 1.001:
+			weak.append("%s ×%s" % [DAMAGE_SOURCES[i], _num(resist[i])])
+	var parts: PackedStringArray = []
+	if not resists.is_empty():
+		parts.append("Resists " + ", ".join(resists))
+	if not weak.is_empty():
+		parts.append("weak to " + ", ".join(weak) if not resists.is_empty() else "Weak to " + ", ".join(weak))
+	return " · ".join(parts)
+
+
+## A den in [param state] (DenDirector.State): [param left] enemies still inside (a sleeping
+## den's would-be horde), of [param kinds].
+static func den(state: DenDirector.State, left: int, kinds: String, restless: float = 0.0,
+		stir_at: float = 0.5) -> Dictionary:
+	var lines: PackedStringArray = []
+	if kinds != "" and state != DenDirector.State.EMPTY:
+		lines.append(kinds)
+	match state:
+		DenDirector.State.ASLEEP:
+			lines.append("A building near it, a hit or noise wakes it")
+			lines.append("Restless from noise: %d%%" % roundi(restless * 100.0))
+			if restless >= stir_at:
+				return _text("Den", "Stirring: about %d enemies inside" % left, BuildingInfo.Severity.DANGER, lines)
+			return _text("Den", "Asleep: about %d enemies inside" % left, BuildingInfo.Severity.WARNING, lines)
+		DenDirector.State.WAITING:
+			return _text("Den", "Waking: %d enemies inside" % left, BuildingInfo.Severity.DANGER, lines)
+		DenDirector.State.POURING:
+			lines.append("Its boss comes out last and spills essence when it dies")
+			return _text("Den", "Pouring out: %d enemies left" % left, BuildingInfo.Severity.DANGER, lines)
+	lines.append("Its boss is out; the den is crumbling")
+	return _text("Den", "Empty", BuildingInfo.Severity.OK, lines)
+
+
+## A nest (the player knows it as a burrow, user 2026-12-17: an exit of the horde's tunnels,
+## it can't be destroyed): how stirred up noise has made it ([param activity] 0 to 1) and its share of the
+## stream ([param rate], a multiplier).
+static func nest(activity: float, rate: float) -> Dictionary:
+	var lines: PackedStringArray = ["An exit of the horde's tunnels: can't be destroyed, only held", "Streaming %s× the usual" % _num(snappedf(rate, 0.1))]
+	if activity >= 0.66:
+		return _text("Burrow", "Stirred up: %d%%" % roundi(activity * 100.0), BuildingInfo.Severity.DANGER, lines)
+	if activity >= 0.2:
+		return _text("Burrow", "Restless: %d%%" % roundi(activity * 100.0), BuildingInfo.Severity.WARNING, lines)
+	return _text("Burrow", "Quiet", BuildingInfo.Severity.OK, lines)
+
+
+static func _num(value: float) -> String:
+	return String.num(value, 1).trim_suffix(".0")

@@ -1,0 +1,1781 @@
+class_name GpuWorld
+extends Node
+## Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in
+## compute shaders on the main RenderingDevice. The result is exposed as [member texture].
+##
+## All RenderingDevice work runs on the render thread (RenderingServer.call_on_render_thread),
+## so each tick's inputs are passed in as a [GpuWorld.TickInput] rather than shared variables.
+
+## Emitted (on the main thread) with the GPU time of the last simulation tick, in ms.
+signal gpu_time_measured(gpu_ms: float)
+## Emitted (on the main thread) with one tick's counters, read back from the GPU a frame or
+## two later: core damage dealt, agents killed, rubble collected, agents alive.
+signal tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: int, acid_ate: int)
+## Emitted (on the main thread) with a copy of the fog picture each time a new one is swapped
+## in: one 32-bit value per world pixel, bit 0 = ground visible, bit 1 = air visible. Empty
+## when fog of war is off.
+signal visibility_read(data: PackedByteArray)
+## About once a second (MASKS_READ_TICKS), with or without fog: the world masks, one byte per
+## pixel of bits worked out on the GPU (shaders/masks.glsl; see WorldMasks). Placement checks
+## them for rock, so buildings may go into fog but not into stone (user, 2026-12-15), with one
+## byte per spot instead of a building's 25 pixels.
+signal masks_read(data: PackedByteArray)
+const MASKS_READ_TICKS: int = 60
+## The real fog picture, also while fog_of_war is off (then visibility_read says "all visible"
+## but the bot still needs to see where rock stops sight to find the tunnel mouths). Only
+## computed with fog off while something listens.
+signal sight_read(data: PackedByteArray)
+## Where enemies took damage in the last tick: cell center (world px) -> HP of damage, summed
+## per HEAT_CELL cell (only cells that saw any). The activity map's heat.
+signal enemies_hit(heat: Dictionary[Vector2, float])
+## Every DROPS_EVERY ticks: units of loose rubble and ore bits lying outside the core's pickup,
+## cell center -> units, per HEAT_CELL cell (only cells holding any). The bot's drops map.
+signal drops_seen(drops: Dictionary[Vector2, float])
+## Rock the player's turrets, blasts and extractors broke since the last report (about four
+## times a second): cell center -> pixels weighted by hardness (ROCK_NOISE_* in common.glslinc),
+## per HEAT_CELL cell (only cells that saw any). Main turns it into noise.
+signal rock_broken(cells: Dictionary[Vector2, float])
+## Emitted (on the main thread) every few ticks with each slot's stores (x = ammo, or an
+## extractor's rubble; y = an extractor's ore; z = a turret's XP; w = the building's wear,
+## damage taken from enemies), including deliveries and repairs the GPU hadn't seen yet when
+## it was read (so the CPU doesn't send them twice).
+signal ammo_read(levels: PackedVector4Array)
+## Emitted (on the main thread) with the ammo read: for each slot, the seconds it stays dark
+## after an electric enemy's EMP (0 = working).
+signal dark_read(seconds: PackedFloat32Array)
+## A map file was written by [method save_map] ([param ok] false if it failed).
+signal map_saved(path: String, ok: bool)
+## Enemy buildings changed on the GPU this tick: [param destroyed] has a bit per structure slot
+## killed (nests 0-7, dens 8-23), and [param placed] maps each newly placed slot to where it went.
+signal structures_reported(destroyed: int, placed: Dictionary[int, Vector2])
+## Enemy buildings took damage this tick: [param hit] has a bit per structure slot (as above).
+signal structures_hit(hit: int)
+## Which enemy buildings have a path to the core changed: [param open] has a bit per structure
+## slot (as above). One sealed in its pocket stays dormant (user, 2026-12-17).
+signal structures_open(open: int)
+## Extractors (or the core) picked up [param units] of essence shards this tick.
+signal essence_collected(units: int)
+## Every tick while [member probing]: what lies under [member probe_at] (the world cell, the
+## nearest visible enemy) and how the enemy [member probe_follow] is doing.
+signal probe_read(result: ProbeResult)
+
+## Where queued spawns appear (agents.glsl spawn_mode): the wave's sites (out in the land
+## beyond the cocoon, on ground no building sees; see set_spawn_sites), the map edges, or
+## around [member spawn_at].
+enum SpawnMode { SITES, EDGES, POINT }
+
+const SHADER_GENERATE: RDShaderFile = preload("res://prototype/perf/shaders/world_generate.glsl")
+const SHADER_STEP: RDShaderFile = preload("res://prototype/perf/shaders/world_step.glsl")
+const SHADER_RENDER: RDShaderFile = preload("res://prototype/perf/shaders/world_render.glsl")
+const SHADER_COST: RDShaderFile = preload("res://prototype/perf/shaders/flow_cost.glsl")
+const SHADER_RELAX: RDShaderFile = preload("res://prototype/perf/shaders/flow_relax.glsl")
+const SHADER_AGENTS: RDShaderFile = preload("res://prototype/perf/shaders/agents.glsl")
+const SHADER_PAINT: RDShaderFile = preload("res://prototype/perf/shaders/paint.glsl")
+const SHADER_MARK: RDShaderFile = preload("res://prototype/perf/shaders/mark.glsl")
+const SHADER_TURRET_INIT: RDShaderFile = preload("res://prototype/perf/shaders/turret_init.glsl")
+const SHADER_TURRETS: RDShaderFile = preload("res://prototype/perf/shaders/turrets.glsl")
+const SHADER_COLLECT: RDShaderFile = preload("res://prototype/perf/shaders/collect.glsl")
+const SHADER_EXTRACT: RDShaderFile = preload("res://prototype/perf/shaders/extract.glsl")
+const SHADER_FOG: RDShaderFile = preload("res://prototype/perf/shaders/fog_sight.glsl")
+const SHADER_DEBRIS: RDShaderFile = preload("res://prototype/perf/shaders/debris.glsl")
+const SHADER_OCCUPANCY: RDShaderFile = preload("res://prototype/perf/shaders/occupancy.glsl")
+const SHADER_MASKS: RDShaderFile = preload("res://prototype/perf/shaders/masks.glsl")
+const SHADER_LIGHT: RDShaderFile = preload("res://prototype/perf/shaders/light.glsl")
+const SHADER_LIGHT_MAP: RDShaderFile = preload("res://prototype/perf/shaders/light_map.glsl")
+const SHADER_PROBE: RDShaderFile = preload("res://prototype/perf/shaders/probe.glsl")
+## World pixels per light map cell (CELL in light_map.glsl).
+const LIGHT_MAP_CELL: int = 4
+
+const AGENT_BYTES: int = 32
+const TURRET_BYTES: int = 64
+## Byte offsets in a turret record (see turret_common.glslinc): the two stores (ammo, ore)
+## side by side, then their pending deliveries side by side.
+const MODE_OFFSET: int = 20
+const STORES_OFFSET: int = 32
+const ADDS_OFFSET: int = 40
+const MAGAZINE_OFFSET: int = 48
+## A building's wear (damage taken) and the wear that wrecks it.
+const WEAR_OFFSET: int = 52
+const MAX_HP_OFFSET: int = 56
+## A turret's XP (damage dealt).
+const XP_OFFSET: int = 60
+## Entries in the mortar blast ring (BLAST_SLOTS in common.glslinc).
+const BLAST_SLOTS: int = 128
+## Bosses' own target list after the bin counts: a count plus this many agent indexes
+## (BOSS_SLOTS in common.glslinc).
+const BOSS_SLOTS: int = 16
+## Flying debris particles in the ring (DEBRIS_SLOTS in common.glslinc), 32 bytes each.
+const DEBRIS_SLOTS: int = 16384
+## The enemy variant table's spawnable slots (VARIANT_SLOTS in common.glslinc): two waves'
+## worth (WAVE_SLOTS), then the dens' hordes, DEN_GROUPS groups of DEN_GROUP_SIZE variants,
+## then one boss slot per den (DEN_BOSS_BASE + den index).
+const VARIANT_SLOTS: int = 48
+const WAVE_SLOTS: int = 20
+const DEN_GROUPS: int = 4
+const DEN_GROUP_SIZE: int = 3
+const DEN_BOSS_BASE: int = WAVE_SLOTS + DEN_GROUPS * DEN_GROUP_SIZE
+const VARIANTS_PER_WAVE: int = 10
+## Bytes before the first variant record: the spawn count per slot (a multiple of 16).
+const VARIANT_HEADER: int = VARIANT_SLOTS * 4
+const VARIANT_BYTES: int = 64
+## Enemy buildings (STRUCTURE_SLOTS in common.glslinc): the first agents are reserved for them,
+## nests in 0 to NEST_SLOTS - 1 and dens after; structure i's record sits after the spawnable
+## slots, at VARIANT_SLOTS + i.
+const STRUCTURE_SLOTS: int = 24
+const NEST_SLOTS: int = 8
+const DEN_SLOTS: int = STRUCTURE_SLOTS - NEST_SLOTS
+## Most shapes in the underground world's plan (CaveLayout) the generator carves.
+const MAX_CAVE_SHAPES: int = 4096
+## Den flags in a structure record (VF_DEN, VF_AWAKE, VF_EMPTY in common.glslinc).
+const VF_DEN: int = 8
+const VF_AWAKE: int = 16
+## An empty den: drawn as a shell, never targeted.
+const VF_EMPTY: int = 32
+## The nest flag in a variant record (VF_NEST in common.glslinc).
+const VF_NEST: int = 4
+## How enemy buildings look: their body color (variant record).
+const NEST_COLOR: Color = Color(0.55, 0.22, 0.5)
+const DEN_COLOR: Color = Color(0.42, 0.3, 0.22)
+const DEN_EMPTY_COLOR: Color = Color(0.3, 0.28, 0.27)
+## Sim ticks between ammo readbacks.
+const AMMO_READ_TICKS: int = 6
+## Most sim ticks one physics frame may run (3x game speed needs 3).
+const MAX_TICKS_PER_FRAME: int = 4
+## Turret kind value that marks an empty slot (matches T_NONE in turret_common.glslinc).
+const TURRET_NONE: int = 255
+const INF_DIST: float = 1.0e9
+const TIMESTAMP_START: String = "pixel_world_start"
+const TIMESTAMP_END: String = "pixel_world_end"
+## Per-tick counters (see Stats in agents.glsl): 7 plain ones, nests destroyed and placed, a
+## position per nest slot, structures hit, structures open (STAT_STRUCTURES_* in
+## common.glslinc) and essence picked up (STAT_ESSENCE).
+const STATS_COUNT: int = 12 + STRUCTURE_SLOTS * 2
+const STAT_STRUCTURES_HIT: int = 9 + STRUCTURE_SLOTS * 2
+const STAT_STRUCTURES_OPEN: int = 10 + STRUCTURE_SLOTS * 2
+const STAT_ESSENCE: int = 11 + STRUCTURE_SLOTS * 2
+## Set in the open word when the sim wrote it (not on paused frames).
+const STAT_OPEN_WRITTEN: int = 1 << 31
+## Activity heat cells (px, each side) after the counters: damage enemies took there this tick
+## (HEAT_CELL in common.glslinc). Read back with the stats as enemies_hit.
+const HEAT_CELL: int = 16
+## Ticks between rock_broken reports (the rock cells add up on the GPU in between).
+const ROCK_READ_TICKS: int = 15
+## Preview modes (match preview_mode in world_render.glsl).
+const PREVIEW_NONE: int = 0
+const PREVIEW_SIGHT: int = 1
+const PREVIEW_LOBBED: int = 2
+const PREVIEW_FLAT: int = 3
+const PREVIEW_SQUARE: int = 4
+## Largest turret sight radius any setup uses (T_SIGHT in turret_common.glslinc); sizes the
+## rays per viewer in the fog pass.
+const MAX_TURRET_SIGHT: float = 110.0
+## Fog visibility bits: ground and air visible.
+const VIS_ALL: int = 3
+
+@export var world_size: int = 1024
+## World pixels per flow-field cell (each side).
+@export var cell_px: int = 4
+## Agent buffer capacity; the active count can change up to this without reallocating.
+@export var max_agents: int = 1048576
+## Flow-field relaxation steps per frame (even, so the result ends in buffer A).
+@export var relax_iterations: int = 16
+## Alternate routes (user, 2026-12-15): with this many enemies alive, ROUTE_FIELDS more fields
+## to the core are relaxed from the same cost map warped by seeded noise (a new seed each wave),
+## and ground enemies split between them and the true field, so big waves take several routes.
+## They switch off again below 70% of it. 0 = never.
+@export var routes_from_alive: int = 300
+## How strongly the noise bends the alternate routes (a cell costs up to 1 + this times more).
+@export_range(0.0, 4.0, 0.1) var route_warp: float = 1.5
+@export var world_seed: int = 1
+@export var max_turrets: int = 65536
+## Spatial grid bin size in world pixels (each side), for turret targeting.
+@export var bin_px: int = 16
+## Agents stored per bin; extra agents in a crowded bin are skipped for targeting that tick.
+@export var bin_cap: int = 16
+
+@export_group("World layout")
+## World pixels per noise feature (bigger = larger rock and pond patches).
+@export var noise_scale: float = 64.0
+@export var core_radius: float = 10.0
+## Terrain is cleared within this distance of the core at generation.
+@export var clear_radius: float = 48.0
+## Rubble within this distance of the core is collected automatically (outlined on the map).
+## 0 = none (perf test).
+@export var collect_radius: float = 0.0
+## Chance per tick that one rubble pixel inside the collect radius is collected.
+@export var collect_rate: float = 0.02
+## Debris efficiency: share of a kill's rubble that drops (the game sets it from its upgrade).
+@export var salvage_scale: float = 1.0
+## Multiplies each enemy kind's chance to drop one ore when killed (EnemyCatalog.ORE_DROP).
+@export var ore_drop_scale: float = 1.0
+## Units of loose debris (rubble, and separately ore bits) each extractor siphons per second
+## from the piles in its square; a pile shrinks a few units at a time.
+@export var siphon_rate: float = 10.0
+## Extract mode: sim ticks per stone pixel an extractor grinds into rubble (slower than
+## gathering loose rubble), and per ore pixel it mines.
+@export var grind_every: int = 12
+@export var ore_every: int = 30
+## Extract mode: chance that a ground stone pixel also yields one ore (an upgrade target).
+@export_range(0.0, 1.0) var stone_ore_chance: float = 0.1
+## Upgrade multipliers for every extractor: reach (gather radius), store size, and extract
+## pace (siphoning debris, grinding stone and mining ore: the Grind speed upgrade).
+var extractor_reach_scale: float = 1.0
+## Multiplies every building's and the core's sight (Sight range upgrade).
+var sight_scale: float = 1.0
+## Levels added to every viewer's eye height (Mast height upgrade).
+var eye_bonus: float = 0.0
+var extractor_store_scale: float = 1.0
+var extract_speed_scale: float = 1.0
+## Combat upgrade multipliers per turret kind (gun, rail, mortar, pulse, flame): damage (the
+## mortar: blast radius), fire rate and range.
+var turret_damage_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
+## Magazine size upgrade: every turret holds this many times its magazine (BuildingCatalog).
+var magazine_scale: float = 1.0
+var turret_rate_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
+var turret_range_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
+## Height map generator settings (hills, cliffs, canyons, water).
+@export var terrain: TerrainSettings = TerrainSettings.new()
+## Levels an explosion digs per sim pass (limited by [member TerrainSettings.dig_limit]).
+@export var dig_rate: float = 0.15
+## Draw a contour line at every tier of height.
+@export var show_contours: bool = true
+## Guns and railguns can't shoot through hills. Off = they see through them (for perf tests).
+@export var line_of_sight: bool = true
+
+@export_group("Fog of war")
+## Off = the whole map is visible.
+@export var fog_of_war: bool = true
+## On = ground never seen is black until explored. Off (default) = the map is known: ground out
+## of sight shows dim (as last seen, or as it is if never seen) and only sight shows enemies.
+@export var hide_unexplored: bool = false
+## How far the core sees, in world pixels.
+@export var core_sight: float = 40.0
+## Height of the core's eye above the ground, in levels (turrets use EYE_HEIGHT, 1 level).
+@export var core_eye: float = 3.0
+## Sim ticks per full visibility update: each tick handles 1/fog_rounds of the viewers, and
+## the finished picture is swapped in after the last turn. Enemies are checked against the
+## picture every tick, so a slow update only delays changes to it (a new turret, a crater).
+## Measured with 8,000 turrets: 6 ticks ~1.5 ms per tick, 12 ~0.7 ms, 30 ~0.3 ms.
+@export_range(1, 120) var fog_rounds: int = 30
+
+@export_group("Agents and turrets")
+@export var agent_speed_scale: float = 1.0
+## Perf-test mode: every dead agent respawns immediately. Off = agents spawn only through
+## [method queue_spawns].
+@export var auto_respawn: bool = true
+## Perf-test mode: [member turret_count] turrets on a spiral. Off = turrets from [method set_turret].
+@export var use_turret_spiral: bool = true
+## Multiplies fire and acid damage to buildings; set from each wave's HP scale (set_variants).
+@export var hazard_scale: float = 1.0
+
+@export_group("Lighting")
+## Light the world with the sun or moon (light.glsl): raised rock, shadows, normals, shine.
+## Off = the flat look with simple hill shading.
+@export var lighting: bool = false
+## Terrain height levels to world pixels of height when lighting (more = steeper-looking hills).
+@export var light_relief: float = 1.0
+## How tall stone and ore stand above the ground, in world pixels.
+@export var rock_height: float = 4.0
+## How dark shadows are: 0 none, 1 only sky light left.
+@export_range(0.0, 1.0) var shadow_strength: float = 0.8
+## How much nearby taller surfaces darken the ground.
+@export_range(0.0, 1.0) var occlusion_strength: float = 0.5
+## How brightly fire, acid, blasts and beams light their surroundings at night.
+@export var fire_light: float = 7.0
+## Share of that light by day.
+@export_range(0.0, 1.0) var fire_light_by_day: float = 0.25
+## Toward the light (x east, y south, z up); set by a day cycle through [method set_light].
+var light_direction: Vector3 = Vector3(-0.3, -0.5, 0.8)
+## The light's color; alpha is its strength.
+var light_color: Color = Color(1.0, 0.96, 0.86, 0.75)
+var ambient_light: Color = Color(0.42, 0.42, 0.48)
+## Buildings' own glow (rgb; alpha = strength, 0 by day): lights their bodies and the ground
+## around them.
+var building_glow: Color = Color(1.0, 0.78, 0.5, 0.0)
+## 0 by day, 1 at night (set_light): scales fire light between fire_light_by_day and full.
+var night_share: float = 0.0
+
+## Displays the world colors; assign to a Sprite2D or TextureRect.
+var texture: Texture2DRD = Texture2DRD.new()
+var agent_count: int = 10000:
+	set(value):
+		agent_count = clampi(value, 0, max_agents)
+var turret_count: int = 0:
+	set(value):
+		turret_count = clampi(value, 0, max_turrets)
+		_turrets_dirty = true
+var show_flow: bool = false
+## While paused the world stops simulating and drawing (e.g. after the core is destroyed).
+var paused: bool = false
+## While frozen (the player paused the game) the sim stops but the world is still drawn, so
+## new buildings, moves and placement previews show.
+var frozen: bool = false
+# Game time not yet simulated. Engine.time_scale scales the physics delta, so at 2x speed two
+# fixed sim ticks run per physics frame and at 0.5x one runs every other frame.
+var _sim_time: float = 0.0
+
+# Placement preview drawn by the render pass: x, y = turret position, z = base range,
+# w = PREVIEW_* mode.
+var _preview: Vector4 = Vector4.ZERO
+## Radius shown when placing a transmitter (its link range; set by the game).
+var transmitter_preview_range: float = 24.0
+
+var _turrets_dirty: bool = false
+# Player turret records waiting for upload, by slot. Only changed slots are uploaded, so the
+# others keep their GPU-side cooldown timers.
+var _turret_updates: Dictionary[int, PackedByteArray] = {}
+var _placed_turrets: int = 0
+# Deliveries waiting for the next tick's upload: slot -> (ammo, ore).
+var _ammo_adds: Dictionary[int, Vector2] = {}
+# Repairs waiting for the next tick's upload: slot -> HP of wear taken off.
+var _repairs: Dictionary[int, float] = {}
+# Buildings were placed, moved or removed: the occupancy image is restamped on the next tick.
+var _occupancy_dirty: bool = false
+# Mode changes waiting for upload (an extractor's gather/extract): slot -> mode.
+var _mode_updates: Dictionary[int, int] = {}
+# Uploaded deliveries and repairs the last readback may not include yet:
+# [tick id, slot, Vector4 change (ammo, ore, 0, wear)].
+var _ammo_pending: Array[Array] = []
+var _tick_id: int = 0
+# Agents waiting to spawn, per EnemyCatalog kind.
+# Spawns asked for since the last tick, per variant table slot.
+var _pending_spawns: PackedInt32Array = _no_spawns()
+# The table half the current wave's variants live in (see set_variants).
+var _variant_base: int = 0
+# Variant table slots to upload on the next tick.
+var _variant_uploads: Dictionary[int, PackedByteArray] = {}
+# What each spawnable slot holds, for the enemy card: slot -> [EnemyVariant, hp_scale].
+var _slot_variants: Dictionary[int, Array] = {}
+## The world probe (shaders/probe.glsl): while [member probing], each tick looks at
+## [member probe_at] (world px) and reports through [signal probe_read].
+var probing: bool = false
+var probe_at: Vector2 = Vector2.ZERO
+## An enemy (agent index) the probe reports on each tick wherever it is, or -1.
+var probe_follow: int = -1
+## How far past an enemy's body edge the cursor may be and still hover it, in world px.
+var probe_reach: float = 2.5
+var _probe_buf: RID
+## The cave plan the generator carves (MAX_CAVE_SHAPES CaveLayout shapes).
+var _cave_buf: RID
+var _p_probe: RID
+var _set_probe: RID
+# The enemy variant table: spawn counts per slot (VARIANT_HEADER), then VARIANT_SLOTS
+# records of VARIANT_BYTES (see Variant in common.glslinc).
+var _variants_buf: RID
+var _paint_queue: Array[Vector4i] = []
+# Mark tool rectangles waiting for the next frame (see mark).
+var _mark_queue: Array[MarkOp] = []
+var _regenerate_requested: bool = true
+# Debug sandbox: where queued spawns appear, the next variant slot custom spawns use, a
+# pending kill-all and a saved map waiting to be uploaded (world, height) after generation.
+var spawn_mode: SpawnMode = SpawnMode.SITES
+var spawn_at: Vector2 = Vector2.ZERO
+## The current wave's spawn sites: up to 3 directions from the core in radians (WavePlan.sites).
+var spawn_sites: PackedFloat32Array = PackedFloat32Array()
+var _sandbox_slot: int = 0
+## Nests: the slots waiting to be placed (slot -> direction from the core in radians; the GPU
+## places one per tick on unseen ground near that direction until one fits).
+var _nest_requests: Dictionary[int, float] = {}
+## Each requested structure's record (its max HP for placing it in a pocket).
+var _structure_records: Dictionary[int, PackedByteArray] = {}
+## The underground world's plan when terrain.caves (null otherwise): made with the map, it
+## holds the pockets nests and dens go into.
+var cave_layout: CaveLayout = null
+## Structures with a path to the core at the last report (bits per slot, see structures_open).
+var open_structures: int = 0
+## The current wave's sites' nests (slot + 1 per byte, see agents.glsl site_nests).
+var _site_nests: int = 0
+## Sim ticks since the map was made: nests wait NEST_SETTLE_TICKS for the flow field to reach
+## the outer land (until then no spot there has a path and they would land far off course).
+var _ticks_since_map: int = 0
+const NEST_SETTLE_TICKS: int = 120
+var _kill_all_requested: bool = false
+var _world_load: Array[PackedByteArray] = []
+var _texture_assigned: bool = false
+
+# Render-thread state below.
+var _rd: RenderingDevice
+var _frame: int = 0
+# Real seconds since start (wraps every hour; ignores game speed and keeps running while
+# paused): drives looks that should never speed up or freeze, like ore twinkles.
+var _real_time: float = 0.0
+var _fog_phase: int = 0
+# The visibility image says "everything visible" (fog off) and needs no refill.
+var _vis_filled: bool = false
+var _world_tex: RID
+var _height_tex: RID
+var _color_tex: RID
+# The lit picture shown on screen (light.glsl reads _color_tex and writes this).
+var _lit_tex: RID
+# Light from fire, blasts and beams at a quarter resolution, and its blur partner.
+var _light_map_a: RID
+var _light_map_b: RID
+var _cost_tex: RID
+var _dist_a: RID
+var _dist_b: RID
+# The sappers' flow field: cost with buildings as the goal, and its distance pair.
+var _sap_cost_tex: RID
+var _sap_dist_a: RID
+var _sap_dist_b: RID
+# Flyers' field: only bedrock blocks it (slice only, like the sappers').
+const ROUTE_FIELDS: int = 2
+# Alternate route fields, a/b per route (see routes_from_alive).
+var _route_dist_a: Array[RID] = []
+var _route_dist_b: Array[RID] = []
+var _set_route_relax_ab: Array[RID] = []
+var _set_route_relax_ba: Array[RID] = []
+var _alive: int = 0
+var _routes_on: bool = false
+var _route_seed: int = 1
+var _fly_cost_tex: RID
+var _fly_dist_a: RID
+var _fly_dist_b: RID
+var _agents_buf: RID
+var _damage_buf: RID
+# Per turret slot: XP from blast and fire damage (hundredths) credited by the agents pass,
+# moved into the turret record by the turrets pass.
+var _xp_gain_buf: RID
+# Recent mortar blasts (a ring), so the agents pass can credit blast and fire damage.
+var _blasts_buf: RID
+# Flying debris (a ring the agents pass fills; debris.glsl moves and lands it).
+var _debris_buf: RID
+# Building footprints (slot + 1 per pixel) and the damage enemies bite into each building.
+var _occupancy_tex: RID
+var _building_damage_buf: RID
+# Per slot: the frame until which it is chilled (frost aura), and until which it is dark (EMP).
+var _status_buf: RID
+var _p_occupancy: RID
+var _set_occupancy: RID
+var _masks_buf: RID
+var _p_masks: RID
+var _set_masks: RID
+var _p_debris: RID
+var _set_debris: RID
+var _bin_counts_buf: RID
+var _bin_items_buf: RID
+var _turrets_buf: RID
+var _stats_buf: RID
+# Fog of war: visibility in use, visibility being built, and the remembered terrain colors.
+var _vis_tex: RID
+var _vis_build_tex: RID
+var _masks_countdown: int = 0 # Render thread: ticks until the next masks_read.
+var _rock_read_sent: bool = false # Render thread: the last stats read took the rock cells.
+var _masks_due: bool = false # Render thread: work the masks out and read them this tick.
+# The finished real picture while fog is off (for sight_read).
+var _sight_tex: RID
+var _memory_tex: RID
+var _shaders: Array[RID] = []
+var _p_generate: RID
+var _p_step: RID
+var _p_render: RID
+var _p_light: RID
+var _set_light: RID
+var _p_light_map: RID
+var _set_light_map: RID
+var _p_cost: RID
+var _p_relax: RID
+var _p_agents: RID
+var _p_paint: RID
+var _p_mark: RID
+var _p_turret_init: RID
+var _p_turrets: RID
+var _p_collect: RID
+var _p_extract: RID
+var _p_fog: RID
+var _set_generate: RID
+var _set_step: RID
+var _set_paint: RID
+var _set_mark: RID
+var _set_render: RID
+var _set_cost: RID
+var _set_relax_ab: RID
+var _set_relax_ba: RID
+var _set_sap_relax_ab: RID
+var _set_sap_relax_ba: RID
+var _set_fly_relax_ab: RID
+var _set_fly_relax_ba: RID
+var _set_agents: RID
+var _set_turret_init: RID
+var _set_turrets: RID
+var _set_collect: RID
+var _set_extract: RID
+var _set_fog: RID
+
+
+## Everything one simulation tick needs from the main thread.
+# One Mark tool rectangle: the cells, and whether to mark (true) or clear them.
+class MarkOp:
+	var cells: Rect2i
+	var on: bool
+
+	func _init(rect: Rect2i, mark_on: bool) -> void:
+		cells = rect
+		on = mark_on
+
+
+class TickInput:
+	var dt: float
+	var paint_ops: Array[Vector4i]
+	var mark_ops: Array[MarkOp]
+	var agents: int
+	var turrets: int
+	var reset_turrets: bool
+	var turret_updates: Dictionary[int, PackedByteArray]
+	var spawn_budget: PackedInt32Array
+	var variant_uploads: Dictionary[int, PackedByteArray]
+	var flow_view: bool
+	var regenerate: bool
+	var preview: Vector4
+	var fog: bool
+	var sight: bool # Build the real fog picture even with fog off (someone listens to sight_read).
+	var id: int
+	var ammo_adds: Dictionary[int, Vector2]
+	var repairs: Dictionary[int, float]
+	var occupancy_dirty: bool
+	var mode_updates: Dictionary[int, int]
+	var read_ammo: bool
+	var view_only: bool
+	var time: float
+	var spawn_mode: int
+	var spawn_at: Vector2
+	var kill_all: bool
+	var nest_place: int
+	var nest_angle: float
+	## Structure slot -> its agent record, written straight in (nests and dens in pockets).
+	var structure_writes: Dictionary[int, PackedByteArray]
+	## The cave plan for the generator (empty = not the underground world).
+	var cave_bytes: PackedByteArray
+	var routes: int
+	var route_seed: int
+	var probe: bool
+	var probe_at: Vector2
+	var probe_follow: int
+	var world_load: Array[PackedByteArray]
+
+
+func _ready() -> void:
+	relax_iterations += relax_iterations % 2
+	RenderingServer.call_on_render_thread(_init_gpu)
+
+
+func _exit_tree() -> void:
+	RenderingServer.call_on_render_thread(_free_gpu)
+
+
+func _process(_delta: float) -> void:
+	_real_time = fmod(Time.get_ticks_msec() / 1000.0, 3600.0)
+	if not _texture_assigned and _lit_tex.is_valid():
+		texture.texture_rd_rid = _lit_tex
+		_texture_assigned = true
+	# GPU timestamps become readable a few frames after they were captured, and most frames
+	# have no sim tick, so look for them every frame.
+	RenderingServer.call_on_render_thread(_report_gpu_time)
+	if frozen and not paused:
+		_run_tick(0.0, true)
+
+
+# The sim runs in fixed steps of the physics tick rate, so fire and gas spread at the same
+# speed whatever the frame rate is; game speed (Engine.time_scale) changes how many steps run.
+func _physics_process(delta: float) -> void:
+	var cost_start: int = Time.get_ticks_usec()
+	if paused or frozen:
+		_sim_time = 0.0
+		FrameCosts.add(&"gpu_world_cpu", cost_start)
+		return
+	var step: float = 1.0 / Engine.physics_ticks_per_second
+	_sim_time += delta
+	var ticks: int = 0
+	while _sim_time >= step * 0.999 and ticks < MAX_TICKS_PER_FRAME:
+		_run_tick(step, false)
+		_sim_time -= step
+		ticks += 1
+	if ticks == MAX_TICKS_PER_FRAME:
+		_sim_time = 0.0 # Too far behind: drop the rest rather than spiral.
+	FrameCosts.add(&"gpu_world_cpu", cost_start)
+
+
+# Builds one tick's inputs and hands them to the render thread. A view-only tick (paused)
+# draws the world as it is without simulating it.
+func _run_tick(delta: float, view_only: bool) -> void:
+	var tick: TickInput = TickInput.new()
+	tick.view_only = view_only
+	tick.time = _real_time
+	tick.dt = delta
+	tick.paint_ops = _paint_queue.duplicate()
+	tick.mark_ops = _mark_queue.duplicate()
+	tick.agents = agent_count
+	tick.turrets = turret_count if use_turret_spiral else _placed_turrets
+	tick.reset_turrets = _turrets_dirty
+	tick.turret_updates = _turret_updates
+	_turret_updates = {}
+	tick.spawn_budget = _pending_spawns
+	_pending_spawns = _no_spawns()
+	tick.variant_uploads = _variant_uploads
+	_variant_uploads = {}
+	tick.spawn_mode = spawn_mode
+	tick.spawn_at = spawn_at
+	tick.kill_all = _kill_all_requested
+	_kill_all_requested = false
+	if _regenerate_requested or not _world_load.is_empty():
+		_ticks_since_map = 0
+		# The same seed always lays out the same caves, so a saved map gets its plan back too.
+		cave_layout = CaveLayout.generate(terrain, world_seed, world_size, clear_radius) if terrain.caves else null
+		if _regenerate_requested and cave_layout != null:
+			tick.cave_bytes = cave_layout.to_bytes(MAX_CAVE_SHAPES)
+	elif not view_only:
+		_ticks_since_map += 1
+	if cave_layout != null:
+		_place_in_pockets(tick)
+	elif not view_only and not _nest_requests.is_empty() and _ticks_since_map >= NEST_SETTLE_TICKS:
+		# One nest a tick, taking turns while several wait.
+		var slot: int = _nest_requests.keys()[_tick_id % _nest_requests.size()]
+		tick.nest_place = slot + 1
+		tick.nest_angle = _nest_requests[slot]
+	# A saved map goes in after the generator has run (never in the same tick).
+	if not _regenerate_requested and not _world_load.is_empty():
+		tick.world_load = _world_load
+		_world_load = []
+	tick.flow_view = show_flow
+	tick.routes = _route_count()
+	tick.route_seed = _route_seed
+	tick.regenerate = _regenerate_requested
+	tick.preview = _preview
+	tick.fog = fog_of_war
+	tick.sight = fog_of_war or sight_read.get_connections().size() > 0
+	tick.occupancy_dirty = _occupancy_dirty
+	_occupancy_dirty = false
+	tick.probe = probing or probe_follow >= 0
+	tick.probe_at = probe_at
+	tick.probe_follow = probe_follow
+	if view_only:
+		# Deliveries and mode changes wait for the next real tick (they belong to the sim).
+		tick.id = _tick_id
+		tick.ammo_adds = {}
+		tick.repairs = {}
+		tick.mode_updates = {}
+		tick.read_ammo = false
+		_pending_spawns = tick.spawn_budget # Spawns wait too.
+		tick.spawn_budget = _no_spawns()
+	else:
+		_tick_id += 1
+		tick.id = _tick_id
+		tick.ammo_adds = _ammo_adds
+		for slot: int in _ammo_adds:
+			var adds: Vector2 = _ammo_adds[slot]
+			_ammo_pending.append([_tick_id, slot, Vector4(adds.x, adds.y, 0.0, 0.0)])
+		_ammo_adds = {}
+		tick.repairs = _repairs
+		for slot: int in _repairs:
+			_ammo_pending.append([_tick_id, slot, Vector4(0.0, 0.0, 0.0, -_repairs[slot])])
+		_repairs = {}
+		tick.mode_updates = _mode_updates
+		_mode_updates = {}
+		tick.read_ammo = not use_turret_spiral and _tick_id % AMMO_READ_TICKS == 0
+	_paint_queue.clear()
+	_mark_queue.clear()
+	_regenerate_requested = false
+	_turrets_dirty = false
+	RenderingServer.call_on_render_thread(_gpu_frame.bind(tick))
+
+
+## Debug, for playtests: up to [param limit] living agents as (x, y, kind). Reads the agent
+## buffer back synchronously, which stalls the GPU: never call it during normal play.
+func debug_living_agents(limit: int = 64) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	var data: PackedByteArray = _rd.buffer_get_data(_agents_buf, 0, agent_count * AGENT_BYTES)
+	for i: int in agent_count:
+		var base: int = i * AGENT_BYTES
+		if data.decode_float(base + 16) > 0.0:
+			found.append(Vector3(data.decode_float(base), data.decode_float(base + 4), data.decode_u32(base + 20)))
+			if found.size() >= limit:
+				break
+	return found
+
+
+## Living agents per variant slot, as "slot: count, average HP" (sync readback; playtests only).
+func debug_variant_counts() -> Dictionary[int, String]:
+	var counts: Dictionary[int, int] = {}
+	var hp: Dictionary[int, float] = {}
+	var data: PackedByteArray = _rd.buffer_get_data(_agents_buf, 0, agent_count * AGENT_BYTES)
+	for i: int in agent_count:
+		var base: int = i * AGENT_BYTES
+		var agent_hp: float = data.decode_float(base + 16)
+		if agent_hp > 0.0:
+			var slot: int = data.decode_u32(base + 28)
+			counts[slot] = counts.get(slot, 0) + 1
+			hp[slot] = hp.get(slot, 0.0) + agent_hp
+	var result: Dictionary[int, String] = {}
+	for slot: int in counts:
+		result[slot] = "%d, %.1f HP" % [counts[slot], hp[slot] / counts[slot]]
+	return result
+
+
+## The material of every cell in [param area] (world px, clipped to the world), row by row
+## (sync readback of the whole world; tests and playtests only).
+func debug_materials(area: Rect2i) -> PackedByteArray:
+	var data: PackedInt32Array = _rd.texture_get_data(_world_tex, 0).to_int32_array()
+	var clipped: Rect2i = area.intersection(Rect2i(0, 0, world_size, world_size))
+	var materials: PackedByteArray = PackedByteArray()
+	materials.resize(clipped.get_area())
+	for y: int in clipped.size.y:
+		for x: int in clipped.size.x:
+			materials[y * clipped.size.x + x] = data[(clipped.position.y + y) * world_size + clipped.position.x + x] & 0xFF
+	return materials
+
+
+## Debris on the ground: rubble and ore-bit pixels, the units they hold, and the biggest pile
+## (sync readback of the whole world; playtests only).
+func debug_debris_totals() -> Dictionary[String, int]:
+	var data: PackedInt32Array = _rd.texture_get_data(_world_tex, 0).to_int32_array()
+	var totals: Dictionary[String, int] = {"pixels": 0, "units": 0, "biggest": 0, "ore_units": 0, "essence_units": 0}
+	for cell: int in data:
+		var material: int = cell & 0xFF
+		if PixelMaterial.is_debris(material):
+			var pile: int = maxi((cell >> 8) & 0xFF, 1)
+			totals["pixels"] += 1
+			match material:
+				PixelMaterial.RUBBLE:
+					totals["units"] += pile
+				PixelMaterial.ORE_BITS:
+					totals["ore_units"] += pile
+				_:
+					totals["essence_units"] += pile
+			totals["biggest"] = maxi(totals["biggest"], pile)
+	return totals
+
+
+## Queues a filled circle of [param material] (a PixelMaterial id) at world pixel [param center].
+func paint(center: Vector2i, radius: int, material: int) -> void:
+	_paint_queue.append(Vector4i(center.x, center.y, radius, material))
+
+
+## Queues marking the stone and ore in [param cells] for mining ([param on]) or clearing the
+## marks there. Cutting extractors only mine marked cells.
+func mark(cells: Rect2i, on: bool) -> void:
+	if cells.has_area():
+		_mark_queue.append(MarkOp.new(cells, on))
+
+
+## Lets more dead agents respawn at the map edges (when not auto-respawning): [param counts]
+## holds how many of each EnemyCatalog kind.
+func queue_spawns(counts: Array[int]) -> void:
+	for index: int in mini(counts.size(), VARIANTS_PER_WAVE):
+		_pending_spawns[_variant_base + index] += counts[index]
+
+
+## Loads a wave's enemy variants into the table: [param counts] in queue_spawns then index
+## these. Waves alternate between the table's two halves, so stragglers of the last wave keep
+## their own variant.
+func set_variants(variants: Array[EnemyVariant], hp_scale: float, wave: int) -> void:
+	_variant_base = (wave % 2) * VARIANTS_PER_WAVE
+	spawn_mode = SpawnMode.SITES
+	hazard_scale = sqrt(hp_scale) # Like bites: tougher waves burn harder.
+	_route_seed = (world_seed * 7919 + wave * 104729) % 1000003 # New alternate routes each wave.
+	for index: int in mini(variants.size(), VARIANTS_PER_WAVE):
+		_variant_uploads[_variant_base + index] = _variant_bytes(variants[index], hp_scale)
+		_slot_variants[_variant_base + index] = [variants[index], hp_scale]
+
+
+## Where the wave's enemies spawn from now on: up to 3 directions from the core (radians,
+## WavePlan.sites); none = anywhere in the outer land no building sees. [param nests] gives
+## each site's nest slot (-1 = none): while that nest stands, its share spawns around it.
+func set_spawn_sites(sites: PackedFloat32Array, nests: PackedInt32Array = PackedInt32Array()) -> void:
+	spawn_sites = sites.slice(0, 3)
+	_site_nests = 0
+	for i: int in mini(nests.size(), spawn_sites.size()):
+		if nests[i] >= 0:
+			_site_nests |= (nests[i] + 1) << (8 * i)
+
+
+## Puts nest [param slot] (0 to NEST_SLOTS - 1) on the map with [param hp], [param size] px
+## across and [param worth] rubble in its death drop: out of sight, near [param angle] (a
+## direction from the core). [signal structures_reported] says where it went.
+func place_nest(slot: int, angle: float, hp: float, size: int, worth: float) -> void:
+	if slot >= 0 and slot < NEST_SLOTS:
+		_place_structure(slot, angle, structure_bytes(hp, size, worth, VF_NEST, NEST_COLOR))
+
+
+## Puts den [param index] (0 to DEN_SLOTS - 1) on the map, asleep, like [method place_nest]
+## (its structure slot is NEST_SLOTS + index).
+func place_den(index: int, angle: float, hp: float, size: int, worth: float) -> void:
+	if index >= 0 and index < DEN_SLOTS:
+		_place_structure(NEST_SLOTS + index, angle, structure_bytes(hp, size, worth, VF_DEN, DEN_COLOR))
+
+
+## Changes den [param index]'s look: awake (pouring out, its heart pulses), asleep, or
+## [param empty] (a dull shell). Its HP stays as it is.
+func set_den_state(index: int, hp: float, size: int, worth: float, awake: bool, empty: bool) -> void:
+	if index < 0 or index >= DEN_SLOTS:
+		return
+	var color: Color = DEN_EMPTY_COLOR if empty else DEN_COLOR
+	_variant_uploads[VARIANT_SLOTS + NEST_SLOTS + index] = structure_bytes(hp, size, worth,
+		VF_DEN | (VF_AWAKE if awake else 0) | (VF_EMPTY if empty else 0), color)
+
+
+## Loads den horde group [param group] (0 to DEN_GROUPS - 1) with up to DEN_GROUP_SIZE
+## [param variants] at [param hp_scale], spawning around den [param den_index].
+func set_den_horde(group: int, variants: Array[EnemyVariant], hp_scale: float, den_index: int) -> void:
+	if group < 0 or group >= DEN_GROUPS:
+		return
+	for i: int in mini(variants.size(), DEN_GROUP_SIZE):
+		_variant_uploads[WAVE_SLOTS + group * DEN_GROUP_SIZE + i] = _variant_bytes(variants[i], hp_scale,
+			NEST_SLOTS + den_index + 1)
+		_slot_variants[WAVE_SLOTS + group * DEN_GROUP_SIZE + i] = [variants[i], hp_scale]
+
+
+## Spawns [param counts] (one per variant of horde group [param group]) around its den.
+func queue_den_spawns(group: int, counts: Array[int]) -> void:
+	if group < 0 or group >= DEN_GROUPS:
+		return
+	for i: int in mini(counts.size(), DEN_GROUP_SIZE):
+		_pending_spawns[WAVE_SLOTS + group * DEN_GROUP_SIZE + i] += counts[i]
+
+
+## Spawns den [param index]'s [param boss] (at [param hp_scale]) around it, in the den's own
+## boss slot (DEN_BOSS_BASE + index): the den must still stand this tick.
+func release_den_boss(index: int, boss: EnemyVariant, hp_scale: float) -> void:
+	if index < 0 or index >= DEN_SLOTS:
+		return
+	var slot: int = DEN_BOSS_BASE + index
+	_variant_uploads[slot] = _variant_bytes(boss, hp_scale, NEST_SLOTS + index + 1)
+	_slot_variants[slot] = [boss, hp_scale]
+	_pending_spawns[slot] += 1
+
+
+func _place_structure(slot: int, angle: float, record: PackedByteArray) -> void:
+	_variant_uploads[VARIANT_SLOTS + slot] = record
+	_structure_records[slot] = record
+	_nest_requests[slot] = angle
+
+
+# The underground world: every waiting nest and den goes straight into a pocket of the cave plan
+# (CaveLayout.claim_pocket; the first nest into the one past the shell), its agent record
+# written in this tick, and is reported placed like the GPU's own placements.
+func _place_in_pockets(tick: TickInput) -> void:
+	if _nest_requests.is_empty():
+		return
+	var placed: Dictionary[int, Vector2] = {}
+	var slots: Array[int] = _nest_requests.keys()
+	slots.sort()
+	for slot: int in slots:
+		var at: Vector2 = cave_layout.claim_pocket(slot, _nest_requests[slot], slot < NEST_SLOTS)
+		if at == Vector2.INF:
+			push_warning("No free pocket left for structure %d" % slot)
+			_nest_requests.erase(slot)
+			continue
+		var hp: float = _structure_records[slot].decode_float(0)
+		var bytes: PackedByteArray = PackedByteArray()
+		bytes.resize(AGENT_BYTES)
+		bytes.encode_float(0, at.x)
+		bytes.encode_float(4, at.y)
+		bytes.encode_float(8, hp) # dir.x: the max HP it was built with (see run_nest).
+		bytes.encode_float(16, hp)
+		bytes.encode_u32(20, EnemyCatalog.MEDIUM)
+		bytes.encode_u32(24, hash([world_seed, slot]))
+		bytes.encode_u32(28, VARIANT_SLOTS + slot)
+		tick.structure_writes[slot] = bytes
+		placed[slot] = at
+	# Cleared now: several ticks can run before the deferred report.
+	_nest_requests.clear()
+	_on_nests_read.call_deferred(0, placed)
+
+
+# Enemy buildings live in the game only (the perf scene's auto-respawn uses every agent).
+# Counters, structure positions and the heat cells.
+func _stats_words() -> int:
+	return _rock_start() + _heat_side() * _heat_side() # Then the rock cells.
+
+
+# Heat cells, drop cells and the drops flag come first: cleared every tick.
+func _rock_start() -> int:
+	return STATS_COUNT + _heat_side() * _heat_side() * 2 + 1
+
+
+func _heat_side() -> int:
+	return ceili(world_size / float(HEAT_CELL))
+
+
+func _structure_slots() -> int:
+	return 0 if use_turret_spiral or auto_respawn else STRUCTURE_SLOTS
+
+
+# Alternate route fields in use now (hysteresis so they don't flicker at the threshold).
+func _route_count() -> int:
+	if routes_from_alive <= 0 or not _buildings_block():
+		return 0
+	if _alive >= routes_from_alive:
+		_routes_on = true
+	elif _alive < routes_from_alive * 0.7:
+		_routes_on = false
+	return ROUTE_FIELDS if _routes_on else 0
+
+
+func _set_alive(alive: int) -> void:
+	_alive = alive
+
+
+## An enemy building's variant record: a medium-kind body (ground turrets target it) that never
+## moves, takes full damage of every type and never reaches the core; [param flags] are VF_*.
+static func structure_bytes(hp: float, size: int, worth: float, flags: int, color: Color) -> PackedByteArray:
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(VARIANT_BYTES)
+	bytes.encode_float(0, hp)
+	bytes.encode_u32(8, EnemyCatalog.MEDIUM)
+	bytes.encode_u32(12, clampi(size, 1, 255) | (flags << 16))
+	for i: int in 4:
+		bytes.encode_float(16 + i * 4, 1.0)
+	bytes.encode_float(32, color.r)
+	bytes.encode_float(36, color.g)
+	bytes.encode_float(40, color.b)
+	bytes.encode_float(44, 1.0)
+	bytes.encode_float(48, worth)
+	bytes.encode_float(52, 1.0)
+	return bytes
+
+
+# The agents pass's sites vec4: three angles, then how many are used.
+func _sites_push() -> Array:
+	var values: Array = [0.0, 0.0, 0.0, float(spawn_sites.size())]
+	for i: int in spawn_sites.size():
+		values[i] = spawn_sites[i]
+	return values
+
+
+## Debug sandbox: spawns [param count] of [param variant] (at [param hp_scale]) where
+## [param mode] says ([param at] for SpawnMode.POINT). Custom spawns take the variant slots in
+## turn, so enemies from recent spawns keep their own variant.
+func spawn_custom(variant: EnemyVariant, hp_scale: float, count: int, mode: SpawnMode, at: Vector2) -> void:
+	var slot: int = _sandbox_slot
+	_sandbox_slot = (_sandbox_slot + 1) % WAVE_SLOTS
+	_variant_uploads[slot] = _variant_bytes(variant, hp_scale)
+	_slot_variants[slot] = [variant, hp_scale]
+	_pending_spawns[slot] += count
+	spawn_mode = mode
+	spawn_at = at
+
+
+## The enemy variant in variant table [param slot] (as ProbeResult.Enemy.variant_slot names
+## it), or null.
+func variant_in_slot(slot: int) -> EnemyVariant:
+	return _slot_variants[slot][0] if _slot_variants.has(slot) else null
+
+
+## The wave HP scale variant table [param slot] was loaded with (1.0 if unknown).
+func hp_scale_in_slot(slot: int) -> float:
+	return _slot_variants[slot][1] if _slot_variants.has(slot) else 1.0
+
+
+## Removes every enemy at once (no drops).
+func kill_all() -> void:
+	_kill_all_requested = true
+
+
+## Writes the world and its heights to [param path] with [param meta] (MapFile.meta);
+## [signal map_saved] says when it is done.
+func save_map(path: String, meta: Dictionary) -> void:
+	RenderingServer.call_on_render_thread(_save_map.bind(path, meta))
+
+
+## Replaces the generated world with a saved one (MapFile.read) once generation has run.
+func load_world(world: PackedByteArray, heights: PackedByteArray) -> void:
+	_world_load = [world, heights]
+
+
+# One variant record (Variant in common.glslinc).
+static func _variant_bytes(variant: EnemyVariant, hp_scale: float, home: int = 0) -> PackedByteArray:
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(VARIANT_BYTES)
+	bytes.encode_float(0, variant.max_hp(hp_scale))
+	bytes.encode_float(4, variant.speed())
+	bytes.encode_u32(8, variant.kind)
+	# Size, element, flags, and the agent + 1 it spawns around (home_of in common.glslinc).
+	bytes.encode_u32(12, variant.size | (variant.element << 8) | (variant.gpu_flags() << 16) | (home << 24))
+	var resist: Vector4 = variant.resist()
+	for i: int in 4:
+		bytes.encode_float(16 + i * 4, resist[i])
+	var color: Color = variant.color()
+	bytes.encode_float(32, color.r)
+	bytes.encode_float(36, color.g)
+	bytes.encode_float(40, color.b)
+	bytes.encode_float(44, variant.fire_damage())
+	bytes.encode_float(48, variant.worth(hp_scale))
+	# An essence carrier (VF_ESSENCE) holds its essence here instead of an ore chance.
+	bytes.encode_float(52, float(variant.essence) if variant.essence > 0 else variant.ore_drop())
+	bytes.encode_u32(56, variant.core_damage())
+	bytes.encode_float(60, variant.bite(hp_scale))
+	return bytes
+
+
+static func _no_spawns() -> PackedInt32Array:
+	var counts: PackedInt32Array = PackedInt32Array()
+	counts.resize(VARIANT_SLOTS)
+	return counts
+
+
+## Puts a built building of [param kind] (a BuildingCatalog id) in GPU slot [param slot] with
+## [param ammo] shots (an extractor: rubble, plus [param ore]) in its [param mode], its XP and
+## [param wear] (damage taken), and clears the ground under it. Also used to move one: a
+## turret's cooldown restarts. Utility buildings live in the same buffer: the turrets pass only
+## draws them, and fog uses their sight.
+func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float = 0.0, mode: int = 0,
+		xp: float = 0.0, wear: float = 0.0) -> void:
+	if slot < 0 or slot >= max_turrets:
+		return
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(TURRET_BYTES)
+	bytes.encode_float(0, at.x)
+	bytes.encode_float(4, at.y)
+	bytes.encode_float(8, BuildingCatalog.RANGES[kind])
+	bytes.encode_float(12, 0.5) # First shot after half a second.
+	bytes.encode_u32(16, kind)
+	bytes.encode_u32(MODE_OFFSET, mode) # Turrets: targeting rule (0 closest).
+	bytes.encode_u32(24, BuildingCatalog.WHITELISTS[kind])
+	bytes.encode_float(28, BuildingCatalog.SIGHTS[kind])
+	bytes.encode_float(STORES_OFFSET, ammo)
+	bytes.encode_float(STORES_OFFSET + 4, ore)
+	bytes.encode_float(MAGAZINE_OFFSET, BuildingCatalog.MAGAZINES[kind])
+	bytes.encode_float(WEAR_OFFSET, wear)
+	bytes.encode_float(MAX_HP_OFFSET, BuildingCatalog.HP[kind])
+	bytes.encode_float(XP_OFFSET, xp)
+	_ammo_adds.erase(slot)
+	_repairs.erase(slot)
+	_mode_updates.erase(slot)
+	_turret_updates[slot] = bytes
+	_occupancy_dirty = true
+	_placed_turrets = maxi(_placed_turrets, slot + 1)
+	paint(Vector2i(at.floor()), 2, PixelMaterial.EMPTY)
+
+
+## Adds [param shots] to the turret in [param slot] on the next tick (an ammo delivery), and
+## [param ore] to an extractor's ore store. Negative amounts take from the stores (shipments).
+func add_ammo(slot: int, shots: float, ore: float = 0.0) -> void:
+	_ammo_adds[slot] = _ammo_adds.get(slot, Vector2.ZERO) + Vector2(shots, ore)
+
+
+## Takes [param hp] of wear off the building in [param slot] on the next tick (a repair).
+func add_repair(slot: int, hp: float) -> void:
+	_repairs[slot] = _repairs.get(slot, 0.0) + hp
+
+
+## Switches the building in [param slot] to [param mode] on the next tick (an extractor:
+## 0 gather, 1 extract).
+func set_mode(slot: int, mode: int) -> void:
+	_mode_updates[slot] = mode
+
+
+## Empties GPU slot [param slot]: the turrets pass skips it.
+func clear_turret(slot: int) -> void:
+	if slot < 0 or slot >= _placed_turrets:
+		return
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(TURRET_BYTES)
+	bytes.encode_u32(16, TURRET_NONE)
+	_turret_updates[slot] = bytes
+	_ammo_adds.erase(slot)
+	_repairs.erase(slot)
+	_occupancy_dirty = true
+
+
+## Shows what a turret of [param kind] at [param at] could hit: its range on each tier of
+## ground, with spots hidden by hills darkened. A [param kind] of -1 hides the preview.
+func set_preview(at: Vector2, kind: int) -> void:
+	if kind < 0 or kind == BuildingCatalog.GENERATOR:
+		_preview = Vector4.ZERO
+		return
+	if kind == BuildingCatalog.TRANSMITTER:
+		_preview = Vector4(at.x, at.y, transmitter_preview_range, PREVIEW_FLAT)
+		return
+	var mode: int = PREVIEW_SIGHT
+	if kind == BuildingCatalog.MORTAR:
+		mode = PREVIEW_LOBBED
+	elif kind == BuildingCatalog.PULSE:
+		mode = PREVIEW_FLAT # Ignores hills.
+	elif kind == BuildingCatalog.EXTRACTOR:
+		mode = PREVIEW_SQUARE # The square it gathers from and cuts.
+	var reach: float = BuildingCatalog.RANGES[kind]
+	if kind == BuildingCatalog.EXTRACTOR:
+		reach *= extractor_reach_scale
+	elif BuildingCatalog.is_turret(kind):
+		reach *= turret_range_scale[kind]
+	_preview = Vector4(at.x, at.y, reach, mode)
+
+
+## Sets the light the lighting pass uses: [param direction] toward the light (x east, y south,
+## z up), [param color] with its strength in alpha, the [param ambient] sky light and the
+## buildings' [param glow] (strength in alpha) and how far into the night it is ([param night],
+## 0 by day to 1 at night).
+func set_light(direction: Vector3, color: Color, ambient: Color, glow: Color, night: float) -> void:
+	light_direction = direction
+	light_color = color
+	ambient_light = ambient
+	building_glow = glow
+	night_share = night
+
+
+func regenerate(new_seed: int) -> void:
+	world_seed = new_seed
+	_regenerate_requested = true
+
+
+func flow_size() -> int:
+	return floori(world_size / float(cell_px))
+
+
+func bins_per_side() -> int:
+	return floori(world_size / float(bin_px))
+
+
+# --- Render thread ---------------------------------------------------------
+
+func _init_gpu() -> void:
+	_rd = RenderingServer.get_rendering_device()
+	# CAN_COPY_FROM lets debugging read any texture back with texture_get_data.
+	var storage: int = (RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
+		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT)
+	_world_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, storage, PackedByteArray())
+	_height_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32G32_SFLOAT, storage, PackedByteArray())
+	_color_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,
+		storage | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT,
+		PackedByteArray())
+	_lit_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,
+		storage | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT, PackedByteArray())
+	var map_size: int = ceili(world_size / float(LIGHT_MAP_CELL))
+	_light_map_a = _make_texture(map_size, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, storage, PackedByteArray())
+	_light_map_b = _make_texture(map_size, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, storage, PackedByteArray())
+	var fs: int = flow_size()
+	var inf_cells: PackedFloat32Array = PackedFloat32Array()
+	inf_cells.resize(fs * fs)
+	inf_cells.fill(INF_DIST)
+	var inf_bytes: PackedByteArray = inf_cells.to_byte_array()
+	_cost_tex = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_dist_a = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_dist_b = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_sap_cost_tex = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_sap_dist_a = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_sap_dist_b = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_fly_cost_tex = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_fly_dist_a = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_fly_dist_b = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_route_dist_a.clear()
+	_route_dist_b.clear()
+	for route: int in ROUTE_FIELDS:
+		_route_dist_a.append(_make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes))
+		_route_dist_b.append(_make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes))
+	var zero_agents: PackedByteArray = PackedByteArray()
+	zero_agents.resize(max_agents * AGENT_BYTES)
+	_agents_buf = _rd.storage_buffer_create(zero_agents.size(), zero_agents)
+	_damage_buf = _zero_buffer(max_agents * 4)
+	_xp_gain_buf = _zero_buffer(max_turrets * 4)
+	_blasts_buf = _zero_buffer(32 + BLAST_SLOTS * 32)
+	_debris_buf = _zero_buffer(16 + DEBRIS_SLOTS * 32)
+	_variants_buf = _zero_buffer(VARIANT_HEADER + (VARIANT_SLOTS + STRUCTURE_SLOTS) * VARIANT_BYTES)
+	_cave_buf = _zero_buffer(MAX_CAVE_SHAPES * CaveLayout.SHAPE_BYTES)
+	# Until the game loads a wave's variants, slots 0-3 hold the plain kinds (the perf scene's
+	# auto-respawn uses 0 and 1).
+	for kind: int in EnemyCatalog.count():
+		_rd.buffer_update(_variants_buf, VARIANT_HEADER + kind * VARIANT_BYTES, VARIANT_BYTES,
+			_variant_bytes(EnemyVariant.new(kind), 1.0))
+	var bin_total: int = bins_per_side() * bins_per_side()
+	_bin_counts_buf = _zero_buffer((bin_total + 1 + BOSS_SLOTS) * 4)
+	_bin_items_buf = _zero_buffer(bin_total * bin_cap * 4)
+	_turrets_buf = _zero_buffer(max_turrets * TURRET_BYTES)
+	_stats_buf = _zero_buffer(_stats_words() * 4)
+	var copy_both: int = RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
+	_vis_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, storage | copy_both, PackedByteArray())
+	_vis_build_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, storage | copy_both,
+		PackedByteArray())
+	_sight_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, storage | copy_both,
+		PackedByteArray())
+	_memory_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, storage | copy_both,
+		PackedByteArray())
+	_occupancy_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, storage | copy_both,
+		PackedByteArray())
+	_building_damage_buf = _zero_buffer(max_turrets * 4)
+	_status_buf = _zero_buffer(max_turrets * 8)
+
+	var generate_shader: RID = _make_shader(SHADER_GENERATE)
+	var step_shader: RID = _make_shader(SHADER_STEP)
+	var render_shader: RID = _make_shader(SHADER_RENDER)
+	var cost_shader: RID = _make_shader(SHADER_COST)
+	var relax_shader: RID = _make_shader(SHADER_RELAX)
+	var agents_shader: RID = _make_shader(SHADER_AGENTS)
+	var paint_shader: RID = _make_shader(SHADER_PAINT)
+	var mark_shader: RID = _make_shader(SHADER_MARK)
+	var turret_init_shader: RID = _make_shader(SHADER_TURRET_INIT)
+	var turrets_shader: RID = _make_shader(SHADER_TURRETS)
+	var collect_shader: RID = _make_shader(SHADER_COLLECT)
+	var extract_shader: RID = _make_shader(SHADER_EXTRACT)
+	var fog_shader: RID = _make_shader(SHADER_FOG)
+	_p_generate = _rd.compute_pipeline_create(generate_shader)
+	_p_step = _rd.compute_pipeline_create(step_shader)
+	_p_render = _rd.compute_pipeline_create(render_shader)
+	_p_cost = _rd.compute_pipeline_create(cost_shader)
+	_p_relax = _rd.compute_pipeline_create(relax_shader)
+	_p_agents = _rd.compute_pipeline_create(agents_shader)
+	_p_paint = _rd.compute_pipeline_create(paint_shader)
+	_p_mark = _rd.compute_pipeline_create(mark_shader)
+	_p_turret_init = _rd.compute_pipeline_create(turret_init_shader)
+	_p_turrets = _rd.compute_pipeline_create(turrets_shader)
+	_p_collect = _rd.compute_pipeline_create(collect_shader)
+	_p_extract = _rd.compute_pipeline_create(extract_shader)
+	_p_fog = _rd.compute_pipeline_create(fog_shader)
+	var debris_shader: RID = _make_shader(SHADER_DEBRIS)
+	_p_debris = _rd.compute_pipeline_create(debris_shader)
+	_set_debris = _make_set(debris_shader, [_image(0, _world_tex), _image(2, _color_tex), _buffer(14, _debris_buf)])
+	var occupancy_shader: RID = _make_shader(SHADER_OCCUPANCY)
+	_p_occupancy = _rd.compute_pipeline_create(occupancy_shader)
+	_set_occupancy = _make_set(occupancy_shader, [_buffer(7, _turrets_buf), _image(10, _occupancy_tex)])
+	var light_shader: RID = _make_shader(SHADER_LIGHT)
+	_p_light = _rd.compute_pipeline_create(light_shader)
+	_set_light = _make_set(light_shader, [_image(0, _world_tex), _image(1, _height_tex), _image(2, _color_tex),
+		_image(3, _lit_tex), _image(4, _light_map_a)])
+	var light_map_shader: RID = _make_shader(SHADER_LIGHT_MAP)
+	_p_light_map = _rd.compute_pipeline_create(light_map_shader)
+	_set_light_map = _make_set(light_map_shader, [_image(0, _world_tex), _image(1, _color_tex),
+		_image(2, _light_map_a), _image(3, _light_map_b)])
+
+	_set_generate = _make_set(generate_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _cave_buf)])
+	_set_step = _make_set(step_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _stats_buf)])
+	_set_paint = _make_set(paint_shader, [_image(0, _world_tex)])
+	_set_mark = _make_set(mark_shader, [_image(0, _world_tex)])
+	_set_render = _make_set(render_shader, [_image(0, _world_tex), _image(1, _dist_a), _image(2, _color_tex),
+		_image(3, _height_tex), _image(4, _vis_tex), _image(5, _memory_tex)])
+	_set_cost = _make_set(cost_shader, [_image(0, _world_tex), _image(1, _cost_tex), _image(2, _height_tex),
+		_image(3, _occupancy_tex), _image(4, _sap_cost_tex), _image(5, _fly_cost_tex)])
+	_set_relax_ab = _make_set(relax_shader, [_image(0, _cost_tex), _image(1, _dist_a), _image(2, _dist_b)])
+	_set_relax_ba = _make_set(relax_shader, [_image(0, _cost_tex), _image(1, _dist_b), _image(2, _dist_a)])
+	_set_sap_relax_ab = _make_set(relax_shader, [_image(0, _sap_cost_tex), _image(1, _sap_dist_a), _image(2, _sap_dist_b)])
+	_set_sap_relax_ba = _make_set(relax_shader, [_image(0, _sap_cost_tex), _image(1, _sap_dist_b), _image(2, _sap_dist_a)])
+	_set_fly_relax_ab = _make_set(relax_shader, [_image(0, _fly_cost_tex), _image(1, _fly_dist_a), _image(2, _fly_dist_b)])
+	_set_fly_relax_ba = _make_set(relax_shader, [_image(0, _fly_cost_tex), _image(1, _fly_dist_b), _image(2, _fly_dist_a)])
+	_set_route_relax_ab.clear()
+	_set_route_relax_ba.clear()
+	for route: int in ROUTE_FIELDS:
+		_set_route_relax_ab.append(_make_set(relax_shader, [_image(0, _cost_tex), _image(1, _route_dist_a[route]),
+			_image(2, _route_dist_b[route])]))
+		_set_route_relax_ba.append(_make_set(relax_shader, [_image(0, _cost_tex), _image(1, _route_dist_b[route]),
+			_image(2, _route_dist_a[route])]))
+	_set_agents = _make_set(agents_shader, [
+		_image(0, _world_tex), _image(1, _dist_a), _image(2, _color_tex), _buffer(3, _agents_buf),
+		_buffer(4, _damage_buf), _buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf),
+		_buffer(8, _stats_buf), _image(7, _height_tex), _image(9, _vis_tex),
+		_buffer(11, _xp_gain_buf), _buffer(13, _blasts_buf),
+		_buffer(14, _debris_buf), _buffer(15, _variants_buf),
+		_buffer(16, _turrets_buf), _image(10, _occupancy_tex), _buffer(12, _building_damage_buf), _buffer(17, _status_buf),
+		_image(18, _sap_dist_a), _image(19, _fly_dist_a), _image(20, _route_dist_a[0]), _image(21, _route_dist_a[1])])
+	_set_collect = _make_set(collect_shader, [_image(0, _world_tex), _buffer(8, _stats_buf)])
+	var masks_shader: RID = _make_shader(SHADER_MASKS)
+	_p_masks = _rd.compute_pipeline_create(masks_shader)
+	_masks_buf = _zero_buffer(world_size * world_size) # One byte per pixel.
+	_set_masks = _make_set(masks_shader, [_image(0, _world_tex), _buffer(1, _masks_buf)])
+	var probe_shader: RID = _make_shader(SHADER_PROBE)
+	_p_probe = _rd.compute_pipeline_create(probe_shader)
+	var probe_words: PackedInt32Array = PackedInt32Array()
+	probe_words.resize(ProbeResult.WORDS)
+	probe_words[0] = -1 # All ones: no enemy found yet.
+	var probe_bytes: PackedByteArray = probe_words.to_byte_array()
+	_probe_buf = _rd.storage_buffer_create(probe_bytes.size(), probe_bytes)
+	_set_probe = _make_set(probe_shader, [_buffer(0, _agents_buf), _image(1, _world_tex), _image(2, _vis_tex),
+		_buffer(3, _probe_buf), _buffer(4, _variants_buf)])
+	_set_extract = _make_set(extract_shader, [_image(0, _world_tex), _buffer(7, _turrets_buf), _buffer(17, _status_buf),
+		_buffer(8, _stats_buf)])
+	_set_turret_init = _make_set(turret_init_shader, [_buffer(7, _turrets_buf)])
+	_set_turrets = _make_set(turrets_shader, [
+		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
+		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(7, _turrets_buf), _image(8, _height_tex),
+		_image(9, _vis_tex), _buffer(11, _xp_gain_buf), _buffer(13, _blasts_buf), _buffer(15, _variants_buf),
+		_buffer(12, _building_damage_buf), _buffer(17, _status_buf), _buffer(22, _stats_buf)])
+	_set_fog = _make_set(fog_shader, [_image(0, _height_tex), _buffer(1, _turrets_buf), _image(2, _vis_build_tex),
+		_image(3, _world_tex)])
+
+
+# Reads the world and heights back (render thread) and writes the map file.
+func _save_map(path: String, meta: Dictionary) -> void:
+	var ok: bool = false
+	if _rd != null and _world_tex.is_valid():
+		var world: PackedByteArray = _rd.texture_get_data(_world_tex, 0)
+		var heights: PackedByteArray = _rd.texture_get_data(_height_tex, 0)
+		ok = MapFile.write(path, meta, world, heights) == OK
+	map_saved.emit.call_deferred(path, ok)
+
+
+func _gpu_frame(tick: TickInput) -> void:
+	if _rd == null or not _p_collect.is_valid():
+		return
+	_frame += 1
+	var ws: int = world_size
+	var fs: int = flow_size()
+	var world_groups: int = ceili(ws / 8.0)
+	var bins: int = bins_per_side()
+
+	_rd.capture_timestamp(TIMESTAMP_START)
+	_rd.buffer_clear(_bin_counts_buf, 0, (bins * bins + 1 + BOSS_SLOTS) * 4)
+	# The rock cells add up between reads (rock_broken) and are cleared after each one.
+	_rd.buffer_clear(_stats_buf, 0, (_stats_words() if _rock_read_sent else _rock_start()) * 4)
+	_rock_read_sent = false
+	for slot: int in tick.turret_updates:
+		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES, TURRET_BYTES, tick.turret_updates[slot])
+	# Deliveries go in the ammo_add/ore_add fields; the turrets pass adds them this tick and
+	# zeroes them.
+	for slot: int in tick.ammo_adds:
+		var add_bytes: PackedByteArray = PackedByteArray()
+		add_bytes.resize(8)
+		add_bytes.encode_float(0, tick.ammo_adds[slot].x)
+		add_bytes.encode_float(4, tick.ammo_adds[slot].y)
+		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES + ADDS_OFFSET, 8, add_bytes)
+	# Repairs go into the building damage buffer as negative bites (the turrets pass zeroed it
+	# last tick); the turrets pass takes them off the wear this tick.
+	for slot: int in tick.repairs:
+		var repair_bytes: PackedByteArray = PackedByteArray()
+		repair_bytes.resize(4)
+		repair_bytes.encode_s32(0, -roundi(tick.repairs[slot] * 1000.0))
+		_rd.buffer_update(_building_damage_buf, slot * 4, 4, repair_bytes)
+	if tick.occupancy_dirty:
+		_rd.texture_clear(_occupancy_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
+	for slot: int in tick.mode_updates:
+		var mode_bytes: PackedByteArray = PackedByteArray()
+		mode_bytes.resize(4)
+		mode_bytes.encode_u32(0, tick.mode_updates[slot])
+		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES + MODE_OFFSET, 4, mode_bytes)
+	for slot: int in tick.structure_writes:
+		_rd.buffer_update(_agents_buf, slot * AGENT_BYTES, AGENT_BYTES, tick.structure_writes[slot])
+	if not tick.cave_bytes.is_empty():
+		_rd.buffer_update(_cave_buf, 0, tick.cave_bytes.size(), tick.cave_bytes)
+	for slot: int in tick.variant_uploads:
+		_rd.buffer_update(_variants_buf, VARIANT_HEADER + slot * VARIANT_BYTES, VARIANT_BYTES, tick.variant_uploads[slot])
+	if tick.kill_all:
+		# Every enemy but the nests.
+		var keep: int = _structure_slots() * AGENT_BYTES
+		_rd.buffer_clear(_agents_buf, keep, max_agents * AGENT_BYTES - keep)
+	if tick.world_load.size() == 2:
+		_rd.texture_update(_world_tex, 0, tick.world_load[0])
+		_rd.texture_update(_height_tex, 0, tick.world_load[1])
+	var spawn_bytes: PackedByteArray = tick.spawn_budget.to_byte_array()
+	_rd.buffer_update(_variants_buf, 0, spawn_bytes.size(), spawn_bytes)
+	_update_fog_textures(tick)
+	var list: int = _rd.compute_list_begin()
+	var block_groups: int = ceili(ws / 16.0)
+	if tick.regenerate:
+		var t: TerrainSettings = terrain
+		_dispatch(list, _p_generate, _set_generate,
+			_push([ws, ws, world_seed, noise_scale, core_radius, clear_radius, t.hill_scale, t.hill_height,
+				t.cliff_amount, t.canyon_amount, t.water_level, t.plateau_height, t.dig_limit, t.ore_richness, t.cocoon_size, t.tunnel_count, t.tunnel_width,
+				floori(tick.cave_bytes.size() / float(CaveLayout.SHAPE_BYTES)), t.bedrock_border]),
+			world_groups, world_groups)
+		# Let liquids and gases settle so the map starts at rest.
+		for pass_index: int in t.settle_passes:
+			_dispatch(list, _p_step, _set_step, _push([ws, ws, pass_index % 2, pass_index % 2, pass_index, 0.0]),
+				block_groups, block_groups)
+	for op: MarkOp in tick.mark_ops:
+		_dispatch(list, _p_mark, _set_mark,
+			_push([ws, ws, op.cells.position.x, op.cells.position.y, op.cells.size.x, op.cells.size.y, int(op.on), 0]),
+			ceili(op.cells.size.x / 8.0), ceili(op.cells.size.y / 8.0))
+	for op: Vector4i in tick.paint_ops:
+		var side: int = ceili((op.z * 2 + 1) / 8.0)
+		_dispatch(list, _p_paint, _set_paint,
+			_push([ws, ws, op.x, op.y, op.z, op.w, _frame]), side, side)
+	if tick.occupancy_dirty and tick.turrets > 0:
+		_dispatch(list, _p_occupancy, _set_occupancy, _push([ws, ws, tick.turrets, 0]), tick.turrets, 1)
+	_dispatch_sim(list, tick)
+	# Colors, then agents (which also fill the spatial grid), then turrets on top. While
+	# paused (view only) agents and turrets are only drawn.
+	_dispatch(list, _p_render, _set_render, _push([ws, ws, cell_px, int(tick.flow_view), _frame, collect_radius,
+		terrain.hill_height, int(show_contours), tick.preview.x, tick.preview.y, tick.preview.z, int(tick.preview.w),
+		int(lighting), int(hide_unexplored), tick.time, 0]),
+		world_groups, world_groups)
+	if tick.agents > 0:
+		_dispatch(list, _p_agents, _set_agents,
+			_push([ws, ws, fs, fs, cell_px, tick.agents, _frame, tick.dt, bins, bin_px, bin_cap,
+				int(_buildings_block()), tick.nest_angle, agent_speed_scale, int(auto_respawn), core_radius, int(tick.view_only),
+				tick.spawn_mode, tick.spawn_at.x, tick.spawn_at.y,
+				world_seed, -1.0 if terrain.caves else terrain.cocoon_size, _site_nests, terrain.tunnel_width,
+				tick.nest_place, salvage_scale, ore_drop_scale, _structure_slots() | (tick.routes << 16)] + _sites_push()),
+			ceili(tick.agents / 256.0), 1)
+	# Flying debris moves and lands (only drawn while paused), drawn over the agents.
+	_dispatch(list, _p_debris, _set_debris, _push([ws, ws, _frame, tick.dt, int(tick.view_only), 0, 0, 0]),
+		ceili(DEBRIS_SLOTS / 64.0), 1)
+	if use_turret_spiral and tick.reset_turrets and tick.turrets > 0:
+		var spacing: float = minf(6.0, ws * 0.48 / sqrt(tick.turrets + 30.0))
+		_dispatch(list, _p_turret_init, _set_turret_init, _push([ws, ws, tick.turrets, world_seed, spacing]),
+			ceili(tick.turrets / 256.0), 1)
+	if tick.turrets > 0:
+		_dispatch(list, _p_turrets, _set_turrets, _push([ws, ws, bins, bin_px, bin_cap, tick.turrets, _frame, tick.dt,
+			int(line_of_sight), int(tick.view_only), hazard_scale, magazine_scale] + turret_damage_scale + turret_rate_scale + turret_range_scale + [0.0]),
+			ceili(tick.turrets / 64.0), 1)
+	# Light the finished picture (or copy it through when lighting is off). First the light map:
+	# gather what glows, blur it across, then down.
+	var map_size: int = ceili(ws / float(LIGHT_MAP_CELL))
+	var map_groups: int = ceili(map_size / 8.0)
+	if lighting:
+		for mode: int in 3:
+			_dispatch(list, _p_light_map, _set_light_map, _push([ws, ws, map_size, map_size, mode, 0, 0, 0]),
+				map_groups, map_groups)
+	var fire_strength: float = fire_light * lerpf(fire_light_by_day, 1.0, night_share)
+	var dir: Vector3 = light_direction
+	_dispatch(list, _p_light, _set_light, _push([ws, ws, _frame, int(lighting),
+		dir.x, dir.y, dir.z, 0.0,
+		light_color.r, light_color.g, light_color.b, light_color.a,
+		ambient_light.r, ambient_light.g, ambient_light.b, 0.0,
+		light_relief, rock_height, shadow_strength, occlusion_strength,
+		building_glow.r, building_glow.g, building_glow.b, building_glow.a,
+		fire_strength, float(LIGHT_MAP_CELL), 0.0, 0.0]), world_groups, world_groups)
+	if not tick.view_only:
+		# Extractors gather after the turrets pass has applied this tick's deliveries (the perf
+		# spiral has none).
+		if not use_turret_spiral and tick.turrets > 0:
+			_dispatch(list, _p_extract, _set_extract, _push([ws, ws, tick.turrets, siphon_rate * extract_speed_scale / Engine.physics_ticks_per_second, _frame,
+				maxi(roundi(grind_every / extract_speed_scale), 1), maxi(roundi(ore_every / extract_speed_scale), 1),
+				stone_ore_chance, extractor_reach_scale, extractor_store_scale]), tick.turrets, 1)
+		if collect_radius > 0.0:
+			_dispatch(list, _p_collect, _set_collect, _push([ws, ws, collect_radius, collect_rate, _frame]),
+				world_groups, world_groups)
+	if _masks_due:
+		_dispatch(list, _p_masks, _set_masks, _push([ws, ws, 0, 0]), ceili(ws / 4.0 / 8.0), world_groups)
+	if tick.probe and tick.agents > 0:
+		# Also while paused: the player looks at enemies and ground with the game stopped.
+		for stage: int in 2:
+			_dispatch(list, _p_probe, _set_probe, _push([ws, ws, tick.probe_at.x, tick.probe_at.y, probe_reach,
+				tick.agents, _structure_slots(), stage, tick.probe_follow, 0, 0, 0]),
+				ceili(tick.agents / 256.0) if stage == 0 else 1, 1)
+	_rd.compute_list_end()
+	_rd.capture_timestamp(TIMESTAMP_END)
+	if _masks_due:
+		_masks_due = false
+		_rd.buffer_get_data_async(_masks_buf, _on_masks_read)
+	if tick.probe and tick.agents > 0:
+		_rd.buffer_get_data_async(_probe_buf, _on_probe_read.bind(tick.probe_at, tick.probe_follow))
+	if tick.view_only:
+		return
+	# Read the counters back without stalling: the callback runs once the GPU is done.
+	_rock_read_sent = _frame % ROCK_READ_TICKS == 0
+	_rd.buffer_get_data_async(_stats_buf, _on_stats_read.bind(_rock_read_sent), 0,
+		(_stats_words() if _rock_read_sent else _rock_start()) * 4)
+	if tick.read_ammo and tick.turrets > 0:
+		_rd.buffer_get_data_async(_turrets_buf, _on_ammo_read.bind(tick.id), 0, tick.turrets * TURRET_BYTES)
+		_rd.buffer_get_data_async(_status_buf, _on_status_read.bind(_frame), 0, tick.turrets * 8)
+
+
+# The simulation passes of a tick: material sim and flow field (skipped while paused), and
+# fog (kept running while paused, so a new map's first picture shows).
+func _dispatch_sim(list: int, tick: TickInput) -> void:
+	var ws: int = world_size
+	var fs: int = flow_size()
+	var flow_groups: int = ceili(fs / 8.0)
+	var block_groups: int = ceili(ws / 16.0)
+	if not tick.view_only:
+		# Material sim: two Margolus passes with alternating block offsets.
+		for pass_index: int in 2:
+			var offset: int = (_frame * 2 + pass_index) % 2
+			_dispatch(list, _p_step, _set_step,
+				_push([ws, ws, offset, offset, _frame * 2 + pass_index, dig_rate]), block_groups, block_groups)
+		# Flow field.
+		_dispatch(list, _p_cost, _set_cost, _push([fs, fs, ws, ws, cell_px, int(_buildings_block())]), flow_groups,
+			flow_groups)
+		for i: int in relax_iterations:
+			var relax_set: RID = _set_relax_ab if i % 2 == 0 else _set_relax_ba
+			_dispatch(list, _p_relax, relax_set, _push([fs, fs]), flow_groups, flow_groups)
+			if _buildings_block(): # Sappers' field (buildings as goals); the perf scene has none.
+				relax_set = _set_sap_relax_ab if i % 2 == 0 else _set_sap_relax_ba
+				_dispatch(list, _p_relax, relax_set, _push([fs, fs]), flow_groups, flow_groups)
+				relax_set = _set_fly_relax_ab if i % 2 == 0 else _set_fly_relax_ba # Flyers' field.
+				_dispatch(list, _p_relax, relax_set, _push([fs, fs]), flow_groups, flow_groups)
+			for route: int in tick.routes: # Alternate routes for big waves.
+				relax_set = _set_route_relax_ab[route] if i % 2 == 0 else _set_route_relax_ba[route]
+				_dispatch(list, _p_relax, relax_set, _push([fs, fs, tick.route_seed + route * 7717, route_warp]),
+					flow_groups, flow_groups)
+	# Fog: this tick's share of the viewers casts its rays into the visibility being built.
+	# On a new map every viewer goes at once, so the first picture shows on the next tick.
+	if tick.sight:
+		var rounds: int = 1 if tick.regenerate else fog_rounds
+		var phase: int = 0 if tick.regenerate else _fog_phase
+		var viewer_rows: int = ceili((tick.turrets + 1 - phase) / float(rounds))
+		var rays: int = mini(1024, ceili(TAU * maxf(core_sight, MAX_TURRET_SIGHT) * sight_scale * 1.4))
+		if viewer_rows > 0:
+			_dispatch(list, _p_fog, _set_fog, _push([ws, ws, tick.turrets, rounds, phase, rays,
+				ws * 0.5, ws * 0.5, core_sight, core_eye, sight_scale, eye_bonus]), ceili(rays / 64.0), viewer_rows)
+		_fog_phase = 0 if tick.regenerate else (_fog_phase + 1) % fog_rounds
+
+
+# Texture copies and clears can't run inside a compute list, so the fog bookkeeping happens
+# before it: forget everything on a new map, swap in a finished visibility picture, or fill
+# visibility with "all visible" while fog is off.
+func _update_fog_textures(tick: TickInput) -> void:
+	var size: Vector3 = Vector3(world_size, world_size, 1)
+	_masks_countdown -= 1
+	if _masks_countdown <= 0 and not tick.regenerate:
+		_masks_countdown = MASKS_READ_TICKS
+		_masks_due = true
+	if tick.regenerate:
+		_rd.texture_clear(_memory_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
+		_rd.texture_clear(_vis_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
+		_rd.texture_clear(_vis_build_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
+		_fog_phase = 0
+		_vis_filled = false
+	if not tick.fog:
+		if not _vis_filled:
+			var all_visible: PackedInt32Array = PackedInt32Array()
+			all_visible.resize(world_size * world_size)
+			all_visible.fill(VIS_ALL)
+			_rd.texture_update(_vis_tex, 0, all_visible.to_byte_array())
+			_vis_filled = true
+			visibility_read.emit.call_deferred(PackedByteArray())
+		if tick.sight and _fog_phase == 0 and not tick.regenerate:
+			# The real picture keeps being built for sight_read listeners.
+			_rd.texture_copy(_vis_build_tex, _sight_tex, Vector3.ZERO, Vector3.ZERO, size, 0, 0, 0, 0)
+			_rd.texture_clear(_vis_build_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
+			_rd.texture_get_data_async(_sight_tex, 0, _on_sight_read)
+		return
+	if _vis_filled:
+		# Fog just came back on: start a fresh picture.
+		_rd.texture_clear(_vis_build_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
+		_fog_phase = 0
+		_vis_filled = false
+	elif _fog_phase == 0 and not tick.regenerate:
+		# Every viewer has had its turn: show the new picture and start the next one.
+		_rd.texture_copy(_vis_build_tex, _vis_tex, Vector3.ZERO, Vector3.ZERO, size, 0, 0, 0, 0)
+		_rd.texture_clear(_vis_build_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
+		# The CPU needs it too (building is only allowed in sight); read without stalling.
+		_rd.texture_get_data_async(_vis_tex, 0, _on_visibility_read)
+
+
+func _on_masks_read(data: PackedByteArray) -> void:
+	masks_read.emit.call_deferred(data)
+
+
+func _on_probe_read(data: PackedByteArray, at: Vector2, follow: int) -> void:
+	var result: ProbeResult = ProbeResult.decode(data, at)
+	result.follow_asked = follow
+	probe_read.emit.call_deferred(result)
+
+
+func _on_visibility_read(data: PackedByteArray) -> void:
+	visibility_read.emit.call_deferred(data)
+	sight_read.emit.call_deferred(data)
+
+
+func _on_sight_read(data: PackedByteArray) -> void:
+	sight_read.emit.call_deferred(data)
+
+
+func _on_ammo_read(data: PackedByteArray, tick_id: int) -> void:
+	var levels: PackedVector4Array = PackedVector4Array()
+	levels.resize(floori(data.size() / float(TURRET_BYTES)))
+	for slot: int in levels.size():
+		var at: int = slot * TURRET_BYTES
+		levels[slot] = Vector4(data.decode_float(at + STORES_OFFSET), data.decode_float(at + STORES_OFFSET + 4),
+			data.decode_float(at + XP_OFFSET), data.decode_float(at + WEAR_OFFSET))
+	_finish_ammo_read.call_deferred(levels, tick_id)
+
+
+# Main thread: the read happened after tick [param tick_id], so deliveries and repairs uploaded
+# later aren't in it yet; add them so the levels are current.
+func _finish_ammo_read(levels: PackedVector4Array, tick_id: int) -> void:
+	var still_pending: Array[Array] = []
+	for entry: Array in _ammo_pending:
+		if entry[0] > tick_id:
+			still_pending.append(entry)
+			var slot: int = entry[1]
+			if slot < levels.size():
+				var pending: Vector4 = entry[2]
+				levels[slot] += pending
+	_ammo_pending = still_pending
+	for slot: int in _ammo_adds:
+		if slot < levels.size():
+			var adds: Vector2 = _ammo_adds[slot]
+			levels[slot] += Vector4(adds.x, adds.y, 0.0, 0.0)
+	for slot: int in _repairs:
+		if slot < levels.size():
+			levels[slot].w -= _repairs[slot]
+	ammo_read.emit(levels)
+
+
+# Dark seconds left per slot, from the status buffer read after frame [param frame].
+func _on_status_read(data: PackedByteArray, frame: int) -> void:
+	var seconds: PackedFloat32Array = PackedFloat32Array()
+	seconds.resize(floori(data.size() / 8.0))
+	for slot: int in seconds.size():
+		var until: int = data.decode_u32(slot * 8 + 4)
+		seconds[slot] = maxf(until - frame, 0) / float(Engine.physics_ticks_per_second)
+	dark_read.emit.call_deferred(seconds)
+
+
+func _on_stats_read(data: PackedByteArray, with_rock: bool) -> void:
+	if with_rock:
+		_read_rock(data)
+	_set_alive.call_deferred(data.decode_u32(12))
+	tick_stats.emit.call_deferred(data.decode_u32(0), data.decode_u32(4), data.decode_u32(8), data.decode_u32(12),
+		data.decode_u32(20), data.decode_u32(24))
+	_read_heat(data)
+	var hit: int = data.decode_u32(STAT_STRUCTURES_HIT * 4)
+	if hit != 0:
+		structures_hit.emit.call_deferred(hit)
+	var open: int = data.decode_u32(STAT_STRUCTURES_OPEN * 4)
+	if open & STAT_OPEN_WRITTEN:
+		_set_open.call_deferred(open & ~STAT_OPEN_WRITTEN)
+	var essence: int = data.decode_u32(STAT_ESSENCE * 4)
+	if essence > 0:
+		essence_collected.emit.call_deferred(essence)
+	var destroyed: int = data.decode_u32(28)
+	var placed_bits: int = data.decode_u32(32)
+	if destroyed == 0 and placed_bits == 0:
+		return
+	var placed: Dictionary[int, Vector2] = {}
+	for slot: int in STRUCTURE_SLOTS:
+		if placed_bits & (1 << slot):
+			placed[slot] = Vector2(data.decode_float(36 + slot * 8), data.decode_float(40 + slot * 8))
+	_on_nests_read.call_deferred(destroyed, placed)
+
+
+# Render thread: the heat cells that saw damage this tick, for enemies_hit.
+func _read_heat(data: PackedByteArray) -> void:
+	var side: int = _heat_side()
+	var heat: Dictionary[Vector2, float] = {}
+	var start: int = STATS_COUNT * 4
+	for i: int in mini(side * side, (data.size() - start) >> 2):
+		var tenths: int = data.decode_u32(start + i * 4)
+		if tenths > 0:
+			heat[(Vector2(i % side, floori(i / float(side))) + Vector2(0.5, 0.5)) * HEAT_CELL] = tenths / 10.0
+	if not heat.is_empty():
+		enemies_hit.emit.call_deferred(heat)
+	var drops_start: int = start + side * side * 4
+	if data.size() < drops_start + side * side * 4 + 4 or data.decode_u32(drops_start + side * side * 4) == 0:
+		return # Not a counting tick.
+	var drops: Dictionary[Vector2, float] = {}
+	for i: int in side * side:
+		var units: int = data.decode_u32(drops_start + i * 4)
+		if units > 0:
+			drops[(Vector2(i % side, floori(i / float(side))) + Vector2(0.5, 0.5)) * HEAT_CELL] = units
+	drops_seen.emit.call_deferred(drops)
+
+
+# Render thread: the rock broken per HEAT_CELL cell since the last read, for rock_broken.
+func _read_rock(data: PackedByteArray) -> void:
+	var side: int = _heat_side()
+	var start: int = _rock_start() * 4
+	if data.size() < start + side * side * 4:
+		return
+	var cells: PackedInt32Array = data.slice(start, start + side * side * 4).to_int32_array()
+	var broken: Dictionary[Vector2, float] = {}
+	for i: int in cells.size():
+		if cells[i] > 0:
+			broken[(Vector2(i % side, floori(i / float(side))) + Vector2(0.5, 0.5)) * HEAT_CELL] = cells[i]
+	if not broken.is_empty():
+		rock_broken.emit.call_deferred(broken)
+
+
+# Main thread: the structures with a path to the core, told when they change.
+func _set_open(open: int) -> void:
+	if open != open_structures:
+		open_structures = open
+		structures_open.emit(open)
+
+
+# Main thread: placed nests stop asking to be placed; then whoever listens hears of it.
+func _on_nests_read(destroyed: int, placed: Dictionary[int, Vector2]) -> void:
+	for slot: int in placed:
+		_nest_requests.erase(slot)
+	structures_reported.emit(destroyed, placed)
+
+
+# Buildings block enemies only in the game (the perf scene's turret spiral would wall them in).
+func _buildings_block() -> bool:
+	return not use_turret_spiral
+
+
+func _report_gpu_time() -> void:
+	if _rd == null:
+		return
+	var start_ns: int = -1
+	var end_ns: int = -1
+	for i: int in _rd.get_captured_timestamps_count():
+		var timestamp_name: String = _rd.get_captured_timestamp_name(i)
+		if timestamp_name == TIMESTAMP_START:
+			start_ns = _rd.get_captured_timestamp_gpu_time(i)
+		elif timestamp_name == TIMESTAMP_END:
+			end_ns = _rd.get_captured_timestamp_gpu_time(i)
+	if start_ns >= 0 and end_ns >= start_ns:
+		gpu_time_measured.emit.call_deferred((end_ns - start_ns) / 1.0e6)
+
+
+func _free_gpu() -> void:
+	if _rd == null:
+		return
+	# Freeing a shader also frees its pipelines and uniform sets.
+	for shader: RID in _shaders:
+		_rd.free_rid(shader)
+	for rid: RID in [_world_tex, _height_tex, _color_tex, _lit_tex, _light_map_a, _light_map_b, _cost_tex, _dist_a, _dist_b, _sap_cost_tex, _sap_dist_a, _sap_dist_b, _fly_cost_tex, _fly_dist_a, _fly_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
+			_xp_gain_buf, _blasts_buf, _debris_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
+			_occupancy_tex, _building_damage_buf, _status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf]:
+		if rid.is_valid():
+			_rd.free_rid(rid)
+	_shaders.clear()
+
+
+# --- Helpers ----------------------------------------------------------------
+
+func _make_shader(file: RDShaderFile) -> RID:
+	var spirv: RDShaderSPIRV = file.get_spirv()
+	if spirv.compile_error_compute != "":
+		push_error("%s: %s" % [file.resource_path, spirv.compile_error_compute])
+	var shader: RID = _rd.shader_create_from_spirv(spirv)
+	_shaders.append(shader)
+	return shader
+
+
+func _make_texture(size: int, format: RenderingDevice.DataFormat, usage: int, data: PackedByteArray) -> RID:
+	var fmt: RDTextureFormat = RDTextureFormat.new()
+	fmt.width = size
+	fmt.height = size
+	fmt.format = format
+	fmt.usage_bits = usage
+	var initial: Array[PackedByteArray] = []
+	if not data.is_empty():
+		initial.append(data)
+	return _rd.texture_create(fmt, RDTextureView.new(), initial)
+
+
+func _image(binding: int, texture_rid: RID) -> RDUniform:
+	var uniform: RDUniform = RDUniform.new()
+	uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	uniform.binding = binding
+	uniform.add_id(texture_rid)
+	return uniform
+
+
+func _buffer(binding: int, buffer_rid: RID) -> RDUniform:
+	var uniform: RDUniform = RDUniform.new()
+	uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
+	uniform.binding = binding
+	uniform.add_id(buffer_rid)
+	return uniform
+
+
+func _zero_buffer(size_bytes: int) -> RID:
+	var zeros: PackedByteArray = PackedByteArray()
+	zeros.resize(size_bytes)
+	return _rd.storage_buffer_create(size_bytes, zeros)
+
+
+func _make_set(shader: RID, uniforms: Array[RDUniform]) -> RID:
+	return _rd.uniform_set_create(uniforms, shader, 0)
+
+
+func _dispatch(list: int, pipeline: RID, uniform_set: RID, push: PackedByteArray, groups_x: int, groups_y: int) -> void:
+	_rd.compute_list_bind_compute_pipeline(list, pipeline)
+	_rd.compute_list_bind_uniform_set(list, uniform_set, 0)
+	_rd.compute_list_set_push_constant(list, push, push.size())
+	_rd.compute_list_dispatch(list, groups_x, groups_y, 1)
+	_rd.compute_list_add_barrier(list)
+
+
+## Packs ints and floats as 4-byte push-constant values, padded to a multiple of 16 bytes.
+static func _push(values: Array) -> PackedByteArray:
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(ceili(values.size() / 4.0) * 16)
+	for i: int in values.size():
+		var value: Variant = values[i]
+		if value is float:
+			bytes.encode_float(i * 4, value)
+		else:
+			bytes.encode_s32(i * 4, value)
+	return bytes

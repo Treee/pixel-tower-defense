@@ -1,0 +1,57 @@
+// Shared turret definitions. Must match GpuWorld.TURRET_BYTES (64 bytes) and its offsets.
+// Kind value of an empty slot (matches GpuWorld.TURRET_NONE).
+const uint T_NONE = 255u;
+
+struct Turret {
+	vec2 pos;
+	float range;
+	float timer;
+	uint kind;
+	uint mode; // Targeting rule: 0 closest, 1 strongest. Extractors: 0 gather, 1 extract.
+	uint whitelist; // Bit per agent kind that this turret may target.
+	float sight; // Sight radius for fog of war (before high-ground changes).
+	float ammo; // Shots left; the turret idles at 0. Extractors: rubble in store.
+	float ore; // Extractors: ore in store.
+	float ammo_add; // Delivered by the CPU this tick (added, then zeroed, by the turrets pass);
+	float ore_add; // negative when an extractor ships from its store.
+	float magazine; // Most shots it can hold; for an extractor, the size of each store.
+	float wear; // Damage taken from enemies (the CPU's repairs take it back off).
+	float max_hp; // Wear at which the building is wrecked; 0 = indestructible (perf spiral).
+	float xp; // Turrets: damage dealt so far (capped at what each target had left).
+};
+
+// A wrecked building no longer works or blocks enemies; the CPU turns it into a ruin
+// (a blueprint again) at its next readback.
+bool is_wrecked(Turret t) {
+	return t.max_hp > 0.0 && t.wear >= t.max_hp;
+}
+
+// Kinds: 0 gun (projectile, bludgeon), 1 railgun (projectile, pierce),
+// 2 mortar (projectile, area: drops a blast into the world), 3 pulse (proximity, area),
+// 4 flame (cone: burns every ground enemy in it, leaves fire under them).
+#define T_GUN 0u
+#define T_RAIL 1u
+#define T_MORTAR 2u
+#define T_PULSE 3u
+#define T_FLAME 4u
+// Utility buildings (transmitter, generator, extractor) share the buffer: drawn and used as fog
+// viewers, never fire. Kinds from T_UTILITY up. An extractor's ammo field is its rubble store.
+#define T_UTILITY 5u
+#define T_EXTRACTOR 7u
+const float T_RANGE[5] = float[5](48.0, 90.0, 120.0, 20.0, 24.0);
+// Perf-test sight radii (the slice sets sight per kind from TurretCatalog.SIGHTS).
+const float T_SIGHT[5] = float[5](64.0, 110.0, 48.0, 28.0, 40.0);
+const float T_COOLDOWN[5] = float[5](0.25, 1.5, 2.5, 0.5, 0.25);
+const float T_DAMAGE[5] = float[5](1.0, 3.0, 0.0, 0.6, 0.75);
+// Turret levels from XP (damage dealt): level n needs XP_BASE * (2^n - 1) XP. Each level adds
+// to damage (the mortar: blast size) and fire rate, on top of the upgrades. Mirrored in
+// game/data/turret_levels.gd: keep them in sync.
+const float XP_BASE = 50.0;
+const uint MAX_LEVEL = 5u;
+const float LEVEL_DAMAGE = 0.1;
+const float LEVEL_RATE = 0.05;
+uint level_of(float xp) {
+	return min(uint(floor(log2(max(xp, 0.0) / XP_BASE + 1.0) + 1e-4)), MAX_LEVEL);
+}
+const vec3 T_COLOR[8] = vec3[8](vec3(0.95, 0.9, 0.3), vec3(0.3, 0.9, 1.0), vec3(1.0, 0.5, 0.2),
+	vec3(0.7, 0.45, 1.0), vec3(1.0, 0.3, 0.15), vec3(0.55, 1.0, 0.6), vec3(1.0, 0.75, 0.35), vec3(0.8, 0.6, 0.4));

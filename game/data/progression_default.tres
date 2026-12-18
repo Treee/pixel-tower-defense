@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ProgressionSettings" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/data/progression_settings.gd" id="1_settings"]
+
+[resource]
+script = ExtResource("1_settings")
+worth_per_tier = 1.2
+ascend_at = PackedFloat64Array(2000000, 6000000, 15000000, 35000000, 70000000, 130000000, 250000000, 450000000, 700000000)
+levels_per_ring = 3
+ascension_damage = 1.75
+ascension_worth = 1.1
+hold_at_wall = true

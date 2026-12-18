@@ -1,0 +1,69 @@
+[gd_scene format=3 uid="uid://co6dx5pj2fco0"]
+
+[ext_resource type="Script" uid="uid://c18a6djkyv7lh" path="res://game/ui/hud/upgrade_drawer.gd" id="1_script"]
+
+[node name="UpgradeDrawer" type="PanelContainer" unique_id=568659748]
+custom_minimum_size = Vector2(470, 0)
+size_flags_horizontal = 8
+script = ExtResource("1_script")
+
+[node name="Rows" type="VBoxContainer" parent="." unique_id=1034937106]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="Rows" unique_id=1245320338]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="Rows/Header" unique_id=1480274235]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Upgrades"
+
+[node name="Search" type="LineEdit" parent="Rows/Header" unique_id=1068646303]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Search"
+clear_button_enabled = true
+
+[node name="AffordableCheck" type="CheckBox" parent="Rows/Header" unique_id=241335946]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Show only what can be bought now"
+focus_mode = 0
+text = "Can buy"
+
+[node name="CloseButton" type="Button" parent="Rows/Header" unique_id=2088949926]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+tooltip_text = "Close (U or Esc)"
+focus_mode = 0
+icon_alignment = 1
+
+[node name="Tabs" type="TabBar" parent="Rows" unique_id=1520178026]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+clip_tabs = false
+
+[node name="HintLabel" type="Label" parent="Rows" unique_id=1477065950]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+text = "For this run, every building. Economy and utility cost rubble; combat and unlocks cost ore."
+autowrap_mode = 3
+
+[node name="Scroll" type="ScrollContainer" parent="Rows" unique_id=1527817025]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 300)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="List" type="VBoxContainer" parent="Rows/Scroll" unique_id=663064786]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3

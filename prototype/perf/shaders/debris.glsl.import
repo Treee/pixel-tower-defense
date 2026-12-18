@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://tkqlk1r3fu0j"
+path="res://.godot/imported/debris.glsl-374d8886cda9619b6f1a9995c7e4cbd7.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/debris.glsl"
+dest_files=["res://.godot/imported/debris.glsl-374d8886cda9619b6f1a9995c7e4cbd7.res"]
+
+[params]
+

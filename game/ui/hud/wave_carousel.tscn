@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://clbx42ojh4sa1"]
+
+[ext_resource type="Script" uid="uid://cvcicio6cjyyr" path="res://game/ui/hud/wave_carousel.gd" id="1_script"]
+
+[node name="WaveCarousel" type="PanelContainer" unique_id=1986811263]
+script = ExtResource("1_script")
+
+[node name="Rows" type="VBoxContainer" parent="." unique_id=1570446724]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Row" type="HBoxContainer" parent="Rows" unique_id=1343788503]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Tiles" type="HBoxContainer" parent="Rows/Row" unique_id=65377750]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0

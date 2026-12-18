@@ -1,0 +1,99 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/statistics_window.gd" id="1_script"]
+
+[node name="StatisticsWindow" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_script")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+layout_mode = 2
+
+[node name="Rows" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Center/Panel/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="Center/Panel/Rows/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+text = "Statistics"
+
+[node name="NoteLabel" type="Label" parent="Center/Panel/Rows/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 11
+text = "Measured in this run"
+
+[node name="CloseButton" type="Button" parent="Center/Panel/Rows/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Close (I or Esc)"
+icon_alignment = 1
+
+[node name="Tabs" type="TabContainer" parent="Center/Panel/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(760, 440)
+layout_mode = 2
+current_tab = 0
+
+[node name="Waves" type="ScrollContainer" parent="Center/Panel/Rows/Tabs"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+metadata/_tab_index = 0
+
+[node name="WaveTable" type="GridContainer" parent="Center/Panel/Rows/Tabs/Waves"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 2
+
+[node name="Economy" type="ScrollContainer" parent="Center/Panel/Rows/Tabs"]
+visible = false
+layout_mode = 2
+horizontal_scroll_mode = 0
+metadata/_tab_index = 1
+
+[node name="EconomyTable" type="GridContainer" parent="Center/Panel/Rows/Tabs/Economy"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 2
+columns = 3
+
+[node name="Network" type="ScrollContainer" parent="Center/Panel/Rows/Tabs"]
+visible = false
+layout_mode = 2
+horizontal_scroll_mode = 0
+metadata/_tab_index = 2
+
+[node name="NetworkTable" type="GridContainer" parent="Center/Panel/Rows/Tabs/Network"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 2
+columns = 2

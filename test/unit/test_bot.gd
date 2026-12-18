@@ -1,0 +1,476 @@
+extends GutTest
+## The bot player (user, 2026-12-15): fronts from the activity map, and what it builds and buys
+## on a small made-up map (a hollow with one tunnel going east).
+
+const SIZE: int = 128
+const CORE_AT: Vector2 = Vector2(64, 64)
+const HOLLOW: float = 30.0
+
+var state: RunState
+var buildings: Buildings
+var bot: BotPlayer
+var actions: PlayerActions
+var activity: ActivityMap
+var drops: ActivityMap
+
+
+func before_each() -> void:
+	state = autofree(RunState.new())
+	state.reset()
+	buildings = autofree(Buildings.new())
+	buildings.setup(state, CORE_AT, 4.0)
+	bot = BotPlayer.new()
+	add_child_autofree(bot)
+	bot.set_physics_process(false)
+	actions = autofree(PlayerActions.new())
+	actions.setup(state, buildings, SIZE)
+	bot.setup(state, buildings, actions, CORE_AT, SIZE, HOLLOW)
+	bot.use_profile(0)  # the behaviour tests are tuned to Balanced
+	bot.backlog_seconds = INF  # nothing gets built here (Buildings isn't ticking)
+	activity = ActivityMap.new(SIZE, 8.0)
+	bot.activity = activity
+	drops = ActivityMap.new(SIZE, 8.0)
+	bot.drops = drops
+
+
+func after_each() -> void:
+	BotPlayer.chosen_profile = BotPlayer.DEFAULT_PROFILE  # use_profile sets the static choice
+
+
+# Fighting at the east tunnel's mouth (two cells, so the hot spot sits on the tunnel's axis).
+func _fight_east(heat: float = 100.0) -> void:
+	activity.add(Vector2(CORE_AT.x + HOLLOW + 6.0, CORE_AT.y - 4.0), heat)
+	activity.add(Vector2(CORE_AT.x + HOLLOW + 6.0, CORE_AT.y + 4.0), heat)
+
+
+# Rubble lying just past the east tunnel's mouth, out of the core's pickup.
+func _drops_east(units: float = 60.0) -> void:
+	drops.add(Vector2(CORE_AT.x + HOLLOW + 8.0, CORE_AT.y - 4.0), units)
+	drops.add(Vector2(CORE_AT.x + HOLLOW + 8.0, CORE_AT.y + 4.0), units)
+
+
+# A fog picture: the hollow in sight, plus a tunnel [param width] px wide going out in
+# direction [param angle] (none when width is 0).
+static func _picture(angle: float = 0.0, width: float = 10.0) -> PackedByteArray:
+	var vis: PackedByteArray = PackedByteArray()
+	vis.resize(SIZE * SIZE * 4)
+	var dir: Vector2 = Vector2.from_angle(angle)
+	for y: int in SIZE:
+		for x: int in SIZE:
+			var offset: Vector2 = Vector2(x + 0.5, y + 0.5) - CORE_AT
+			var along: float = offset.dot(dir)
+			var across: float = absf(offset.cross(dir))
+			if offset.length() <= HOLLOW + 1.0 or (width > 0.0 and along > 0.0 and along < HOLLOW + 14.0 and across <= width * 0.5):
+				vis[(y * SIZE + x) * 4] = 1
+	return vis
+
+
+func test_with_no_fighting_yet_it_rings_the_core_with_guns() -> void:
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	for i: int in 8:
+		bot.think()
+	assert_eq(bot.fronts.size(), 0)
+	var east: int = 0
+	var west: int = 0
+	var guns: int = 0
+	for slot: int in buildings.layout.slots():
+		var at: Vector2 = buildings.layout.position_of(slot)
+		assert_eq(buildings.layout.kind_of(slot), BuildingCatalog.GUN)
+		assert_lte(at.distance_to(CORE_AT), bot.opening_ring + 8.0, "round the core")
+		guns += 1
+		east += 1 if at.x > CORE_AT.x + 4.0 else 0
+		west += 1 if at.x < CORE_AT.x - 4.0 else 0
+	assert_eq(guns, bot.opening_guns)
+	assert_true(east > 0 and west > 0, "spread round it")
+
+
+func test_the_hottest_fighting_becomes_its_front() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.think()
+	assert_eq(bot.fronts.size(), 1)
+	assert_lt(bot.fronts[0].distance_to(CORE_AT + Vector2(HOLLOW + 6.0, 0)), 6.0)
+	# The fight moves north and the east cools down: the front follows.
+	activity.fade(activity.half_life * 4.0)
+	activity.add(CORE_AT + Vector2(0, -20), 200.0)
+	bot.think()
+	assert_eq(bot.fronts.size(), 1)
+	assert_lt(bot.fronts[0].y, CORE_AT.y - 10.0)
+
+
+func test_it_chains_transmitters_then_packs_turrets_at_the_mouth() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	for i: int in 12:
+		bot.think()
+	var transmitters: int = 0
+	var turrets: Array[Vector2] = []
+	for slot: int in buildings.layout.slots():
+		var at: Vector2 = buildings.layout.position_of(slot)
+		if buildings.layout.kind_of(slot) == BuildingCatalog.GUN:
+			assert_true(at.x > CORE_AT.x, "turrets toward the east front")
+		assert_true(buildings.network.is_planned_linked(slot), "every building will be connected")
+		match buildings.layout.kind_of(slot):
+			BuildingCatalog.TRANSMITTER:
+				if at.x > CORE_AT.x:
+					transmitters += 1
+			BuildingCatalog.GUN:
+				turrets.append(at)
+	assert_gt(transmitters, 0)
+	assert_gt(turrets.size(), 4)
+	assert_true(turrets[0].x >= turrets[turrets.size() - 1].x, "the first turret is nearest the mouth")
+
+
+func test_a_drifting_front_reuses_the_transmitters_already_standing() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	for i: int in 12:
+		bot.think()
+	var before: int = _count_kind(BuildingCatalog.TRANSMITTER)
+	# The fighting shifts a few pixels along the mouth, again and again.
+	for shift: float in [-6.0, 6.0, -3.0, 4.0]:
+		activity.fade(activity.half_life * 4.0)
+		activity.add(Vector2(CORE_AT.x + HOLLOW + 6.0, CORE_AT.y + shift), 200.0)
+		for i: int in 6:
+			bot.think()
+	assert_eq(_count_kind(BuildingCatalog.TRANSMITTER), before, "no new relays for a front that only drifts")
+
+
+func test_it_waits_for_construction_and_saves_for_a_generator() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	bot.backlog_seconds = 20.0
+	buildings.core_power_rate = 3.0  # The rate this test was written for (default 10).
+	for i: int in 30:
+		bot.think()
+	assert_lte(buildings.backlog(), buildings.power_rate() * 20.0 + 40.0, "stops placing once the queue is long")
+	# Swamped and short of rubble for a generator: it saves rather than placing more blueprints.
+	state.spend(state.amount_of(ResourceCatalog.RUBBLE), ResourceCatalog.RUBBLE, "test")
+	state.add(ResourceCatalog.RUBBLE, 20, "test")
+	var placed: int = buildings.layout.slots().size()
+	assert_string_contains(bot.think(), "Waiting for construction")
+	assert_eq(buildings.layout.slots().size(), placed, "nothing new while the queue is long")
+	bot.profile = bot.profile.duplicate()
+	bot.profile.generators_per_turret = 10.0  # wants more generators than it has
+	assert_string_contains(bot.think(), "Saving")
+	assert_eq(buildings.layout.slots().size(), placed, "nothing new while saving")
+	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), 20, "and no rubble spent on upgrades")
+
+
+func test_a_spare_transmitter_moves_instead_of_a_new_one() -> void:
+	var spare: int = buildings.place(CORE_AT + Vector2(-14, 0), BuildingCatalog.TRANSMITTER)
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	bot.think()
+	assert_eq(_count_kind(BuildingCatalog.TRANSMITTER), 1, "no new relay bought")
+	assert_gt(buildings.layout.position_of(spare).x, CORE_AT.x, "the idle one moved east to the front")
+
+
+func test_an_extractor_with_nothing_to_gather_moves_to_the_drops() -> void:
+	var left: int = buildings.place(CORE_AT + Vector2(-20, 0), BuildingCatalog.EXTRACTOR)
+	buildings.layout.add_progress(left, 1000) # Built, and its store hasn't grown for a while:
+	buildings._gathered_at[left] = buildings._clock - Buildings.IDLE_SECONDS - 1.0 # idle, as the alert says.
+	assert_eq(buildings.problem_of(left), Buildings.Problem.IDLE)
+	_fight_east()
+	_drops_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	for i: int in 3:
+		bot.think()
+	assert_gt(buildings.layout.position_of(left).x, CORE_AT.x, "moved to the piles in the east")
+
+
+func test_spare_home_generators_move_out_to_a_far_front() -> void:
+	bot.generator_front_distance = 20.0  # the test map's front is ~36 px out
+	for i: int in 5:
+		buildings.place(CORE_AT + Vector2(-12, -12 + i * 6), BuildingCatalog.GENERATOR)
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	for i: int in 6:
+		bot.think()
+	var out: int = 0
+	for slot: int in _think_and_list(0, BuildingCatalog.GENERATOR):
+		out += 1 if buildings.layout.position_of(slot).x > CORE_AT.x else 0
+	assert_eq(out, 2, "all but home_generators moved toward the east front")
+
+
+func test_extractors_cover_the_drops_once_not_in_a_pile() -> void:
+	_fight_east()
+	_drops_east()
+	bot.set_visibility(_picture(0.0, 24.0))
+	bot.set_wave(1)
+	var gatherers: Array[int] = []
+	for slot: int in _think_and_list(60, BuildingCatalog.EXTRACTOR):
+		if buildings.mode_of(slot) != Buildings.ExtractorMode.CLEAR:
+			gatherers.append(slot)
+	assert_between(gatherers.size(), 1, 2, "one patch of piles, one or two extractors: not one per 3 turrets")
+	for slot: int in gatherers:
+		assert_gt(buildings.layout.position_of(slot).distance_to(CORE_AT), HOLLOW - 6.0,
+			"not inside the hollow, which the core picks up")
+
+
+func test_with_terrain_it_builds_into_fog_but_not_onto_rock() -> void:
+	# Nothing in sight past the hollow, but the terrain says the east is open and the west rock.
+	var terrain: PackedByteArray = PackedByteArray()
+	terrain.resize(SIZE * SIZE * 4)
+	for y: int in SIZE:
+		for x: int in SIZE:
+			if x < CORE_AT.x - HOLLOW:
+				terrain[(y * SIZE + x) * 4] = PixelMaterial.STONE
+	bot.set_masks(WorldMasks.from_terrain(terrain, SIZE))
+	bot.set_visibility(_picture(0.0, 0.0)) # Only the hollow in sight.
+	var fog: Vector2 = CORE_AT + Vector2(HOLLOW + 10.0, 0)
+	assert_true(bot._open_ground(fog), "fog over open ground is fine")
+	assert_false(bot._open_ground(CORE_AT - Vector2(HOLLOW + 10.0, 0)), "rock is not, seen or not")
+
+
+func test_it_builds_nothing_that_would_wake_a_den() -> void:
+	var den: Vector2 = CORE_AT + Vector2(HOLLOW + 12.0, 0)
+	bot.set_dens([den], 20.0)
+	_fight_east()
+	bot.set_visibility(_picture(0.0, 24.0))
+	bot.set_wave(3)
+	for slot: int in _think_and_list(40, BuildingCatalog.GUN) + _think_and_list(0, BuildingCatalog.TRANSMITTER):
+		assert_gt(buildings.layout.position_of(slot).distance_to(den), 20.0 + bot.den_margin,
+			"out of the den's wake radius")
+
+
+func test_a_far_off_pile_does_not_block_the_near_ones() -> void:
+	_fight_east()
+	_drops_east(60.0)
+	drops.add(Vector2(4, 4), 5000.0) # The richest pile, in a corner far off the network.
+	bot.set_visibility(_picture(0.0, 24.0))
+	bot.set_wave(1)
+	var gatherers: int = 0
+	for slot: int in _think_and_list(60, BuildingCatalog.EXTRACTOR):
+		gatherers += 1 if buildings.mode_of(slot) != Buildings.ExtractorMode.CLEAR else 0
+	assert_gt(gatherers, 0, "the reachable piles get an extractor")
+
+
+func test_shut_down_sends_nothing() -> void:
+	var gun: int = buildings.buy(CORE_AT + Vector2(10, 0), BuildingCatalog.GUN)
+	var power: int = state.amount_of(ResourceCatalog.POWER)
+	buildings.shut_down()
+	for i: int in 3:
+		buildings._process(5.0)
+	assert_false(buildings.layout.is_built(gun), "the core fell: no build power goes out")
+	assert_eq(state.amount_of(ResourceCatalog.POWER), power)
+
+
+func _count_kind(kind: int) -> int:
+	var count: int = 0
+	for slot: int in buildings.layout.slots():
+		count += 1 if buildings.layout.kind_of(slot) == kind else 0
+	return count
+
+
+func test_an_extractor_goes_to_the_drops_once_turrets_stand() -> void:
+	_fight_east()
+	_drops_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(4)
+	for i: int in 8:
+		bot.think()
+	var extractors: int = 0
+	for slot: int in buildings.layout.slots():
+		if buildings.layout.kind_of(slot) == BuildingCatalog.EXTRACTOR:
+			extractors += 1
+	assert_between(extractors, 1, 2, "the piles past the mouth get covered")
+
+
+func test_it_spends_ore_on_unlocks_first() -> void:
+	bot.set_visibility(_picture(0.0))
+	state.add(ResourceCatalog.ORE, 200)
+	bot.think()
+	assert_true(state.is_unlocked(BuildingCatalog.RAIL))
+
+
+func test_it_waits_without_sight() -> void:
+	assert_eq(bot.think(), "")
+	assert_eq(buildings.layout.slots().size(), 0)
+
+
+# Runs [param thinks] decisions with plenty of rubble and returns the slots of [param kind].
+func _think_and_list(thinks: int, kind: int) -> Array[int]:
+	state.add(ResourceCatalog.RUBBLE, 5000)
+	for i: int in thinks:
+		bot.think()
+	var list: Array[int] = []
+	for slot: int in buildings.layout.slots():
+		if buildings.layout.kind_of(slot) == kind:
+			list.append(slot)
+	return list
+
+
+func test_it_mines_the_rim_for_ore_away_from_the_front() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(2)
+	var miners: int = 0
+	for slot: int in _think_and_list(40, BuildingCatalog.EXTRACTOR):
+		if buildings.mode_of(slot) == Buildings.ExtractorMode.CLEAR:
+			miners += 1
+			var at: Vector2 = buildings.layout.position_of(slot)
+			assert_lt(at.x, CORE_AT.x + 5.0, "a miner sits away from the east front")
+			assert_gt(at.distance_to(CORE_AT), HOLLOW - 10.0, "against the rim")
+			assert_true(buildings.network.is_planned_linked(slot), "and connected")
+	assert_gt(miners, 0, "at least one Clear all extractor")
+
+
+func test_it_rings_the_core_against_flyers_facing_the_nest() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_nests({0: CORE_AT + Vector2(0, -60)})
+	bot.set_wave(5)
+	var near_core: int = 0
+	var north: int = 0
+	for slot: int in _think_and_list(40, BuildingCatalog.GUN):
+		var at: Vector2 = buildings.layout.position_of(slot)
+		if at.distance_to(CORE_AT) <= bot.air_radius + 8.0:
+			near_core += 1
+			if at.y < CORE_AT.y:
+				north += 1
+	assert_gte(near_core, bot.profile.air_base, "an air ring round the core")
+	assert_gte(north, near_core / 2, "mostly on the nest's side (front turrets share the ring on this small map)")
+
+
+func test_an_expedition_heads_out_the_tunnel_toward_the_nest() -> void:
+	# The tunnel goes east; the nest is out east and a bit south.
+	var vis: PackedByteArray = _picture(0.0, 16.0)
+	# Open land past the tunnel's end.
+	for y: int in SIZE:
+		for x: int in range(int(CORE_AT.x + HOLLOW + 12.0), SIZE):
+			vis[(y * SIZE + x) * 4] = 1
+	_fight_east()
+	bot.set_visibility(vis)
+	var nest: Vector2 = Vector2(122, 90)
+	bot.set_nests({0: nest})
+	bot.set_wave(4)
+	var furthest: float = 0.0
+	var outside: int = 0
+	for slot: int in _think_and_list(80, BuildingCatalog.TRANSMITTER):
+		var at: Vector2 = buildings.layout.position_of(slot)
+		assert_true(buildings.network.is_planned_linked(slot), "the chain stays connected")
+		furthest = maxf(furthest, at.x)
+		if at.distance_to(CORE_AT) > HOLLOW + 4.0:
+			outside += 1
+	assert_gt(furthest, CORE_AT.x + HOLLOW + 4.0, "the chain left the hollow through the tunnel")
+	# Whole hops, not a clump of relays (2026-12-15: one run laid ~15 in a few px).
+	var hop: float = bot.relay_step * bot.min_hop
+	assert_lte(outside, ceili(nest.distance_to(CORE_AT) / hop) + 1, "about one relay per hop out")
+
+
+func test_a_full_front_lines_the_tunnel_walls_and_keeps_the_middle_open() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0, 36.0))
+	bot.set_wave(12)
+	var past_rim: int = 0
+	for slot: int in _think_and_list(120, BuildingCatalog.GUN) + _think_and_list(0, BuildingCatalog.RAIL):
+		var at: Vector2 = buildings.layout.position_of(slot)
+		if at.x > CORE_AT.x + HOLLOW:
+			past_rim += 1
+			if at.distance_to(CORE_AT) <= HOLLOW + 4.0 + bot.relay_step:
+				assert_gte(absf(at.y - CORE_AT.y), bot.open_lane * 0.5, "the lane down the middle stays open")
+	assert_gt(past_rim, 0, "turrets line the tunnel once the space inside the rim is used")
+
+
+func test_the_expedition_never_grows_from_a_miners_pocket() -> void:
+	bot.set_visibility(_picture(0.0, 16.0))
+	bot.fronts = [CORE_AT + Vector2(HOLLOW, 0)] as Array[Vector2]
+	# A miner cutting south, with a relay out in its pocket right next to the nest's direction.
+	var miner: int = buildings.place(CORE_AT + Vector2(0, HOLLOW - 4.0), BuildingCatalog.EXTRACTOR)
+	buildings.set_mode(miner, Buildings.ExtractorMode.CLEAR)
+	var pocket: Vector2 = CORE_AT + Vector2(0, HOLLOW + 10.0)
+	buildings.place(pocket, BuildingCatalog.TRANSMITTER)
+	var tunnel: Vector2 = CORE_AT + Vector2(HOLLOW + 8.0, 0)
+	buildings.place(tunnel, BuildingCatalog.TRANSMITTER)
+	var nest: Vector2 = CORE_AT + Vector2(10, 60)
+	assert_eq(bot._expedition_tip(nest), tunnel, "the tunnel relay, not the pocket one nearer the nest")
+
+
+func test_profiles_change_how_it_plays() -> void:
+	assert_eq(BotPlayer.profile_names().size(), BotPlayer.PROFILES.size())
+	assert_eq(BotPlayer.PROFILES[BotPlayer.DEFAULT_PROFILE].display_name, "Greedy economy", "Greedy economy by default (user)")
+	bot.use_profile(2)
+	assert_eq(bot.profile.display_name, "Greedy economy")
+	assert_gt(bot.profile.max_miners, BotPlayer.PROFILES[0].max_miners, "greedy mines more")
+	bot.use_profile(1)
+	assert_lt(bot.profile.expedition_from_wave, BotPlayer.PROFILES[0].expedition_from_wave, "the expander leaves earlier")
+	bot.use_profile(BotPlayer.DEFAULT_PROFILE)
+
+
+func test_it_buys_storage_near_the_cap_and_any_track_once_its_lists_run_out() -> void:
+	bot.set_visibility(_picture(0.0))
+	state.add(ResourceCatalog.RUBBLE, state.capacity_of(ResourceCatalog.RUBBLE))
+	bot.think()
+	assert_eq(state.upgrade_level(UpgradeCatalog.RUBBLE_STORAGE), 1, "rubble at its cap: more storage first")
+	# Any ore track counts, not only the plan's: the cheapest one it can buy now is picked.
+	state.add(ResourceCatalog.ORE, 100)
+	state.buy_upgrade(UpgradeCatalog.unlock_track(BuildingCatalog.PULSE))
+	var cheapest: int = bot._cheapest_upgrade(ResourceCatalog.ORE, 0)
+	assert_gte(cheapest, 0)
+	assert_false(UpgradeCatalog.is_storage(cheapest))
+	for track: int in UpgradeCatalog.count():
+		if UpgradeCatalog.currency(track) == ResourceCatalog.ORE and state.can_buy_upgrade(track) \
+				and not UpgradeCatalog.is_storage(track):
+			assert_lte(state.upgrade_cost(cheapest), state.upgrade_cost(track))
+
+
+func test_a_search_with_no_room_is_remembered_until_ground_comes_free() -> void:
+	bot.set_visibility(_picture(0.0))
+	var at: Vector2 = (CORE_AT + Vector2(-16, 0)).floor() + Vector2(0.5, 0.5)
+	var slot: int = buildings.place(at, BuildingCatalog.GUN)
+	assert_eq(bot._find_spot(at, 1.0, at), Vector2.INF, "taken")
+	assert_eq(bot._no_room.size(), 1, "remembered")
+	assert_eq(bot._find_spot(at, 1.0, at), Vector2.INF, "and not searched again")
+	buildings.sell(slot)
+	assert_eq(bot._find_spot(at, 1.0, at), at, "searched again once a building went")
+
+
+# Prospecting (user, 2026-12-17): burrow 0 open, burrow 1 sealed far east, a sleeping den near
+# in the north, and burrow 2 sealed behind that den to the north-north-east.
+func _prospect_world() -> Dictionary[String, Vector2]:
+	var places: Dictionary[String, Vector2] = {
+		"open": CORE_AT + Vector2(-200, 0), "far": CORE_AT + Vector2(300, 0),
+		"den": CORE_AT + Vector2(0, -150), "behind": CORE_AT + Vector2(20, -260)}
+	bot.caves = true
+	bot.set_nests({0: places["open"], 1: places["far"], 2: places["behind"]})
+	bot.set_open_nests({0: PI})
+	bot.set_dens([places["den"]], 40.0)
+	bot.set_standing_dens([places["den"]])
+	return places
+
+
+func test_while_sealed_it_digs_only_to_burrows() -> void:
+	var places: Dictionary[String, Vector2] = _prospect_world()
+	assert_eq(bot._pick_dig_target(true), places["far"], "the sealed burrow the den doesn't stand in front of")
+	assert_false(bot._dig_den)
+
+
+func test_prospecting_picks_the_nearest_den_or_sealed_burrow() -> void:
+	var places: Dictionary[String, Vector2] = _prospect_world()
+	assert_eq(bot._pick_dig_target(false), places["den"], "the den is nearest; the open burrow isn't a target")
+	assert_true(bot._dig_den)
+	bot.prospect = false
+	assert_eq(bot._pick_dig_target(false), places["far"], "with prospecting off only burrows (to open the world)")
+
+
+func test_an_awake_den_stays_the_target_until_it_is_empty() -> void:
+	var places: Dictionary[String, Vector2] = _prospect_world()
+	bot._dig_target = bot._pick_dig_target(false)
+	bot.set_dens([], 40.0) # It woke.
+	assert_eq(bot._pick_dig_target(false), places["den"], "still standing: the camp fights it")
+	bot.set_standing_dens([]) # Emptied or destroyed.
+	assert_eq(bot._pick_dig_target(false), places["behind"], "then on to the next: no sleeping den in the way now")
+
+
+func test_a_target_it_gave_up_on_is_skipped() -> void:
+	var places: Dictionary[String, Vector2] = _prospect_world()
+	bot._dig_skipped[places["den"]] = true
+	assert_eq(bot._pick_dig_target(false), places["far"])

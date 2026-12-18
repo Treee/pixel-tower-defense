@@ -1,0 +1,279 @@
+// Shared definitions for the pixel world compute shaders.
+// Material ids must match prototype/perf/pixel_material.gd.
+#define M_EMPTY 0u
+#define M_STONE 1u
+#define M_RUBBLE 2u
+#define M_GRASS 3u
+#define M_WATER 4u
+#define M_OIL 5u
+#define M_FIRE 6u
+#define M_POISON 7u
+#define M_EXPLOSIVE 8u
+#define M_BLAST 9u
+#define M_WALL 10u
+#define M_CORE 11u
+#define M_SMOKE 12u
+#define M_ORE 13u
+// Loose ore on the ground (dropped by kills no turret salvaged): settles like rubble, picked up
+// by extractors (into the ore store) and the core.
+#define M_ORE_BITS 14u
+// Acid (left by acid enemies): a liquid that eats stone and walls and corrodes buildings; its
+// life byte runs down until it evaporates.
+#define M_ACID 15u
+// Bedrock: indestructible. Nothing digs, chews, burns, dissolves, blasts, mines or crushes it;
+// it blocks sight, ground enemies and flyers (lines the cocoon's tunnels; map builder paint).
+#define M_BEDROCK 16u
+// Essence shards (user, 2026-12-17): spilled by a den boss's death, settle like rubble; any
+// extractor in reach (and the core) siphons them and the player is credited at once
+// (stats[STAT_ESSENCE]). Acid doesn't eat them.
+#define M_ESSENCE 17u
+// Paint flag (bit 30 of the paint pass's material): may overwrite bedrock (map builder only).
+const uint PAINT_FORCE = 1u << 30;
+// Units acid dissolves from a rubble or ore-bits pile per bite (and the life a bite costs it,
+// as when it eats stone). Dissolved units are counted in stats[STAT_ACID_ATE].
+#define ACID_PILE_BITE 5u
+#define ACID_EAT_COST 50u
+#define STAT_ACID_ATE 6
+
+#define INF_DIST 1.0e9
+
+// A world cell packs: bits 0-7 material, 8-15 life (fire/gas/blast timer), 16-23 shade (look variation).
+uint mat_of(uint c) { return c & 0xFFu; }
+uint life_of(uint c) { return (c >> 8) & 0xFFu; }
+uint shade_of(uint c) { return (c >> 16) & 0xFFu; }
+uint make_cell(uint m, uint life, uint shade) { return m | (min(life, 255u) << 8) | (shade << 16); }
+// Bit 24: the player marked this stone or ore for mining (Mark tool). make_cell leaves it off,
+// so a mined, blasted or otherwise rebuilt cell loses its mark.
+const uint MARK_BIT = 1u << 24;
+bool is_marked(uint c) { return (c & MARK_BIT) != 0u; }
+
+uint hash(uint x) {
+	x ^= x >> 16; x *= 0x7feb352du;
+	x ^= x >> 15; x *= 0x846ca68bu;
+	x ^= x >> 16;
+	return x;
+}
+uint hash3(uint a, uint b, uint c) { return hash(a ^ hash(b ^ hash(c))); }
+float rand01(uint h) { return float(h & 0xFFFFFFu) / 16777216.0; }
+
+// Blocks ground enemies.
+bool is_solid(uint m) { return m == M_STONE || m == M_WALL || m == M_CORE || m == M_ORE || m == M_BEDROCK; }
+// Blocks line of sight and fog: rock (stone, ore, bedrock). Walls and liquids don't.
+bool is_opaque(uint m) { return m == M_STONE || m == M_ORE || m == M_BEDROCK; }
+bool is_gas(uint m) { return m == M_POISON || m == M_EXPLOSIVE || m == M_SMOKE; }
+bool is_liquid(uint m) { return m == M_WATER || m == M_OIL || m == M_ACID; }
+
+// --- Elevation -------------------------------------------------------------
+// Heights live in a separate rg32f image: r = ground height in levels, g = the lowest an
+// explosion may dig it. Height belongs to the place, so it never moves with materials.
+// --- Palette ----------------------------------------------------------------
+// Terrain wears warm, muted earth tones so the strong colors stay with what the player must
+// read at a glance: enemies, the core, fire and acid, buildings, packets.
+const vec3 PAL_SOIL = vec3(0.22, 0.17, 0.12); // Warm umber ground.
+const vec3 PAL_STONE = vec3(0.44, 0.40, 0.35); // Taupe rock.
+const vec3 PAL_CLIFF = vec3(0.27, 0.23, 0.20); // Steep faces and shadowed rock.
+const vec3 PAL_ORE = vec3(0.72, 0.43, 0.24); // Copper veins.
+const vec3 PAL_RUBBLE_LO = vec3(0.55, 0.47, 0.36); // A single unit of rubble...
+const vec3 PAL_RUBBLE_HI = vec3(0.82, 0.69, 0.47); // ...and a full pile.
+const vec3 PAL_BITS_LO = vec3(0.93, 0.58, 0.27); // Ore bits, small and big piles.
+const vec3 PAL_BITS_HI = vec3(1.0, 0.8, 0.44);
+const vec3 PAL_ESSENCE_LO = vec3(0.55, 0.35, 0.95); // Essence shards: a cold violet glow.
+const vec3 PAL_ESSENCE_HI = vec3(0.85, 0.75, 1.0);
+const vec3 PAL_GRASS = vec3(0.31, 0.39, 0.18); // Olive.
+const vec3 PAL_WATER = vec3(0.13, 0.29, 0.38); // Deep teal.
+const vec3 PAL_OIL = vec3(0.10, 0.08, 0.11);
+const vec3 PAL_POISON = vec3(0.56, 0.70, 0.22);
+const vec3 PAL_EXPLOSIVE = vec3(0.80, 0.42, 0.52);
+const vec3 PAL_WALL = vec3(0.66, 0.60, 0.50); // Dressed sandstone.
+const vec3 PAL_BEDROCK = vec3(0.24, 0.25, 0.33); // Dark slate: reads as "can't be cut".
+const vec3 PAL_SMOKE = vec3(0.42, 0.40, 0.38);
+const vec3 PAL_MARK = vec3(0.95, 0.6, 0.22); // Stripes on rock marked for mining.
+const vec3 PAL_SOIL_DRY = vec3(0.30, 0.23, 0.15); // Ochre patches in the soil.
+const vec3 PAL_STONE_COOL = vec3(0.38, 0.37, 0.36); // Greyer patches in the rock.
+
+// Smooth value noise (0-1) with a feature size of [param scale] pixels: broad patches of color.
+float value_noise(vec2 q, float scale) {
+	vec2 s = q / scale;
+	vec2 i = floor(s);
+	vec2 f = s - i;
+	f = f * f * (3.0 - 2.0 * f);
+	uvec2 u = uvec2(ivec2(i) + 4096);
+	float a = rand01(hash3(u.x, u.y, 7u));
+	float b = rand01(hash3(u.x + 1u, u.y, 7u));
+	float c = rand01(hash3(u.x, u.y + 1u, 7u));
+	float d = rand01(hash3(u.x + 1u, u.y + 1u, 7u));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// What drew a pixel of the color image, kept in its alpha so the lighting pass (light.glsl)
+// knows how to light it: terrain from the render pass, flyers, ground enemies and debris,
+// building bodies, and effects that glow (beams, pulse rings).
+#define TAG_TERRAIN 1.0
+#define TAG_FLYER 0.86
+#define TAG_UNIT 0.71
+#define TAG_BUILDING 0.5
+#define TAG_GLOW 0.25
+
+// Levels per tier (contour band); must match TerrainSettings.TIER_LEVELS.
+#define TIER 4.0
+// A height step between neighboring pixels larger than this is a cliff (blocks ground enemies).
+#define CLIFF_STEP 1.5
+
+// Density decides who settles lower: the denser of two neighbors takes the lower spot.
+// Loose pickups on the ground: rubble, ore bits and essence shards.
+bool is_debris(uint m) { return m == M_RUBBLE || m == M_ORE_BITS || m == M_ESSENCE; }
+// A debris pixel is a pile: its life byte holds how many units it carries (1-255; 0 counts as 1,
+// so rubble made by blasts, chewing or painting is one unit). Piles move whole when they slide.
+#define PILE_MAX 255u
+uint pile_of(uint c) { return max(life_of(c), 1u); }
+// A pile after one acid bite: smaller, or gone (empty ground) once it has ACID_PILE_BITE or less.
+uint bitten_pile(uint c) {
+	uint left = pile_of(c);
+	return left > ACID_PILE_BITE ? (c & ~0xFF00u) | ((left - ACID_PILE_BITE) << 8) : (c & 0xFF0000u);
+}
+
+// Empty space is air (1.0): smoke is lighter and drifts up, poison is heavier and creeps down.
+float density(uint m) {
+	if (m == M_SMOKE) return 0.5;
+	if (m == M_EXPLOSIVE) return 1.2;
+	if (m == M_POISON) return 2.0;
+	if (m == M_OIL) return 8.0;
+	if (m == M_ACID) return 9.0;
+	if (m == M_WATER) return 10.0;
+	if (is_debris(m)) return 20.0;
+	return 1.0;
+}
+// Materials that settle by density (everything else stays put until broken).
+bool is_mobile(uint m) { return is_gas(m) || is_liquid(m) || is_debris(m); }
+
+// Recent mortar blasts, so blast and fire damage can be credited to the mortar that fired
+// (XP, salvage, ore): a ring the turrets pass writes and the agents pass reads.
+#define BLAST_SLOTS 128u
+
+// Bosses skip the spatial bins (a full bin would hide them from every turret): they go on a
+// short list stored right after the bin counts, [count, agent indexes...], which every turret
+// scans. Kept in step with GpuWorld.BOSS_SLOTS.
+#define BOSS_SLOTS 16u
+#define BLAST_MEMORY 90u // Ticks a blast is remembered (its blast, then the fire it leaves).
+#define BLAST_REACH 5.0 // How far past its radius a blast's fire may still be credited.
+struct Blast {
+	vec2 pos;
+	float radius;
+	uint who; // Turret slot + 1 (0 = empty entry).
+	uint frame;
+	uint pad0;
+	uint pad1;
+	uint pad2;
+};
+
+// Flying debris (debris.glsl): rubble and ore bits thrown from kills and hits, landing in the
+// world when they stop. A ring the agents pass writes.
+#define DEBRIS_SLOTS 16384u
+struct Particle {
+	vec2 pos;
+	vec2 vel;
+	uint mat; // M_RUBBLE, M_ORE_BITS or M_ESSENCE.
+	uint life; // Ticks left in the air (0 = free slot).
+	uint amount; // Units it carries (lands as a pile of this many, merging into piles there).
+	uint pad1;
+};
+
+// Enemy variants (GpuWorld.set_variants, from EnemyVariant): the spawnable slots are two waves'
+// worth (0-19), the dens' hordes (20-31) and a boss per den (32-47). Each agent stores its
+// slot; everything about its body comes from here. Kept in step with GpuWorld.VARIANT_SLOTS.
+#define VARIANT_SLOTS 48u
+// Enemy buildings (user, 2026-12-15): the first STRUCTURE_SLOTS agents are reserved for nests
+// (0-7) and dens (8-23) when the agents push says so; structure i's record sits after the
+// spawnable slots, at VARIANT_SLOTS + i. Kept in step with GpuWorld.STRUCTURE_SLOTS.
+#define STRUCTURE_SLOTS 24u
+// Activity heat (user, 2026-12-15): damage enemies take, summed per HEAT_CELL x HEAT_CELL px
+// cell in tenths of HP, after the structure positions in the stats buffer (GpuWorld.HEAT_CELL,
+// heat_read). The bot's fronts are where enemies get hit.
+#define HEAT_CELL 16u
+// Structures hit this tick (bit per slot), after their positions: a hit wakes a sleeping den.
+#define STAT_STRUCTURES_HIT (9u + STRUCTURE_SLOTS * 2u)
+// Structures with a path to the core this tick (bit per slot; bit 31 = the word was written,
+// i.e. the sim ran): a nest or den sealed in its pocket stays dormant (user, 2026-12-17).
+#define STAT_STRUCTURES_OPEN (10u + STRUCTURE_SLOTS * 2u)
+#define STAT_OPEN_WRITTEN (1u << 31)
+// Essence shard units picked up this tick (extract.glsl, collect.glsl): credited by the CPU.
+#define STAT_ESSENCE (11u + STRUCTURE_SLOTS * 2u)
+#define HEAT_BASE (12u + STRUCTURE_SLOTS * 2u)
+// Drops on the ground (user, 2026-12-15): units of loose rubble and ore bits outside the core's
+// pickup, per HEAT_CELL cell, right after the heat cells; counted every DROPS_EVERY ticks by
+// the collect pass, which then sets the word after the cells to 1 (GpuWorld.drops_seen).
+#define DROPS_EVERY 15u
+uint heat_side(ivec2 size) { return (uint(size.x) + HEAT_CELL - 1u) / HEAT_CELL; }
+uint drops_base(ivec2 size) { return HEAT_BASE + heat_side(size) * heat_side(size); }
+// Rock broken (user, 2026-12-17: hitting rock and mining make noise): per HEAT_CELL cell, after
+// the drops cells and their flag, the rock pixels the player's turrets, blasts and extractors
+// broke, weighted by hardness (ROCK_NOISE_*). Unlike the other counters it is not cleared every
+// tick: it adds up until GpuWorld reads it (ROCK_READ_TICKS) and clears it then (rock_broken).
+const uint ROCK_NOISE_STONE = 1u;
+const uint ROCK_NOISE_ORE = 2u;
+uint rock_cell(ivec2 size, ivec2 g) {
+	uint side = heat_side(size);
+	uvec2 c = min(uvec2(max(g, ivec2(0))) / HEAT_CELL, uvec2(side - 1u));
+	return drops_base(size) + side * side + 1u + c.y * side + c.x;
+}
+uint rock_noise(uint m) { return m == M_ORE ? ROCK_NOISE_ORE : ROCK_NOISE_STONE; }
+struct Variant {
+	float max_hp;
+	float speed; // Pixels per second at agent speed scale 1.
+	uint kind; // Base body (EnemyCatalog kind): 0 swarm, 1 medium, 2 digger, 3 flyer.
+	uint size; // Bits 0-7: body size in pixels (a square); 8-15: element (ElementCatalog id); 16-23: flags (VF_*).
+	vec4 resist; // Damage taken per type: bludgeon (gun), pierce (rail), blast (mortar), area (pulse).
+	vec4 color; // rgb body color; a = damage taken from standing in fire.
+	float worth; // Rubble a kill throws (before debris efficiency).
+	float ore_drop; // Chance a kill drops an ore bit; with VF_ESSENCE, the essence units it spills.
+	uint core_damage;
+	float bite; // Damage per second to a building it is pressed against (ground kinds).
+};
+
+// Building footprint for blocking enemies: the 5x5 body plus a 1 px margin, so a 1 px gap
+// between packed buildings is sealed (see occupancy.glsl).
+#define FOOTPRINT_HALF 3
+
+// Elements (ElementCatalog ids), packed into Variant.size.
+#define EL_FIRE 1u
+#define EL_FROST 2u
+#define EL_ELECTRIC 3u
+#define EL_ACID 4u
+
+// Building status (binding 17 wherever it is used): two words per slot, each the sim frame
+// until which the effect lasts. Frost enemies keep nearby buildings chilled (turrets fire at
+// half rate); an electric enemy's death darkens buildings around it (EMP: no firing, no
+// gathering; the CPU stops their relaying too).
+#define STATUS_CHILL 0u
+#define STATUS_DARK 1u
+uint body_size(Variant v) { return v.size & 0xFFu; }
+// Bits 24-31 of Variant.size: an agent index + 1 to spawn around (a den's horde), 0 = none.
+uint home_of(Variant v) { return v.size >> 24; }
+uint element_of(Variant v) { return (v.size >> 8) & 0xFFu; }
+// Variant flags (bits 16-23 of Variant.size): a sapper heads for the nearest building and
+// blows up against it; a boss crushes through rock and buildings.
+#define VF_SAPPER 1u
+#define VF_BOSS 2u
+// Enemy buildings never move (see STRUCTURE_SLOTS): a nest streams waves; a den holds a horde
+// (VF_AWAKE while it pours out; VF_EMPTY once its horde and boss are out: it crumbles on its
+// next tick).
+#define VF_NEST 4u
+#define VF_DEN 8u
+#define VF_AWAKE 16u
+#define VF_EMPTY 32u
+// Stands still where it spawned (speed 0); a sandbox spawn puts it exactly on the spot.
+#define VF_STILL 64u
+// Carries essence (a den's boss): its death spills ore_drop units of essence shards.
+#define VF_ESSENCE 128u
+bool is_sapper(Variant v) { return ((v.size >> 16) & VF_SAPPER) != 0u; }
+bool is_boss(Variant v) { return ((v.size >> 16) & VF_BOSS) != 0u; }
+bool is_nest(Variant v) { return ((v.size >> 16) & VF_NEST) != 0u; }
+bool is_den(Variant v) { return ((v.size >> 16) & VF_DEN) != 0u; }
+bool is_awake(Variant v) { return ((v.size >> 16) & VF_AWAKE) != 0u; }
+bool is_empty_den(Variant v) { return ((v.size >> 16) & VF_EMPTY) != 0u; }
+bool is_still(Variant v) { return ((v.size >> 16) & VF_STILL) != 0u; }
+bool carries_essence(Variant v) { return ((v.size >> 16) & VF_ESSENCE) != 0u; }
+
+// Fire that burns for a while: fire lit with more life than this burns down at half speed
+// (death bursts start at 255, about 3.5 s; ordinary fires start at 60 or less).
+#define LONG_FIRE 100u

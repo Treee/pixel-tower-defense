@@ -1,0 +1,102 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/hud/management_grid.gd" id="1_script"]
+
+[node name="ManagementGrid" type="PanelContainer"]
+size_flags_horizontal = 8
+script = ExtResource("1_script")
+
+[node name="Grid" type="GridContainer" parent="."]
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 3
+
+[node name="BuildButton" type="Button" parent="Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 30)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Every building and tool, searchable (C)"
+toggle_mode = true
+text = "Build"
+alignment = 0
+
+[node name="BlueprintsButton" type="Button" parent="Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 30)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Blueprints: saved layouts to place again. Not built yet."
+disabled = true
+text = "Blueprints"
+alignment = 0
+
+[node name="UpgradesButton" type="Button" parent="Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 30)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Global upgrades for this run (U)"
+toggle_mode = true
+text = "Upgrades"
+alignment = 0
+
+[node name="UpgradesBadge" type="Label" parent="Grid/UpgradesButton"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -22.0
+offset_top = -7.0
+offset_right = 5.0
+offset_bottom = 7.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 10
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StatisticsButton" type="Button" parent="Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 30)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Statistics: waves, income and uses, the network (I)"
+toggle_mode = true
+text = "Statistics"
+alignment = 0
+
+[node name="ResourcesButton" type="Button" parent="Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 30)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "All resources, and which show in the HUD (O)"
+toggle_mode = true
+text = "Resources"
+alignment = 0
+
+[node name="ResourcesDot" type="ColorRect" parent="Grid/ResourcesButton"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -10.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = 10.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="OverlaysButton" type="Button" parent="Grid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 30)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Map overlays. Not built yet."
+disabled = true
+text = "Overlays"
+alignment = 0

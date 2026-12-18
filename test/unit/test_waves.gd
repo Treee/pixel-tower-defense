@@ -1,0 +1,304 @@
+extends GutTest
+## WaveDirector's plans (the forecast), WavePlan totals and the per-wave WaveLog.
+
+var director: WaveDirector
+
+
+func before_each() -> void:
+	director = autofree(WaveDirector.new())
+
+
+func test_plain_counts_add_up_to_the_curve() -> void:
+	for wave: int in [1, 2, 5, 10, 20]:
+		var scale: float = 1.0
+		for w: int in range(1, wave):
+			scale *= director.growth_after(w, director.count_growth, director.late_count_growth, director.count_taper)
+		var plain: WavePlan = WavePlan.new(wave, WaveDirector._split(roundi(director.base_enemies * scale),
+			director.mix_for(wave)), 1.0)
+		assert_eq(plain.total_count(), roundi(director.base_enemies * scale), "wave %d" % wave)
+		assert_eq(director.plan_for(wave).counts.size(), EnemyCatalog.count())
+
+
+# Wave [param wave]'s plan before variants are rolled (the curve itself).
+func _plain(wave: int) -> WavePlan:
+	var plan: WavePlan = director.plan_for(wave)
+	var total: int = 0
+	var scale: float = 1.0
+	for w: int in range(1, wave):
+		scale *= director.growth_after(w, director.count_growth, director.late_count_growth, director.count_taper)
+	total = roundi(director.base_enemies * scale)
+	return WavePlan.new(wave, WaveDirector._split(total, director.mix_for(wave)), plan.hp_scale)
+
+
+func test_first_wave_is_base_strength() -> void:
+	var plan: WavePlan = director.plan_for(1)
+	assert_eq(plan.total_count(), director.base_enemies)
+	assert_almost_eq(plan.hp_scale, 1.0, 0.0001)
+
+
+func test_total_hp_speeds_up() -> void:
+	var gains: Array[float] = []
+	for wave: int in range(1, 12):
+		gains.append(_plain(wave + 1).total_hp() - _plain(wave).total_hp())
+	for i: int in range(1, gains.size()):
+		assert_gt(gains[i], gains[i - 1], "each wave adds more HP than the last (wave %d)" % (i + 2))
+
+
+func test_growth_is_unchanged_early_then_eases_toward_the_late_rate() -> void:
+	var early: int = director.taper_from_wave - 1
+	assert_almost_eq(director.plan_for(early + 1).hp_scale / director.plan_for(early).hp_scale, director.hp_growth, 0.0001)
+	var last_ratio: float = INF
+	for wave: int in range(director.taper_from_wave, 40):
+		var ratio: float = director.plan_for(wave + 1).hp_scale / director.plan_for(wave).hp_scale
+		assert_lt(ratio, last_ratio, "HP growth eases every wave (wave %d)" % wave)
+		assert_gt(ratio, director.late_hp_growth, "but never below the late rate")
+		last_ratio = ratio
+	assert_almost_eq(last_ratio, director.late_hp_growth, 0.01, "close to the late rate by wave 40")
+
+
+func test_new_kinds_join_on_their_wave() -> void:
+	assert_eq(director.plan_for(director.digger_from_wave - 1).counts[EnemyCatalog.DIGGER], 0)
+	assert_gt(director.plan_for(director.digger_from_wave).counts[EnemyCatalog.DIGGER], 0)
+	assert_eq(director.plan_for(director.flyer_from_wave - 1).counts[EnemyCatalog.FLYER], 0)
+	assert_gt(director.plan_for(director.flyer_from_wave).counts[EnemyCatalog.FLYER], 0)
+
+
+func test_plan_is_the_same_every_time() -> void:
+	# The forecast must match what spawns: plans don't depend on randomness.
+	assert_eq(director.plan_for(7).counts, director.plan_for(7).counts)
+
+
+func test_wave_plan_totals() -> void:
+	var counts: Array[int] = [10, 2, 1, 0]
+	var plan: WavePlan = WavePlan.new(3, counts, 2.0)
+	assert_almost_eq(plan.total_hp(), (10 * 1.0 + 2 * 3.0 + 1 * 8.0) * 2.0, 0.001)
+	assert_eq(plan.worst_core_damage(), 10 * 1 + 2 * 2 + 1 * 5)
+
+
+func test_expected_ore_sums_drop_chances_and_caps_at_one() -> void:
+	var counts: Array[int] = [20, 10, 5, 0]
+	var plan: WavePlan = WavePlan.new(3, counts, 2.0)
+	assert_almost_eq(plan.expected_ore(), 20 * 0.05 + 10 * 0.15 + 5 * 0.4, 0.001)
+	assert_almost_eq(plan.expected_ore(10.0), 20 * 0.5 + 10 * 1.0 + 5 * 1.0, 0.001)
+
+
+func test_log_tracks_one_wave() -> void:
+	var wave_log: WaveLog = WaveLog.new()
+	wave_log.observe_resource(ResourceCatalog.RUBBLE, 100) # Baseline before wave 1: not counted.
+	wave_log.add_kills(5) # Before any wave: ignored.
+	var counts: Array[int] = [4, 1, 0, 0]
+	wave_log.begin(WavePlan.new(1, counts, 1.0))
+	wave_log.add_kills(3)
+	wave_log.add_core_damage(2)
+	wave_log.add_acid_ate(15)
+	wave_log.add_acid_ate(5)
+	wave_log.observe_resource(ResourceCatalog.RUBBLE, 130)
+	wave_log.observe_resource(ResourceCatalog.RUBBLE, 110)
+	var record: WaveLog.Record = wave_log.finish(20.0, 4)
+	assert_eq(record.kills, 3)
+	assert_eq(record.core_damage, 2)
+	assert_eq(record.earned[ResourceCatalog.RUBBLE], 30)
+	assert_eq(record.spent[ResourceCatalog.RUBBLE], 20)
+	assert_eq(record.turrets, 4)
+	assert_true(record.ended())
+	assert_string_contains(record.summary(), "W1:")
+	assert_eq(record.acid_ate, 20, "pile units acid dissolved add up")
+	assert_string_contains(record.summary(), "acid ate 20")
+
+
+func test_log_economy_runs_until_the_next_wave() -> void:
+	var wave_log: WaveLog = WaveLog.new()
+	wave_log.observe_resource(ResourceCatalog.ORE, 0)
+	wave_log.begin(WavePlan.new(1, [], 1.0))
+	wave_log.finish(10.0, 1)
+	wave_log.observe_resource(ResourceCatalog.ORE, 5) # During the break: still wave 1's record.
+	assert_eq(wave_log.current().earned[ResourceCatalog.ORE], 5)
+	wave_log.finish(99.0, 9) # A second finish doesn't overwrite the fight's numbers.
+	assert_eq(wave_log.current().turrets, 1)
+	wave_log.begin(WavePlan.new(2, [], 1.0))
+	assert_eq(wave_log.recent_lines(1).size(), 1)
+	assert_eq(wave_log.records.size(), 2)
+
+
+func test_log_measures_ammo_burn_and_rubble_sources() -> void:
+	var wave_log: WaveLog = WaveLog.new()
+	var counts: Array[int] = [4, 1, 0, 0]
+	wave_log.begin(WavePlan.new(1, counts, 1.0))
+	wave_log.add_ammo(BuildingCatalog.GUN, 3)
+	wave_log.add_ammo(BuildingCatalog.GUN, 2)
+	wave_log.add_ammo(BuildingCatalog.MORTAR, 1)
+	wave_log.observe_flow(ResourceCatalog.RUBBLE, "Salvage", 12)
+	wave_log.observe_flow(ResourceCatalog.RUBBLE, "Salvage", 3)
+	wave_log.observe_flow(ResourceCatalog.RUBBLE, "Walls", -5) # Spending isn't income.
+	wave_log.observe_flow(ResourceCatalog.ORE, "Extractors", 4) # Only rubble is split by source.
+	var mix: Array[int] = [2, 0, 1, 0]
+	var record: WaveLog.Record = wave_log.finish(30.0, 3, mix)
+	assert_eq(record.ammo_power[BuildingCatalog.GUN], 5)
+	assert_eq(record.ammo_power[BuildingCatalog.MORTAR], 1)
+	assert_eq(record.rubble_sources, {"Salvage": 15} as Dictionary[String, int])
+	assert_string_contains(record.burn_summary(), "gun 5/2 (2.5 each)")
+
+
+func test_kill_drops_grow_with_wave_toughness() -> void:
+	var counts: Array[int] = [10, 2, 0, 0]
+	var plan: WavePlan = WavePlan.new(5, counts, 1.5)
+	assert_eq(plan.salvage_of(EnemyCatalog.SWARM), 2, "1 x 1.5 rounds up to 2")
+	assert_eq(plan.salvage_of(EnemyCatalog.MEDIUM), 5, "3 x 1.5 = 4.5 rounds up to 5")
+	assert_eq(plan.total_salvage(), roundi(10 * 1.5 + 2 * 4.5), "the total is exact (the GPU rounds each kill at random)")
+
+
+func test_early_waves_are_plain() -> void:
+	for variant: EnemyVariant in director.plan_for(2).variants:
+		assert_eq(variant.element, ElementCatalog.NONE)
+		assert_eq(variant.affixes, 0)
+		assert_eq(variant.size, EnemyCatalog.SIZES[variant.kind])
+
+
+func test_variants_are_the_same_every_time_for_a_run() -> void:
+	director.run_seed = 1234
+	var a: Array[String] = []
+	var b: Array[String] = []
+	for variant: EnemyVariant in director.plan_for(15).variants:
+		a.append(variant.label())
+	for variant: EnemyVariant in director.plan_for(15).variants:
+		b.append(variant.label())
+	assert_eq(a, b)
+
+
+func test_late_waves_roll_elements_and_stay_near_the_curve() -> void:
+	var elements: int = 0
+	for seed_value: int in 20:
+		director.run_seed = seed_value
+		var plan: WavePlan = director.plan_for(15)
+		assert_lte(plan.variants.size(), WavePlan.MAX_VARIANTS)
+		var plain_hp: float = 0.0
+		for variant: EnemyVariant in plan.variants:
+			if variant.element != ElementCatalog.NONE:
+				elements += 1
+		var plain: WavePlan = WavePlan.new(15, WaveDirector._split(roundi(plan.counts.reduce(
+			func(sum: int, n: int) -> int: return sum + n, 0)), director.mix_for(15)), plan.hp_scale)
+		plain_hp = plain.total_hp()
+		assert_gt(plan.total_hp(), 0.0)
+		assert_lt(absf(plan.total_hp() - plain_hp) / plain_hp, 2.0, "variants stay in the curve's range")
+	assert_gt(elements, 10, "most late runs roll some elements")
+
+
+func test_tougher_variants_come_in_fewer_and_are_worth_more() -> void:
+	var big: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM)
+	big.size = 4
+	big.affixes = EnemyVariant.TOUGH
+	assert_almost_eq(big.hp_multiplier(), 4.0 * 1.5, 0.001, "twice the size is four times the area")
+	assert_almost_eq(big.max_hp(2.0), 3.0 * 2.0 * 6.0, 0.001)
+	assert_almost_eq(big.worth(1.0), 3.0 * 6.0, 0.001)
+	assert_lt(big.speed(), EnemyCatalog.SPEEDS[EnemyCatalog.MEDIUM], "bigger is slower")
+	assert_eq(big.label(), "0 Medium · Lv 1 · Tough · 4 px")
+
+
+func test_elements_resist_one_type_and_are_weak_to_another() -> void:
+	var frost: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	frost.element = ElementCatalog.FROST
+	assert_eq(frost.resist()[ElementCatalog.BLUDGEON], ElementCatalog.RESISTED)
+	assert_eq(frost.resist()[ElementCatalog.BLAST], ElementCatalog.WEAK)
+	assert_eq(frost.fire_damage(), ElementCatalog.WEAK)
+	var fire: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	fire.element = ElementCatalog.FIRE
+	assert_eq(fire.fire_damage(), 0.0, "fire mobs don't burn")
+
+
+func test_early_waves_come_from_one_site_later_ones_from_up_to_max_sites() -> void:
+	director.run_seed = 1234
+	for wave: int in range(1, director.multi_site_from_wave):
+		assert_eq(director.plan_for(wave).sites.size(), 1, "wave %d" % wave)
+	var most: int = 0
+	for wave: int in range(director.multi_site_from_wave, director.multi_site_from_wave + 40):
+		var count: int = director.plan_for(wave).sites.size()
+		assert_between(count, 1, director.max_sites, "wave %d" % wave)
+		most = maxi(most, count)
+	assert_eq(most, director.max_sites, "some later wave uses every site")
+
+
+func test_a_waves_sites_are_spread_apart_and_the_same_each_time() -> void:
+	director.run_seed = 99
+	for wave: int in range(1, 40):
+		var sites: PackedFloat32Array = director.plan_for(wave).sites
+		assert_eq(sites, director.plan_for(wave).sites, "the forecast matches what spawns")
+		for i: int in sites.size():
+			for j: int in range(i + 1, sites.size()):
+				var gap: float = absf(angle_difference(sites[i], sites[j]))
+				assert_gte(gap, deg_to_rad(director.site_spacing_degrees) - 0.001, "wave %d" % wave)
+
+
+func test_sites_are_named_by_compass_direction() -> void:
+	assert_eq(WavePlan.direction_name(0.0), "east")
+	assert_eq(WavePlan.direction_name(PI / 2.0), "south", "y points down on screen")
+	assert_eq(WavePlan.direction_name(-PI / 2.0), "north")
+	assert_eq(WavePlan.direction_name(-3.0 * PI / 4.0), "north-west")
+	var plan: WavePlan = WavePlan.new(1)
+	plan.sites = PackedFloat32Array([-PI / 2.0, PI / 4.0])
+	assert_eq(plan.sites_text(), "From the north and south-east")
+	plan.sites = PackedFloat32Array([PI])
+	assert_eq(plan.sites_text(), "From the west")
+
+
+# User, 2026-12-15: bigger waves get more time before the next one comes.
+func test_bigger_waves_get_more_time() -> void:
+	var director: WaveDirector = autofree(WaveDirector.new())
+	var small: float = director.timeout_for(director.plan_for(1))
+	var big: float = director.timeout_for(director.plan_for(25))
+	assert_almost_eq(small, director.wave_timeout + director.timeout_per_enemy * director.plan_for(1).total_count(), 0.01)
+	assert_gt(big, small + 20.0, "a wave of hundreds gets well over the base timeout")
+	assert_lte(director.timeout_for(director.plan_for(60)), director.wave_timeout_max, "capped")
+
+
+var _spawned_total: int = 0
+
+
+# Steps the director [param seconds] in 1 s ticks.
+func _run_stream(seconds: int) -> void:
+	for i: int in seconds:
+		director._physics_process(1.0)
+
+
+func _count_spawned(counts: Array[int]) -> void:
+	for count: int in counts:
+		_spawned_total += count
+
+
+func _sealed_stream() -> void:
+	director.spawn_requested.connect(_count_spawned)
+	director.start(7)
+	director.stream = true # After start (it reads keep_stream); not set_stream, which sets that static.
+	director.sources_only = true
+	_spawned_total = 0
+
+
+func test_sealed_stream_levels_rise_but_nothing_spawns() -> void:
+	_sealed_stream()
+	_run_stream(int(director.first_break_seconds + director.stream_level_seconds * 3.5))
+	assert_eq(director.wave, 4, "the level rises while every nest is sealed")
+	assert_eq(_spawned_total, 0, "nothing comes out of sealed rock")
+
+
+func test_opening_a_pocket_after_a_sealed_level_pours_out_a_surge() -> void:
+	_sealed_stream()
+	watch_signals(director)
+	_run_stream(int(director.first_break_seconds + director.stream_level_seconds * 2.5))
+	var nests: Dictionary[int, float] = {3: 1.0}
+	director.set_nests(nests)
+	_run_stream(1)
+	assert_signal_emitted(director, "surge_started", "opening after whole sealed levels starts a surge")
+	assert_eq(director.sealed_levels, 0)
+	_run_stream(int(director.surge_seconds))
+	var level_count: int = director._level_count()
+	assert_gt(_spawned_total, roundi(level_count * director.surge_size * 0.8), "the surge's enemies came")
+
+
+func test_opening_in_the_first_sealed_level_brings_no_surge() -> void:
+	_sealed_stream()
+	watch_signals(director)
+	_run_stream(int(director.first_break_seconds + director.stream_level_seconds * 0.5))
+	var nests: Dictionary[int, float] = {3: 1.0}
+	director.set_nests(nests)
+	_run_stream(5)
+	assert_signal_not_emitted(director, "surge_started")
+	assert_eq(director.wave, 1)

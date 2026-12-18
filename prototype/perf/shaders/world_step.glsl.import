@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://xkhxx656vxge"
+path="res://.godot/imported/world_step.glsl-2ebbaf670f39a11dbbc367fe78859515.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/world_step.glsl"
+dest_files=["res://.godot/imported/world_step.glsl-2ebbaf670f39a11dbbc367fe78859515.res"]
+
+[params]
+

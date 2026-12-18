@@ -1,0 +1,75 @@
+[gd_scene format=3 uid="uid://c8v4uodhila7"]
+
+[ext_resource type="Script" uid="uid://b3tr65bty7opc" path="res://game/ui/hud/time_module.gd" id="1_script"]
+
+[node name="TimeModule" type="PanelContainer" unique_id=71427915]
+script = ExtResource("1_script")
+
+[node name="Row" type="HBoxContainer" parent="." unique_id=1277707877]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="SettingsButton" type="Button" parent="Row" unique_id=1662160218]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 20)
+layout_mode = 2
+tooltip_text = "Settings (F10)"
+focus_mode = 0
+icon_alignment = 1
+
+[node name="SlowerButton" type="Button" parent="Row" unique_id=1519081866]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 20)
+layout_mode = 2
+tooltip_text = "Slower (-)"
+focus_mode = 0
+icon_alignment = 1
+
+[node name="PlayButton" type="Button" parent="Row" unique_id=768690579]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 20)
+layout_mode = 2
+focus_mode = 0
+icon_alignment = 1
+
+[node name="FasterButton" type="Button" parent="Row" unique_id=7776753]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 20)
+layout_mode = 2
+tooltip_text = "Faster (=)"
+focus_mode = 0
+icon_alignment = 1
+
+[node name="SpeedLabel" type="Label" parent="Row" unique_id=6076308]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 0)
+layout_mode = 2
+tooltip_text = "Game speed"
+mouse_filter = 1
+theme_override_font_sizes/font_size = 12
+text = "1×"
+horizontal_alignment = 1
+
+[node name="Separator" type="VSeparator" parent="Row" unique_id=1834888101]
+layout_mode = 2
+
+[node name="WaveLabel" type="Label" parent="Row" unique_id=1345561781]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Wave 1"
+
+[node name="StateLabel" type="Label" parent="Row" unique_id=729403773]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+
+[node name="NextWaveButton" type="Button" parent="Row" unique_id=1173527385]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 20)
+layout_mode = 2
+tooltip_text = "Start the next wave now (N)"
+focus_mode = 0
+icon_alignment = 1

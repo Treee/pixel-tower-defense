@@ -1,0 +1,17 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# VSCode specific ignores
+.vscode/
+
+# Claude Code: personal settings (the shared skills/ stay committed)
+.claude/settings.local.json
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Export builds, if you export into the project folder later
+/builds/

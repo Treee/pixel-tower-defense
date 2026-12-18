@@ -1,0 +1,250 @@
+[gd_scene format=3 uid="uid://b0fyykskhh56q"]
+
+[ext_resource type="Script" uid="uid://do0ftyq0p1bln" path="res://game/ui/map_tools.gd" id="1_map"]
+
+[node name="MapTools" type="ScrollContainer" unique_id=1200697646]
+custom_minimum_size = Vector2(0, 300)
+horizontal_scroll_mode = 0
+script = ExtResource("1_map")
+
+[node name="Rows" type="VBoxContainer" parent="." unique_id=1403005449]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="GeneratorHeading" type="Label" parent="Rows" unique_id=1654044149]
+modulate = Color(1, 0.85, 0.55, 1)
+layout_mode = 2
+text = "New map"
+
+[node name="Grid" type="GridContainer" parent="Rows" unique_id=1450880168]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+columns = 3
+
+[node name="LayoutName" type="Label" parent="Rows/Grid" unique_id=130319248]
+layout_mode = 2
+text = "Layout"
+
+[node name="Layout" type="OptionButton" parent="Rows/Grid" unique_id=317065512]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="LayoutSpacer" type="Control" parent="Rows/Grid" unique_id=443235200]
+layout_mode = 2
+
+[node name="SeedName" type="Label" parent="Rows/Grid" unique_id=1299435427]
+layout_mode = 2
+text = "Seed"
+
+[node name="Seed" type="SpinBox" parent="Rows/Grid" unique_id=1610467166]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 999999.0
+rounded = true
+
+[node name="RandomSeed" type="Button" parent="Rows/Grid" unique_id=1806651032]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Random"
+
+[node name="CocoonName" type="Label" parent="Rows/Grid" unique_id=68906486]
+layout_mode = 2
+text = "Cocoon size"
+
+[node name="CocoonSize" type="HSlider" parent="Rows/Grid" unique_id=1417819767]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+min_value = 0.3
+max_value = 0.95
+step = 0.05
+value = 0.8
+
+[node name="CocoonLabel" type="Label" parent="Rows/Grid" unique_id=1419200144]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+
+[node name="WidthName" type="Label" parent="Rows/Grid" unique_id=734139297]
+layout_mode = 2
+text = "Tunnel width"
+
+[node name="TunnelWidth" type="HSlider" parent="Rows/Grid" unique_id=31594214]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+min_value = 4.0
+max_value = 64.0
+value = 8.0
+
+[node name="WidthLabel" type="Label" parent="Rows/Grid" unique_id=480361758]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="OreName" type="Label" parent="Rows/Grid" unique_id=797882941]
+layout_mode = 2
+text = "Ore richness"
+
+[node name="OreRichness" type="HSlider" parent="Rows/Grid" unique_id=422237593]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+max_value = 1.0
+step = 0.05
+value = 0.4
+
+[node name="OreLabel" type="Label" parent="Rows/Grid" unique_id=1358438801]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HollowName" type="Label" parent="Rows/Grid" unique_id=1723217464]
+layout_mode = 2
+text = "Hollow radius"
+
+[node name="Hollow" type="HSlider" parent="Rows/Grid" unique_id=1954486833]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+min_value = 16.0
+max_value = 96.0
+value = 45.0
+
+[node name="HollowLabel" type="Label" parent="Rows/Grid" unique_id=228523674]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="NewMap" type="Button" parent="Rows" unique_id=60442471]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "New map (restarts the run)"
+
+[node name="PresetRow" type="HBoxContainer" parent="Rows" unique_id=1552532084]
+layout_mode = 2
+
+[node name="PresetName" type="LineEdit" parent="Rows/PresetRow" unique_id=654668886]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "preset name"
+
+[node name="SavePreset" type="Button" parent="Rows/PresetRow" unique_id=2066726965]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Save preset"
+
+[node name="PresetLoadRow" type="HBoxContainer" parent="Rows" unique_id=1510614458]
+layout_mode = 2
+
+[node name="Presets" type="OptionButton" parent="Rows/PresetLoadRow" unique_id=1331854147]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="LoadPreset" type="Button" parent="Rows/PresetLoadRow" unique_id=905375633]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Load preset"
+
+[node name="PaintHeading" type="Label" parent="Rows" unique_id=1047461709]
+modulate = Color(1, 0.85, 0.55, 1)
+layout_mode = 2
+text = "Paint"
+
+[node name="PaintOn" type="CheckButton" parent="Rows" unique_id=1449221892]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Paint with the mouse (left paints, right digs out)"
+
+[node name="PaintGrid" type="GridContainer" parent="Rows" unique_id=80241213]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+columns = 3
+
+[node name="MaterialName" type="Label" parent="Rows/PaintGrid" unique_id=2099414251]
+layout_mode = 2
+text = "Material"
+
+[node name="Material" type="OptionButton" parent="Rows/PaintGrid" unique_id=1308108151]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="MaterialSpacer" type="Control" parent="Rows/PaintGrid" unique_id=822935201]
+layout_mode = 2
+
+[node name="BrushName" type="Label" parent="Rows/PaintGrid" unique_id=123806311]
+layout_mode = 2
+text = "Brush radius"
+
+[node name="Brush" type="HSlider" parent="Rows/PaintGrid" unique_id=1316009079]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+max_value = 16.0
+value = 3.0
+
+[node name="BrushLabel" type="Label" parent="Rows/PaintGrid" unique_id=1188683618]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+
+[node name="SavedHeading" type="Label" parent="Rows" unique_id=749238550]
+modulate = Color(1, 0.85, 0.55, 1)
+layout_mode = 2
+text = "Saved maps (the world as it is now)"
+
+[node name="SaveRow" type="HBoxContainer" parent="Rows" unique_id=1233014243]
+layout_mode = 2
+
+[node name="MapName" type="LineEdit" parent="Rows/SaveRow" unique_id=1212967038]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "map name"
+
+[node name="SaveMap" type="Button" parent="Rows/SaveRow" unique_id=255030274]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Save map"
+
+[node name="LoadRow" type="HBoxContainer" parent="Rows" unique_id=109189359]
+layout_mode = 2
+
+[node name="Maps" type="OptionButton" parent="Rows/LoadRow" unique_id=1511989504]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+
+[node name="LoadMap" type="Button" parent="Rows/LoadRow" unique_id=1475327826]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Load map"
+
+[node name="Status" type="Label" parent="Rows" unique_id=1623478039]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3

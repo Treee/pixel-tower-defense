@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bvmw6nilgghrp"
+path="res://.godot/imported/world_generate.glsl-966fc152a6327dcd76e1a80341ac039b.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/world_generate.glsl"
+dest_files=["res://.godot/imported/world_generate.glsl-966fc152a6327dcd76e1a80341ac039b.res"]
+
+[params]
+

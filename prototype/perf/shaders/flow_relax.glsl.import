@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://qa56k6837tqq"
+path="res://.godot/imported/flow_relax.glsl-d25ee2b5fc92020651e788b2f510863f.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/flow_relax.glsl"
+dest_files=["res://.godot/imported/flow_relax.glsl-d25ee2b5fc92020651e788b2f510863f.res"]
+
+[params]
+

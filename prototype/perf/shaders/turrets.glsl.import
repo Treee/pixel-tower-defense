@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://djoa1rrix1s1e"
+path="res://.godot/imported/turrets.glsl-7e665a589f5000743647f9b644a14390.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/turrets.glsl"
+dest_files=["res://.godot/imported/turrets.glsl-7e665a589f5000743647f9b644a14390.res"]
+
+[params]
+

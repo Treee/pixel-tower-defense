@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/hud/resource_row.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://game/ui/hud/resource_gauge.tscn" id="2_gauge"]
+
+[node name="ResourceRow" type="HBoxContainer"]
+theme_override_constants/separation = 8
+script = ExtResource("1_script")
+
+[node name="PinCheck" type="CheckBox" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Show in the HUD"
+
+[node name="NameLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(70, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Gauge" parent="." instance=ExtResource("2_gauge")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="CapLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+
+[node name="RateLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2

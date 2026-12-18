@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://biu7w0mjgs2iv"
+path="res://.godot/imported/probe.glsl-70a61be16e22f39bdd4002b8aabbcb9c.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/probe.glsl"
+dest_files=["res://.godot/imported/probe.glsl-70a61be16e22f39bdd4002b8aabbcb9c.res"]
+
+[params]
+

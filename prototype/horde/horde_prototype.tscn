@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://c2edalv5iqmie"]
+
+[ext_resource type="Script" uid="uid://wok1trb3gh1j" path="res://prototype/horde/horde_prototype.gd" id="1_proto"]
+[ext_resource type="Script" uid="uid://cfmodat1kjjbv" path="res://prototype/horde/horde_field.gd" id="2_field"]
+[ext_resource type="Script" uid="uid://cloh8f7q6fa8j" path="res://prototype/horde/horde_markers.gd" id="3_markers"]
+
+[node name="HordePrototype" type="Node2D" unique_id=707751535]
+script = ExtResource("1_proto")
+
+[node name="HordeField" type="Node" parent="." unique_id=1861990104]
+script = ExtResource("2_field")
+
+[node name="FieldSprite" type="Sprite2D" parent="." unique_id=2131795207]
+texture_filter = 1
+centered = false
+
+[node name="Markers" type="Node2D" parent="." unique_id=889441908]
+script = ExtResource("3_markers")
+
+[node name="Camera" type="Camera2D" parent="." unique_id=1762081646]
+
+[node name="Hud" type="CanvasLayer" parent="." unique_id=2056288858]
+
+[node name="StatsPanel" type="PanelContainer" parent="Hud" unique_id=1792102026]
+offset_left = 8.0
+offset_top = 8.0
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="Hud/StatsPanel" unique_id=2079390374]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="StatsLabel" type="Label" parent="Hud/StatsPanel/Margin" unique_id=781663078]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Starting..."

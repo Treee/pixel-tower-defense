@@ -1,0 +1,51 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://prototype/perf/debug_overlay.gd" id="1_overlay"]
+
+[node name="DebugOverlay" type="CanvasLayer"]
+layer = 2
+script = ExtResource("1_overlay")
+
+[node name="StatsPanel" type="PanelContainer" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -8.0
+offset_bottom = -8.0
+grow_vertical = 0
+
+[node name="Margin" type="MarginContainer" parent="StatsPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="Rows" type="VBoxContainer" parent="StatsPanel/Margin"]
+layout_mode = 2
+
+[node name="StatsLabel" type="Label" parent="StatsPanel/Margin/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Starting..."
+
+[node name="FpsRow" type="HBoxContainer" parent="StatsPanel/Margin/Rows"]
+layout_mode = 2
+
+[node name="FpsLabel" type="Label" parent="StatsPanel/Margin/Rows/FpsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Max FPS 120"
+
+[node name="FpsSlider" type="HSlider" parent="StatsPanel/Margin/Rows/FpsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 30.0
+max_value = 250.0
+step = 10.0
+value = 120.0

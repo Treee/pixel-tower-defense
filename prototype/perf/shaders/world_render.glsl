@@ -1,0 +1,235 @@
+#[compute]
+#version 450
+// Turns world cells into colors for display. Agents draw on top afterwards.
+#include "common.glslinc"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0, r32ui) uniform restrict readonly uimage2D world;
+layout(set = 0, binding = 1, r32f) uniform restrict readonly image2D dist;
+layout(set = 0, binding = 2, rgba8) uniform restrict writeonly image2D color_out;
+layout(set = 0, binding = 3, rg32f) uniform restrict readonly image2D height;
+// Fog of war: bit 0 of vis = ground visible now. memory keeps the last-seen terrain colors;
+// its alpha marks explored pixels.
+layout(set = 0, binding = 4, r32ui) uniform restrict readonly uimage2D vis;
+layout(set = 0, binding = 5, rgba8) uniform restrict image2D memory;
+
+layout(push_constant, std430) uniform Params {
+	ivec2 size;
+	uint cell_px;
+	uint show_flow;
+	uint frame;
+	float collect_radius; // Core auto-collect area outline; 0 = none.
+	float hill_height; // For tinting the ground by height.
+	uint show_contours;
+	vec2 preview_pos; // Placement preview: where the turret would stand.
+	float preview_range; // Its base range.
+	uint preview_mode; // 0 none, 1 needs line of sight, 2 ignores it (lobbed), 3 flat range, 4 square (extractor).
+	uint lit; // 1 = the lighting pass shades the terrain, so skip the simple hill shading here.
+	uint hide_unexplored; // 1 = never-seen ground is black; 0 = the map is known (shown dim).
+	float time; // Real seconds (wraps every hour): ore twinkles run on it.
+	uint pad2;
+} p;
+
+float height_at(ivec2 q) {
+	return imageLoad(height, clamp(q, ivec2(0), p.size - 1)).r;
+}
+bool blocks_sight(ivec2 q) {
+	return is_opaque(mat_of(imageLoad(world, clamp(q, ivec2(0), p.size - 1)).r));
+}
+#include "sight.glslinc"
+
+// Placement preview: brighten what the turret could hit (range changes with each pixel's
+// tier), darken what is within reach but hidden behind a hill.
+vec3 preview_tint(vec3 col, ivec2 g) {
+	vec2 q = vec2(g) + 0.5;
+	if (p.preview_mode == 4u) {
+		// The extractor's square: the same cells extract.glsl works.
+		ivec2 off = abs(g - ivec2(p.preview_pos));
+		int cells = max(off.x, off.y);
+		int r = int(ceil(p.preview_range));
+		if (cells > r) {
+			return col;
+		}
+		vec3 lit_square = mix(col, vec3(1.0, 0.95, 0.7), 0.18);
+		return cells == r ? mix(lit_square, vec3(1.0), 0.5) : lit_square;
+	}
+	float d = distance(q, p.preview_pos);
+	float factor = p.preview_mode == 3u ? 1.0 : high_ground_factor(height_at(ivec2(p.preview_pos)), height_at(g));
+	float range = p.preview_range * factor;
+	if (d > range) {
+		return col;
+	}
+	bool seen = p.preview_mode != 1u || can_see(p.preview_pos, q, TARGET_HEIGHT);
+	if (!seen) {
+		return col * 0.55;
+	}
+	vec3 lit = mix(col, vec3(1.0, 0.95, 0.7), 0.18);
+	return d > range - 1.0 ? mix(lit, vec3(1.0), 0.5) : lit; // Edge line.
+}
+
+// Ore glints: now and then an ore pixel, in rock or loose on the ground, twinkles for
+// SPARKLE_SECONDS: a bright center and, around its peak, a small cross.
+// How long one twinkle lasts, in real seconds (user, 2026-12-14: slow, not rain; real time
+// so it looks the same at any frame rate and game speed, and keeps going while paused).
+const float SPARKLE_SECONDS = 1.2;
+// Chance per ore pixel per twinkle slot: the share of ore twinkling at any moment.
+const float SPARKLE_CHANCE = 0.006;
+const vec3 SPARKLE_COLOR = vec3(1.0, 0.95, 0.75);
+// Twinkle strength in sight and out of sight (user, 2026-12-14: half of full, unseen 10% then 20%).
+const float SPARKLE_STRENGTH = 0.5;
+const float SPARKLE_UNSEEN = 0.2;
+
+// How bright [param q]'s twinkle is right now (0 = none).
+float sparkle_of(ivec2 q) {
+	q = clamp(q, ivec2(0), p.size - 1);
+	uint m = mat_of(imageLoad(world, q).r);
+	if (m != M_ORE && m != M_ORE_BITS && m != M_ESSENCE) {
+		return 0.0;
+	}
+	// Each pixel runs on its own offset, so twinkles don't start together.
+	float t = p.time / SPARKLE_SECONDS + rand01(hash3(uint(q.x), uint(q.y), 51u));
+	if (rand01(hash3(uint(q.x), uint(q.y), uint(t))) >= SPARKLE_CHANCE) {
+		return 0.0;
+	}
+	float phase = fract(t);
+	float s = sin(phase * 3.14159);
+	return s * s; // Slow to fade in and out, brief at its peak.
+}
+
+// The twinkle at [param g]: its own, or the cross arm of a neighbor's (0-1).
+float sparkle_near(ivec2 g) {
+	float spark = sparkle_of(g);
+	for (int k = 0; k < 4; k++) {
+		ivec2 n = g + (k < 2 ? ivec2(k * 2 - 1, 0) : ivec2(0, k * 2 - 5));
+		spark = max(spark, (sparkle_of(n) - 0.6) * 1.5);
+	}
+	return spark;
+}
+
+// Water (user, 2026-12-15): slow, soft ripples instead of per-frame noise, which flickered like
+// static (worst at 3x). Two noise layers drift past each other on real time, so the water moves
+// the same at any game speed (and keeps moving gently while paused); WATER_RIPPLE is how much the
+// brightness varies.
+const float WATER_RIPPLE = 0.08;
+const float WATER_DRIFT = 0.6; // Pixels per real second.
+vec3 water_color(vec2 at) {
+	float t = p.time * WATER_DRIFT;
+	float broad = value_noise(at + vec2(t, t * 0.4), 9.0);
+	float fine = value_noise(at + vec2(-t * 0.7, t * 0.9) + 37.0, 4.0);
+	float w = broad * 0.65 + fine * 0.35;
+	// A faint light crest where both layers peak.
+	float crest = smoothstep(0.72, 0.9, w);
+	return PAL_WATER * (1.0 - WATER_RIPPLE * 0.5 + WATER_RIPPLE * w) + vec3(0.05, 0.07, 0.08) * crest;
+}
+
+// Colors come from the palette in common.glslinc; [param mottle] is broad value noise (0-1)
+// that varies soil and rock in patches; [param at] is the pixel (for water's ripples).
+vec3 material_color(uint m, uint life, float shade, uint flicker, float mottle, vec2 at) {
+	vec3 soil = mix(PAL_SOIL, PAL_SOIL_DRY, smoothstep(0.35, 0.85, mottle));
+	if (m == M_STONE) return mix(PAL_STONE, PAL_STONE_COOL, smoothstep(0.3, 0.8, mottle));
+	// Piles (life = units) get lighter and warmer as they grow: 1 unit plain, 255 the brightest.
+	float pile = clamp(log2(float(max(life, 1u))) / 8.0, 0.0, 1.0);
+	if (m == M_RUBBLE) return mix(PAL_RUBBLE_LO, PAL_RUBBLE_HI, pile);
+	if (m == M_ORE_BITS) return mix(PAL_BITS_LO, PAL_BITS_HI, pile);
+	if (m == M_ESSENCE) return mix(PAL_ESSENCE_LO, PAL_ESSENCE_HI, pile);
+	if (m == M_GRASS) return PAL_GRASS * (0.85 + 0.3 * mottle);
+	if (m == M_WATER) return water_color(at);
+	if (m == M_OIL) return PAL_OIL;
+	if (m == M_ACID) return mix(vec3(0.25, 0.75, 0.1), vec3(0.6, 1.0, 0.3), rand01(flicker) * 0.5) * (0.55 + 0.45 * min(float(life) / 60.0, 1.0));
+	if (m == M_FIRE) return mix(vec3(0.9, 0.25, 0.05), vec3(1.0, 0.85, 0.3), rand01(flicker)) * (0.6 + 0.4 * min(float(life) / 30.0, 1.0));
+	if (m == M_POISON) return mix(soil, PAL_POISON, 0.55);
+	if (m == M_EXPLOSIVE) return mix(soil, PAL_EXPLOSIVE, 0.5);
+	if (m == M_BLAST) return vec3(1.0, 0.95, 0.75);
+	if (m == M_WALL) return PAL_WALL;
+	if (m == M_BEDROCK) return PAL_BEDROCK * (0.9 + 0.2 * mottle);
+	if (m == M_CORE) return vec3(0.3, 0.9, 1.0);
+	if (m == M_SMOKE) return mix(soil, PAL_SMOKE, 0.6);
+	if (m == M_ORE) return PAL_ORE + 0.15 * step(0.4, shade); // Copper with glints.
+	return soil;
+}
+
+void main() {
+	ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+	if (g.x >= p.size.x || g.y >= p.size.y) {
+		return;
+	}
+	uint c = imageLoad(world, g).r;
+	float shade = float(shade_of(c)) / 255.0 - 0.5;
+	uint flicker = hash3(uint(g.x), uint(g.y), p.frame);
+	uint m = mat_of(c);
+	vec3 col = material_color(m, life_of(c), shade, flicker, value_noise(vec2(g), 14.0), vec2(g));
+	col *= 1.0 + shade * 0.15;
+
+	// Stone and ore marked for mining: warm diagonal stripes.
+	if (is_marked(c) && (m == M_STONE || m == M_ORE) && (g.x + g.y) % 4 < 2) {
+		col = mix(col, PAL_MARK, 0.4);
+	}
+	// Terrain: bare ground gets lighter with height; steep cliff faces show as rock.
+	float h = height_at(g);
+	float hx = height_at(g + ivec2(1, 0)) - height_at(g - ivec2(1, 0));
+	float hy = height_at(g + ivec2(0, 1)) - height_at(g - ivec2(0, 1));
+	float slope = max(abs(hx), abs(hy)) * 0.5;
+	if (m == M_EMPTY || m == M_GRASS || is_debris(m)) {
+		float rel = clamp(h / max(p.hill_height, 0.001), 0.0, 1.5);
+		col = mix(col * 0.6, col * 1.5 + vec3(0.04, 0.04, 0.02), rel);
+	}
+	if (!is_liquid(m) && !is_gas(m)) {
+		if (slope > CLIFF_STEP * 0.6) {
+			col = mix(col, PAL_CLIFF * (1.0 + shade * 0.2), 0.7);
+		}
+		// Hill shading, lit from the top left.
+		if (p.lit == 0u) {
+			col *= clamp(1.0 - (hx + hy) * 0.3, 0.45, 1.6);
+		}
+		// Contour line where the tier changes.
+		if (p.show_contours != 0u) {
+			float t = floor(h / TIER);
+			if (floor(height_at(g + ivec2(1, 0)) / TIER) != t || floor(height_at(g + ivec2(0, 1)) / TIER) != t) {
+				col *= 0.82;
+			}
+		}
+	}
+	// Fog: visible terrain is shown live and remembered; explored terrain shows dim as it was
+	// last seen; unexplored terrain is black, or (map known) dim as it is now.
+	float tag = TAG_TERRAIN;
+	if ((imageLoad(vis, g).r & 1u) != 0u) {
+		imageStore(memory, g, vec4(col, 1.0));
+		// Ore glints.
+		float spark = sparkle_near(g) * SPARKLE_STRENGTH;
+		if (spark > 0.03) {
+			col = mix(col, SPARKLE_COLOR, spark);
+			if (spark > 0.3) {
+				tag = TAG_GLOW; // The lighting pass leaves it bright, even at night.
+			}
+		}
+	} else {
+		vec4 seen = imageLoad(memory, g);
+		if (seen.a == 0.0 && p.hide_unexplored == 0u) {
+			seen = vec4(col, 1.0);
+		}
+		float grey = dot(seen.rgb, vec3(0.3, 0.5, 0.2));
+		col = seen.a > 0.0 ? mix(seen.rgb, vec3(grey), 0.5) * 0.55 : vec3(0.0);
+		// Faint glints out of sight, on ground the player knows.
+		if (seen.a > 0.0) {
+			col = mix(col, SPARKLE_COLOR, sparkle_near(g) * SPARKLE_UNSEEN);
+		}
+	}
+	if (p.collect_radius > 0.0) {
+		float d = distance(vec2(g) + 0.5, vec2(p.size) * 0.5);
+		if (abs(d - p.collect_radius) < 0.5) {
+			col = mix(col, vec3(0.45, 0.85, 1.0), 0.35);
+		}
+	}
+	if (p.preview_mode != 0u) {
+		col = preview_tint(col, g);
+	}
+	if (p.show_flow != 0u) {
+		float d = imageLoad(dist, g / int(p.cell_px)).r;
+		if (d >= INF_DIST * 0.5) {
+			col = mix(col, vec3(1.0, 0.0, 0.0), 0.35);
+		} else {
+			col = mix(col, vec3(fract(d / 40.0)), 0.35);
+		}
+	}
+	imageStore(color_out, g, vec4(col, tag));
+}

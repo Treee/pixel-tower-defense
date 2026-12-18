@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b4an0ut2psloa"
+path="res://.godot/imported/occupancy.glsl-1e8c1e044e9fb8c0389007151cba87f8.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/occupancy.glsl"
+dest_files=["res://.godot/imported/occupancy.glsl-1e8c1e044e9fb8c0389007151cba87f8.res"]
+
+[params]
+

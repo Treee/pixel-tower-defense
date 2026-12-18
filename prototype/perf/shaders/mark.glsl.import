@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bj716ap6iqmcl"
+path="res://.godot/imported/mark.glsl-455a12b1fbd5718aa4b3d4866a5f1002.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/mark.glsl"
+dest_files=["res://.godot/imported/mark.glsl-455a12b1fbd5718aa4b3d4866a5f1002.res"]
+
+[params]
+

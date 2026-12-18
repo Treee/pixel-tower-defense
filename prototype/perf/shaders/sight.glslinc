@@ -1,0 +1,56 @@
+// High ground and line of sight, shared by the turrets pass and the render pass (placement
+// preview). Include after common.glslinc and after defining: float height_at(ivec2 q) and
+// bool blocks_sight(ivec2 q) (true for rock, which hides everything behind it).
+
+// Range and damage change by this share per tier of height between shooter and target.
+const float TIER_BONUS = 0.2;
+// The bonus counts at most this many tiers up or down.
+const float MAX_TIER_GAP = 2.0;
+// Heights above the ground, in levels, where sight lines start and end.
+const float EYE_HEIGHT = 1.0;
+const float TARGET_HEIGHT = 0.5;
+// Flyers are seen this far above the ground, so hills rarely hide them.
+const float FLYER_HEIGHT = 8.0;
+
+float tier_of(float h) {
+	return floor(h / TIER);
+}
+
+// Range and damage multiplier for a shot from ground height from_h at ground height to_h.
+float high_ground_factor(float from_h, float to_h) {
+	float gap = clamp(tier_of(from_h) - tier_of(to_h), -MAX_TIER_GAP, MAX_TIER_GAP);
+	return 1.0 + TIER_BONUS * gap;
+}
+
+// The largest high_ground_factor: sizes the search area before targets are known.
+const float MAX_HIGH_GROUND = 1.0 + TIER_BONUS * MAX_TIER_GAP;
+
+// How far a straight line from a (at height ha) through b (at height hb) runs before the
+// ground rises above it or it meets rock, up to max_len pixels. The line keeps its slope past b, so a railgun
+// beam can use it too. One sample per pixel; the first pixel (the shooter's own) is skipped.
+float clear_length(vec2 a, float ha, vec2 b, float hb, float max_len) {
+	float len = distance(a, b);
+	if (len < 1.0) {
+		return max_len;
+	}
+	vec2 dir = (b - a) / len;
+	float slope = (hb - ha) / len;
+	int steps = int(max_len);
+	for (int i = 1; i <= steps; i++) {
+		float s = float(i);
+		ivec2 q = ivec2(a + dir * s);
+		if (blocks_sight(q) || height_at(q) > ha + slope * s) {
+			return s - 1.0;
+		}
+	}
+	return max_len;
+}
+
+// True when the shooter's eye at a can see a target standing at b (target_lift above ground).
+bool can_see(vec2 a, vec2 b, float target_lift) {
+	float ha = height_at(ivec2(a)) + EYE_HEIGHT;
+	float hb = height_at(ivec2(b)) + target_lift;
+	float len = distance(a, b);
+	// Stop one pixel short: the target's own pixel never hides it.
+	return clear_length(a, ha, b, hb, max(len - 1.0, 0.0)) >= len - 1.0;
+}

@@ -1,0 +1,152 @@
+class_name RunState
+extends Node
+## The current run's progress: the resources the player holds (see ResourceCatalog, each up to
+## a storage cap), upgrade levels and core health. Others read and change it through these
+## methods and listen to its signals.
+
+signal resource_changed(resource: int, amount: int)
+## [param amount] of [param resource] came in (positive) or went out (negative) because of
+## [param source] (e.g. "Salvage", "Upgrades"). Income past the cap comes in, then goes out
+## again as LOST, so the flows always add up to the change in the amount held.
+signal resource_flowed(resource: int, source: String, amount: int)
+signal core_hp_changed(hp: int, max_hp: int)
+signal core_destroyed
+## An upgrade track (an UpgradeCatalog id) reached [param level] (also sent for every track,
+## at level 0, when a run starts).
+signal upgrade_changed(track: int, level: int)
+
+@export var start_rubble: int = 300
+@export var core_max_hp: int = 100
+
+## The flow source for income lost because the store was full.
+const LOST: String = "Lost: store full"
+const OTHER: String = "Other"
+
+var core_hp: int = 0
+
+# Amount held, indexed by ResourceCatalog id.
+var _amounts: Array[int] = []
+# Level per upgrade track, indexed by UpgradeCatalog id.
+var _levels: Array[int] = []
+
+
+## Starts a fresh run and announces the starting values.
+func reset() -> void:
+	_amounts.clear()
+	_amounts.resize(ResourceCatalog.count())
+	_levels.clear()
+	_levels.resize(UpgradeCatalog.count())
+	_amounts[ResourceCatalog.RUBBLE] = mini(start_rubble, capacity_of(ResourceCatalog.RUBBLE))
+	_amounts[ResourceCatalog.POWER] = capacity_of(ResourceCatalog.POWER) # A full pool for the first builds.
+	core_hp = core_max_hp
+	for resource: int in ResourceCatalog.count():
+		resource_changed.emit(resource, _amounts[resource])
+	for track: int in UpgradeCatalog.count():
+		upgrade_changed.emit(track, 0)
+	core_hp_changed.emit(core_hp, core_max_hp)
+
+
+func upgrade_level(track: int) -> int:
+	return _levels[track] if track < _levels.size() else 0
+
+
+## What the next level of [param track] costs, in UpgradeCatalog.currency(track).
+func upgrade_cost(track: int) -> int:
+	return UpgradeCatalog.cost(track, upgrade_level(track))
+
+
+## Whether the next level of [param track] is for sale now: not maxed, its turret unlocked
+## (combat tracks), and affordable.
+func can_buy_upgrade(track: int) -> bool:
+	var needs: int = UpgradeCatalog.required_unlock(track)
+	if needs >= 0 and upgrade_level(needs) == 0:
+		return false
+	return not UpgradeCatalog.is_maxed(track, upgrade_level(track)) \
+		and can_afford(upgrade_cost(track), UpgradeCatalog.currency(track))
+
+
+## Whether the next level of [param track] costs more than the core can hold of its
+## currency, so the matching storage upgrade has to come first.
+func needs_storage(track: int) -> bool:
+	return not UpgradeCatalog.is_maxed(track, upgrade_level(track)) \
+		and upgrade_cost(track) > capacity_of(UpgradeCatalog.currency(track))
+
+
+## Whether building [param kind] (a BuildingCatalog kind) is allowed: the gun and utility
+## buildings always; the other turrets once unlocked.
+func is_unlocked(kind: int) -> bool:
+	var track: int = UpgradeCatalog.unlock_track(kind)
+	return track < 0 or upgrade_level(track) > 0
+
+
+## Buys the next level of [param track] if possible; returns whether it did.
+func buy_upgrade(track: int) -> bool:
+	if not can_buy_upgrade(track):
+		return false
+	spend(upgrade_cost(track), UpgradeCatalog.currency(track), "Upgrades")
+	_levels[track] += 1
+	upgrade_changed.emit(track, _levels[track])
+	return true
+
+
+func amount_of(resource: int) -> int:
+	return _amounts[resource] if resource < _amounts.size() else 0
+
+
+## Most of [param resource] the core holds (raised by its storage upgrade).
+func capacity_of(resource: int) -> int:
+	var track: int = UpgradeCatalog.storage_track(resource)
+	if track < 0:
+		return ResourceCatalog.BASE_CAPACITY[resource]
+	return roundi(ResourceCatalog.BASE_CAPACITY[resource] * UpgradeCatalog.scale(track, upgrade_level(track)))
+
+
+## Room left before [param resource] reaches its cap.
+func room_for(resource: int) -> int:
+	return maxi(capacity_of(resource) - amount_of(resource), 0)
+
+
+func can_afford(cost: int, resource: int = ResourceCatalog.RUBBLE) -> bool:
+	return amount_of(resource) >= cost
+
+
+## Spends [param cost] of [param resource] on [param source] if there is enough; returns
+## whether it did.
+func spend(cost: int, resource: int = ResourceCatalog.RUBBLE, source: String = OTHER) -> bool:
+	if not can_afford(cost, resource):
+		return false
+	_amounts[resource] -= cost
+	resource_flowed.emit(resource, source, -cost)
+	resource_changed.emit(resource, _amounts[resource])
+	return true
+
+
+## Adds [param amount] of [param resource] from [param source], up to the cap; the rest is
+## lost. Returns how much was kept.
+func add(resource: int, amount: int, source: String = OTHER) -> int:
+	if amount <= 0 or resource >= _amounts.size():
+		return 0
+	var kept: int = mini(amount, room_for(resource))
+	_amounts[resource] += kept
+	resource_flowed.emit(resource, source, amount)
+	if kept < amount:
+		resource_flowed.emit(resource, LOST, kept - amount)
+	resource_changed.emit(resource, _amounts[resource])
+	return kept
+
+
+func damage_core(amount: int) -> void:
+	if amount <= 0 or core_hp <= 0:
+		return
+	core_hp = maxi(core_hp - amount, 0)
+	core_hp_changed.emit(core_hp, core_max_hp)
+	if core_hp == 0:
+		core_destroyed.emit()
+
+
+## Restores the core to full HP (debug cheat). A destroyed core stays destroyed.
+func heal_core() -> void:
+	if core_hp <= 0:
+		return
+	core_hp = core_max_hp
+	core_hp_changed.emit(core_hp, core_max_hp)

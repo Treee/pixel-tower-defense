@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BotProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/bot/bot_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Greedy economy"
+description = "Income first: more miners, extractors and generators, rubble upgrades as soon as affordable; turrets only as the waves need them; expeditions late."
+turrets_base = 4
+turrets_per_wave = 1.8
+turrets_per_extractor = 3
+miners_base = 2
+waves_per_miner = 2
+max_miners = 8
+power_low = 0.6
+generators_per_turret = 0.35
+upgrades_first = true
+expedition_from_wave = 8
