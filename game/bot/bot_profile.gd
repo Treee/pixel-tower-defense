@@ -37,8 +37,9 @@ extends Resource
 @export var upgrades_first: bool = false
 
 @export_group("Air")
-## From this wave on, a ring of turrets round the core for flyers.
-@export var air_from_wave: int = 4
+## From this wave on, a ring of turrets round the core for flyers (one wave before
+## WaveDirector.flyer_from_wave).
+@export var air_from_wave: int = 12
 @export var air_base: int = 3
 @export var air_per_wave: float = 1.0
 @export_range(0.0, 1.0) var air_pulse_share: float = 0.35

@@ -275,6 +275,8 @@ func test_an_extractor_goes_to_the_drops_once_turrets_stand() -> void:
 	_drops_east()
 	bot.set_visibility(_picture(0.0))
 	bot.set_wave(4)
+	for i: int in 4: # Turrets already standing in the hollow, the mouth still free.
+		buildings.buy(CORE_AT + Vector2(-10, -12 + i * 8), BuildingCatalog.GUN)
 	for i: int in 8:
 		bot.think()
 	var extractors: int = 0

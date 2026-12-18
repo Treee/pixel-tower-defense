@@ -4,7 +4,7 @@ extends Node
 ## holding a sleeping horde of hundreds or thousands. A den wakes when it is hit or any building comes within
 ## wake_radius; then it pours its horde out at a rate that ramps up to max_rate and holds until
 ## it is empty. Its enemies are at the current wave's level, but each den has its own
-## composition (rolled per den, independent of the waves).
+## composition (rolled per den; at waking limited to what the wave allows, see waves).
 ## Den bosses (user, 2026-12-17): a den can't be hurt (the GPU ignores damage on it). Once its
 ## last enemy is out, its boss climbs out (boss_released: a big version of its main kind with
 ## boss_share of the horde's HP, carrying essence), and crumble_seconds later the den crumbles
@@ -102,6 +102,9 @@ const GROUP_SIZE: int = 3
 var wave: int = 1
 var wave_hp_scale: float = 1.0
 var wave_count: int = 20
+## The wave rules (main hands them down): a horde brings only the kinds, elements, bodies and
+## affixes its wave allows (user, 2026-12-17). Null: the recipe as rolled.
+var waves: WaveDirector
 
 
 class Den:
@@ -241,9 +244,24 @@ func kinds_in(index: int) -> String:
 	if not _dens.has(index):
 		return ""
 	var names: PackedStringArray = []
-	for variant: EnemyVariant in _dens[index].recipe:
-		names.append(variant.display_name())
+	for variant: EnemyVariant in recipe_now(index):
+		if not names.has(variant.display_name()):
+			names.append(variant.display_name())
 	return ", ".join(names)
+
+
+## Den [param index]'s recipe as it would pour out now: before waking, limited to what the
+## current wave allows; once awake, its horde as it woke.
+func recipe_now(index: int) -> Array[EnemyVariant]:
+	var den: Den = _dens.get(index)
+	if den == null:
+		return []
+	if waves == null or den.state != State.ASLEEP:
+		return den.recipe
+	var allowed: Array[EnemyVariant] = []
+	for variant: EnemyVariant in den.recipe:
+		allowed.append(waves.allowed_variant(variant, wave))
+	return allowed
 
 
 ## Enemies den [param index] still holds.
@@ -354,6 +372,7 @@ func wake(index: int) -> void:
 	if den == null or den.state != State.ASLEEP:
 		return
 	var horde: int = maxi(roundi(horde_waves * wave_count * den.horde_roll), min_horde)
+	den.recipe = recipe_now(index) # It wakes once: from here on its horde is fixed.
 	den.left.clear()
 	for variant: EnemyVariant in den.recipe:
 		# Tougher variants come in fewer (like waves), so a horde's HP follows its size.

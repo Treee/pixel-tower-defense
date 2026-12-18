@@ -226,6 +226,7 @@ func _ready() -> void:
 	gpu_world.structures_reported.connect(nest_director.report)
 	gpu_world.structures_reported.connect(den_director.report)
 	gpu_world.structures_hit.connect(den_director.on_hit)
+	den_director.waves = wave_director # Hordes bring only what their wave allows.
 	den_director.den_requested.connect(gpu_world.place_den)
 	den_director.den_state_changed.connect(gpu_world.set_den_state)
 	den_director.horde_loaded.connect(gpu_world.set_den_horde)

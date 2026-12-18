@@ -123,6 +123,40 @@ func test_the_horde_follows_the_wave() -> void:
 	assert_eq(director.left_in(0), expected)
 
 
+func test_a_horde_brings_only_what_its_wave_allows() -> void:
+	# User, 2026-12-17: a den woken in wave 13 has no Fast, Tough or Sappers, like the waves.
+	var waves: WaveDirector = autofree(WaveDirector.new())
+	for wake_wave: int in [5, 13, 40]:
+		var director: DenDirector = _director(1)
+		director.waves = waves
+		director.start(5)
+		var wild: EnemyVariant = EnemyVariant.new(EnemyCatalog.DIGGER, 60)
+		wild.element = ElementCatalog.FIRE
+		wild.size += 2
+		wild.affixes = EnemyVariant.FAST | EnemyVariant.TOUGH | EnemyVariant.SAPPER
+		var flyer: EnemyVariant = EnemyVariant.new(EnemyCatalog.FLYER, 40)
+		director._dens[0].recipe = [wild, flyer]
+		director.set_wave(wake_wave, 2.0, 100)
+		_place(director, 0, Vector2(0, 0))
+		director.wake(0)
+		var horde: Array[EnemyVariant] = director._dens[0].recipe
+		if wake_wave == 5:
+			assert_eq(horde[0].kind, EnemyCatalog.SWARM, "no diggers before their wave")
+			assert_eq(horde[1].kind, EnemyCatalog.MEDIUM, "no flyers before their wave")
+			assert_eq(horde[0].element, ElementCatalog.NONE)
+			assert_eq(horde[0].size, EnemyVariant.new(EnemyCatalog.SWARM).size, "no bigger bodies")
+			assert_eq(horde[0].affixes, 0)
+		elif wake_wave == 13:
+			assert_eq(horde[0].kind, EnemyCatalog.DIGGER)
+			assert_eq(horde[1].kind, EnemyCatalog.FLYER)
+			assert_eq(horde[0].element, ElementCatalog.FIRE)
+			assert_eq(horde[0].size, wild.size)
+			assert_eq(horde[0].affixes, 0, "no Fast, Tough or Sapper in wave 13")
+		else:
+			assert_eq(horde[0].affixes, wild.affixes, "late on, the den's own roll")
+		assert_eq(horde[0].count, 60, "shares unchanged")
+
+
 func test_pouring_eases_in_to_the_max_then_empties() -> void:
 	var director: DenDirector = _director(1)
 	director.start(5)

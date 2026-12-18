@@ -50,27 +50,29 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 ## Share of the extra growth kept each wave after the taper starts (lower = eases faster).
 @export_range(0.0, 1.0) var count_taper: float = 0.9
 @export_range(0.0, 1.0) var hp_taper: float = 0.75
-## First wave with diggers / flyers in the mix.
-@export var digger_from_wave: int = 3
-@export var flyer_from_wave: int = 5
+## First wave with diggers / flyers in the mix. Waves 1-10 bring only standard enemies (plain
+## smalls and mediums; user, 2026-12-17: time to get ready before anything crazy), so every
+## special kind and roll below starts at 11 or later, still one at a time.
+@export var digger_from_wave: int = 11
+@export var flyer_from_wave: int = 13
 @export_group("Variants")
 ## A kind with at least this many enemies in a wave splits into two variants.
 @export var split_from_count: int = 16
 ## From this wave on, a variant may roll an element; the chance grows per wave up to the max.
-@export var element_from_wave: int = 4
+@export var element_from_wave: int = 12
 @export var element_chance_per_wave: float = 0.1
 @export var element_chance_max: float = 0.6
 ## From this wave on, a variant may grow a pixel (and again with the same chance).
-@export var grow_from_wave: int = 5
+@export var grow_from_wave: int = 13
 @export var grow_chance_per_wave: float = 0.08
 @export var grow_chance_max: float = 0.5
 ## From these waves on, a variant may roll Fast / Tough.
-@export var fast_from_wave: int = 6
-@export var tough_from_wave: int = 7
+@export var fast_from_wave: int = 14
+@export var tough_from_wave: int = 15
 @export var affix_chance_per_wave: float = 0.05
 @export var affix_chance_max: float = 0.3
 ## Sapper (ground kinds only): from this wave, chance per wave and most.
-@export var sapper_from_wave: int = 8
+@export var sapper_from_wave: int = 16
 @export var sapper_chance_per_wave: float = 0.04
 @export var sapper_chance_max: float = 0.3
 ## A boss comes every this many waves (on top of the wave), the first at BOSS_BASE_SIZE px
@@ -358,6 +360,35 @@ func boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant:
 	if rng.randf() < _chance(number, element_from_wave, element_chance_per_wave, element_chance_max):
 		boss.element = rng.randi_range(ElementCatalog.FIRE, ElementCatalog.count() - 1)
 	return boss
+
+
+## A copy of [param variant] with only what wave [param number] allows (user, 2026-12-17: dens
+## follow the waves): a digger or flyer before its wave comes as a plain swarm or medium, and
+## elements, bigger bodies and affixes not yet in play are dropped. The Boss flag stays.
+func allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant:
+	var kind: int = variant.kind
+	if kind == EnemyCatalog.DIGGER and number < digger_from_wave:
+		kind = EnemyCatalog.SWARM
+	elif kind == EnemyCatalog.FLYER and number < flyer_from_wave:
+		kind = EnemyCatalog.MEDIUM
+	var copy: EnemyVariant = EnemyVariant.new(kind, variant.count)
+	copy.level = variant.level
+	copy.still = variant.still
+	copy.essence = variant.essence
+	if number >= grow_from_wave: # The pixels it grew, on top of its (maybe new) kind's body.
+		var grown: int = variant.size - EnemyVariant.new(variant.kind).size
+		copy.size = mini(copy.size + grown, maxi(EnemyVariant.MAX_SIZE, copy.size))
+	if number >= element_from_wave:
+		copy.element = variant.element
+	var affixes: int = variant.affixes
+	if number < fast_from_wave:
+		affixes &= ~EnemyVariant.FAST
+	if number < tough_from_wave:
+		affixes &= ~EnemyVariant.TOUGH
+	if number < sapper_from_wave:
+		affixes &= ~EnemyVariant.SAPPER
+	copy.affixes = affixes
+	return copy
 
 
 # A chance that starts at [param from_wave] and grows by [param per_wave] up to [param most].

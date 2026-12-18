@@ -63,6 +63,19 @@ func test_new_kinds_join_on_their_wave() -> void:
 	assert_gt(director.plan_for(director.flyer_from_wave).counts[EnemyCatalog.FLYER], 0)
 
 
+func test_first_ten_waves_bring_only_standard_enemies() -> void:
+	# User, 2026-12-17: plain swarm and mediums until wave 10, so the player can get ready.
+	for wave: int in range(1, 11):
+		for variant: EnemyVariant in director.plan_for(wave).variants:
+			if variant.affixes & EnemyVariant.BOSS:
+				continue
+			assert_true(variant.kind == EnemyCatalog.SWARM or variant.kind == EnemyCatalog.MEDIUM,
+				"wave %d: kind %d" % [wave, variant.kind])
+			assert_eq(variant.element, ElementCatalog.NONE, "wave %d: no element" % wave)
+			assert_eq(variant.size, EnemyVariant.new(variant.kind).size, "wave %d: base size" % wave)
+			assert_eq(variant.affixes, 0, "wave %d: no affixes" % wave)
+
+
 func test_plan_is_the_same_every_time() -> void:
 	# The forecast must match what spawns: plans don't depend on randomness.
 	assert_eq(director.plan_for(7).counts, director.plan_for(7).counts)

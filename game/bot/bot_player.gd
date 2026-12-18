@@ -441,7 +441,10 @@ func _build() -> String:
 					return "Extractor moved to the drops at (%d, %d)" % [target.x, target.y]
 			if may_buy and _place_near(target, drop_reach, BuildingCatalog.EXTRACTOR, target, INF, lane) != Vector2.INF:
 				return "Extractor for the drops at (%d, %d)" % [target.x, target.y]
-			_drop_failed[target] = _clock # No room or no link there: try other piles for a while.
+			# Short of rubble isn't the pile's fault: only no room or no link skips it.
+			if idle != BuildingLayout.NO_BUILDING \
+					or _run_state.can_afford(_buildings.placement_cost(BuildingCatalog.EXTRACTOR)):
+				_drop_failed[target] = _clock # No room or no link there: try other piles for a while.
 	# Flyers come straight over the rock: a ring round the core, facing the nests.
 	var air: String = _air_defense()
 	if not air.is_empty():

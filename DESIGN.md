@@ -24,6 +24,7 @@ The biggest-scale tower defense ever. Top-down, board-game/RTS-like view (not is
 - **Default map (user, 2026-12-15):** one tunnel, 40 px wide (14, then 22 earlier the same day; plus the bedrock lining); hollow radius 60 (was 45), core sight 72 (79 from the sight change below).
 - **Magazines (user, 2026-12-15):** mortars held 4 shots and ran dry after one or two volleys; now 8, and an economy upgrade **Magazine size** (rubble, +25% a level, 10 levels) raises every turret's magazine.
 - **Wave time grows with the wave (user, 2026-12-15):** after the last spawn a wave may run 45 s + 0.06 s per enemy (at most 120 s) before the next break starts, so big waves get more time to be beaten.
+- **Ten standard waves first (user, 2026-12-17):** waves (stream levels) 1-10 bring only plain swarm and mediums: no diggers, flyers, elements, bigger bodies or affixes, so the player has time to get ready before anything crazy. The specials then join one at a time in their old order: diggers 11, elements 12, flyers and bigger bodies 13, Fast 14, Tough 15, Sappers 16 (`WaveDirector` exports). The wave-10 boss stays (user: fine). **Dens follow the same rules:** a den keeps the composition it rolled, but when it wakes its horde brings only what that wave allows (a digger or flyer too early comes as a plain swarm or medium; elements, bigger bodies, Fast, Tough and Sapper are dropped until their wave; `WaveDirector.allowed_variant`), and its hover text shows that. The bot's air ring starts at 12, a wave before flyers.
 - **Sight +7 px (user, 2026-12-15):** every building (and the core) sees 7 px further, so it sees a little past what it reaches: gun 29, railgun 41, mortar 21, pulse 19, transmitter 27, generator 15, extractor 19, core 79. The mortar still sees less than its 34 px range and needs spotters.
 
 ## Player and buildings
@@ -218,13 +219,13 @@ The 2026-12-16 proposal (tiers every 50 waves worth ×1.5, a billion around W940
 - **Walls sit on tier boundaries** when HP jumps ×H at each tier: every run ends at W50, 100, 150, .... HP growing smoothly between tiers (worth still in steps) spreads the walls out.
 - **Milestone pace is uneven:** up to 1M they come every few minutes (in the first 1-4 h); the last 100M blocks are 6-15 h apart, because lifetime kills grow roughly linearly once runs level off.
 - **The first run is either short or runs away:** past the count cap (~W60) the enemy curve grows about as fast as the player's, so a player who gets past ~W50 sails on to W150-300.
-- **Current default preset** (a middle candidate, not agreed): W 1.5, H 2.0 smooth, +5% worth per milestone, tree first levels 15k-150k, ×2.2-2.6 per level: **1B at 122 h in 31 runs**, first run 4.1 h (W183), 100M at ~26 h.
+- **Earlier default preset** (a middle candidate, replaced by the accepted one below): W 1.5, H 2.0 smooth, +5% worth per milestone, tree first levels 15k-150k, ×2.2-2.6 per level: **1B at 122 h in 31 runs**, first run 4.1 h (W183), 100M at ~26 h.
 
 **Ascension in the simulator (2026-12-17):** knobs `ascend_at` (lifetime kills opening each ascension), `levels_per_ring` (tree levels per track per ring, rest banked), `ascension_damage` / `ascension_worth` (the spike), `ascend_at_once`. One ascension per restart; the report counts plain restarts. Defaults are neutral (the old result). Findings, gates at 1M, 5M, 20M, 50M, 100M, 200M, 400M, 600M, 800M:
 - **A knife-edge.** When spikes and worth compound enough, every restart is an ascension and each run is deeper and earns 2-4× the last (ring 3, spike ×2 damage ×1.5 worth: 1B at 25 h, 0 plain restarts). Slightly less and the plain restarts come back in dozens (worth per tier 1.2, no worth spike: 349 h, 58 plain restarts). The middle (ring 3, ×1.5 damage, ×1.2 worth, worth per tier 1.25): 64 h, 9 ascensions, 4 plain restarts.
 - **Why:** a run lasts until its wall, and a wave takes about a minute, so a run is 3-6 h (W120-W450) whatever the knobs. 9 ascensions in 110 h needs ~12 h rings; with 3-6 h runs a ring must hold 2-3 runs, i.e. plain restarts. The user chose one saved world per ring (above).
 - **Holding at the wall** (`hold_at_wall`): at the wall the player keeps beating the last wave they can (earning its kills, researching) until the next ascension opens; the run never ends in a loss. No plain restarts in any setting, and total hours move smoothly with the knobs (64-464 h in the tries).
-- **New default preset** (`progression_default.tres`, a candidate for the user): hold at the wall, rings of 3 levels per track, spike ×1.75 damage ×1.1 worth, worth per tier 1.2, gates at 2M, 6M, 15M, 35M, 70M, 130M, 250M, 450M, 700M: **1B at 110 h, 9 ascensions.** Rings last 3.6, 3.7, 4.2, 4.7, 8, 10, 17, 22, 19 h, then 19 h to the goal; each ring pushes ~30-40 waves deeper (W126 → W485). Late rings spend 60-70% of their time held at the wall (the sideways exploring: other directions, hidden nests, relics). Milestones: 1M at 2.2 h, 100M at 29 h; the longest gap is 15 h (the last blocks).
+- **New default preset** (`progression_default.tres`; **accepted by the user 2026-12-17:** "works and is reasonable for an idling game", including the long late rings held at the wall and the ~15 h last milestone gaps): hold at the wall, rings of 3 levels per track, spike ×1.75 damage ×1.1 worth, worth per tier 1.2, gates at 2M, 6M, 15M, 35M, 70M, 130M, 250M, 450M, 700M: **1B at 110 h, 9 ascensions.** Rings last 3.6, 3.7, 4.2, 4.7, 8, 10, 17, 22, 19 h, then 19 h to the goal; each ring pushes ~30-40 waves deeper (W126 → W485). Late rings spend 60-70% of their time held at the wall (the sideways exploring: other directions, hidden nests, relics). Milestones: 1M at 2.2 h, 100M at 29 h; the longest gap is 15 h (the last blocks).
 
 ## Stream, surges and noise: no more waves (user, 2026-12-17; decided, not built)
 Waves fight the billion feeling: each break empties the map and tells the player "you killed them all". The horde should never feel cleared, only held back. The feeling comes from three things: pressure that never stops, seeing the horde that isn't attacking yet, and killing that feels huge.
@@ -256,7 +257,7 @@ Waves fight the billion feeling: each break empties the map and tells the player
   - **Seen as:** a toggleable noise overlay (a soft cloud) plus each nest's activity and each den's restlessness in its hover text, with alerts at the thresholds.
 - **Feel test verdict (user, 2026-12-17):** "felt pretty good". The early game is slow, and that's accepted. A bot run held to level 30 with no core damage and fell to the third boss (level 30) right after a surge (level 29).
 
-## Turret roster and enemy variety (user, 2026-12-17; frame decided, roster proposed, not built)
+## Turret roster and enemy variety (user, 2026-12-17; frame decided, turrets being redesigned, not built)
 Threats and answers designed together, after an interview.
 
 **Decided:**
@@ -273,7 +274,22 @@ Threats and answers designed together, after an interview.
 - **Affixes by rank:** Normal 0-1 affix (+ element); **Elite** 2-3, worth more; **Champion** a named mini-boss with an aura leading a pack. Rank shows in the forecast.
 - **No fixed threat order:** affixes roll from one pool with chances growing with level, as today.
 
-**Proposed roster (working names, to confirm):** each base is a damage type its specs keep, so element resist/weakness stays one table: Gun = kinetic (today's bludgeon), Railgun = pierce, Mortar = blast, Pulse = energy (today's area), Flame = fire. Tier 2 at turret level 2, tier 3 at level 4 (to tune).
+**Back to the drawing board (user, 2026-12-17; replaces the proposed roster below, which was built on today's five stand-in turrets):**
+- **Identity: how it hits + mining gear.** Turrets are dig tools turned weapons; fighting and breaking the world are one thing. Elemental damage is close to the user's heart.
+- **Body × element:** a body is the tool (how it hits and digs: e.g. drill, saw, charge, pump, emitter, thumper; more simple machines of the physical world can join later), an element is what the hit does to enemies and to the world (fire, frost, acid, lightning, earth, poison...). Upgrades specialize the body; a second element can mix in at a high level. Our own take: not socketed and merged gems.
+- **Turrets break rock:** they shoot enemies first and the wall when none are near.
+- **Extractors go:** transmitters pick up rubble and ore within a radius equal to their link distance.
+- **Break and kill ideas all welcome (user):** bore, bouncing cuts, blasts, magma that flows and cools, acid, freeze then shatter, quake waves through rock (reveal burrowers), lightning along ore veins and water; gas drifting through tunnels, flooding, knockback into walls, cave-ins.
+- **Elemental ammo from refineries (user, 2026-12-17):** specialized refineries turn build power into elemental ammo; a layer on top of plain build power, opened by tech unlocks.
+- **Machines without elements (user):** some simple machines (ram, winch, bellows, roller...) take no element.
+- **Hidden hazards in the rock: yes (user):** pockets of explosive gas, oil and the like. **Cave-ins: no** (hard to manage).
+- **First set accepted (user, 2026-12-17; working names):** early game is physical (each body its own plain damage, plain build power); refinery ammo sets a turret's element, and a turret **falls back to plain shots** when its element runs out.
+  - **Bodies (6):** **Riveter** (fast single shots, cheap starter, kinetic; from today's gun), **Drill** (short continuous bore on one target that ramps, bores a line, pierce; rail code), **Saw** (discs that bounce off rock walls and cut through crowds, cut; needs projectiles), **Charge** (lobbed blast, no sight, craters, blast; mortar), **Sprayer** (liquid cone; plain = water: push-back and the wet status; can spray other materials such as oil for combos; flame code), **Emitter** (pulse ring, cracks nearby rock, energy; pulse).
+  - **Elements (5):** **Fire** (burns; ignites oil and gas; melts rock to magma that flows and cools), **Frost** (slows then freezes; water to ice, brittle rock; frozen + heavy hit = shatter), **Acid** (corrodes armor and shields; dissolves stone), **Lightning** (chains; runs along ore veins and water; strong on wet), **Poison** (gas cloud that drifts with the tunnels).
+  - **Later:** Thumper body (quake through rock, burrower answer) with the earth element; machines Roller and Bellows first, then Ram, Winch, Crusher; elements sound, spore, radiance, void, unstable; hidden hazard pockets (gas, oil, water) in CaveLayout.
+- Open: how specs (tier 2/3 of each body) look now; the enemy side to match; the build order.
+
+**Proposed roster (superseded, kept for ideas; working names):** each base is a damage type its specs keep, so element resist/weakness stays one table: Gun = kinetic (today's bludgeon), Railgun = pierce, Mortar = blast, Pulse = energy (today's area), Flame = fire. Tier 2 at turret level 2, tier 3 at level 4 (to tune).
 
 | Base | Tier 2 | Tier 3 | Answers | Needs |
 |---|---|---|---|---|

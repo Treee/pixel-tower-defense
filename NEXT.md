@@ -10,18 +10,24 @@ Current state only. History (what was built, runs and measurements, decisions in
 - **Bot:** digs out to the nearest burrow, prospects toward sealed burrows/dens (camps, then breaks in), play styles in `bot/profiles/`. Last runs: lost L14 (den woken early by its own camp, den HP was huge before den bosses replaced it) and L30 (level-30 boss after a long sealed stretch).
 - **UI** redesign phases 0-5 done (user: "feels very good"). Scenario tests and PlayerActions in place. Best hand run: run 17 (W40, no core damage, 673 buildings).
 - **Noise** (2026-12-17): rock the player breaks is the main source, shots quiet, stone dampens the spread.
-- Tests: GUT 345/345, scenarios 22/22.
+- **Ten standard waves** (2026-12-17): levels 1-10 plain swarm + mediums only; specials from 11 on; den hordes limited the same way at waking (DESIGN.md "Enemies"). Untested in play: does wave 11+ ramp too hard?
+- **Progression pacing accepted** (user, 2026-12-17): `progression_default.tres` (1B at 110 h, 9 ascensions, hold at the wall) is the target the real progression is built toward. Sim knobs: `-s game/tools/progression_sim_cli.gd -- key=value ...`.
+- Tests: GUT 347/347, scenarios 22/22 (not rerun after the wave change).
 
 ## Waiting on the user
-- **Diggers:** gate them to ~L25 so rock holds early? Decide after the user's cave run (now from W3, `WaveDirector.digger_from_wave`).
-- **Progression simulator** findings (DESIGN.md "Progression", "Runs and ascension"): default preset 1B at 110 h, 9 ascensions; late rings 60-70% held at the wall, last milestone gaps 15 h. Headless knobs: `-s game/tools/progression_sim_cli.gd -- key=value ...`.
-- **Roster review:** the proposed turret tree, support buildings, bodies and affixes (DESIGN.md "Turret roster and enemy variety") use working names; confirm or change. Then progression step 1 (kill counter, tiers/worth, MilestoneCatalog, tech tree, HUD).
+- **Roster, in progress (2026-12-17):** turrets redesigned from scratch (today's five were stand-ins): body × element, 6 bodies + 5 elements accepted, refinery ammo with plain fallback, turrets break rock, extractors go (transmitters pick up), hidden hazard pockets (DESIGN.md "Back to the drawing board"). **Start next session with the build order talk** (see "Next thing to try"); after it: body specs (tier 2/3, once the bodies have been played), then the enemy side to match. Then progression step 1 (kill counter, tiers/worth, MilestoneCatalog, tech tree, HUD).
 - **UI:** paused, gameplay first (user, 2026-12-17). Later: blueprints or map overlays.
 
 ## Next thing to try
+- **Roster build order (talk first, then build).** Claude's proposal, for the user to confirm or reorder:
+  1. **Playable soon, little engine work:** turrets shoot rock when no enemy is near (targeting in `turrets.glsl`); transmitters pick up rubble and ore within their link distance; extractors removed (the bot's diggers and miners and its corridor marking lean on them: plan its replacement); today's five turrets reshaped into Riveter (gun), Drill (rail: short ramping bore), Charge (mortar), Sprayer (flame cone spraying water: push + wet) and Emitter (pulse). Mostly renames, retuning and new world effects on existing passes.
+  2. **Per-enemy status buffer** (wet, burning, frozen, corroded, poisoned; agents are 32 bytes today with no status) and a bigger turret record (64 bytes, full) with an element field.
+  3. **Refineries + elemental ammo** through the network, plain fallback; the first element (Fire or Lightning, which plays off wet), then the rest.
+  4. **Saw** (needs projectiles: the bullet prototype in `perf_prototype.tscn`).
+  5. Hidden hazard pockets in CaveLayout (gas, oil, water); later Thumper, machines, more elements.
+  Old plan (Cannon line, 80-byte record for specs) is dropped.
 - **Releases + updater: working (user, 2026-12-17).** Pack-only releases (zip + `.pck` + `-engine.exe`, DESIGN.md "Releases and in-game updates", "Pack-only updates"): the user updated an installed build in place from Settings: only the `.pck` downloaded (engine skipped), old files removed, no antivirus warning; SmartScreen asks once (More info > Run anyway), accepted. Still to glance at: no Node 20 warning and a ~250 MB cache in the workflow log. Don't run a headless export in the project folder while the editor is open: export from a copy. `gh` CLI isn't installed: the user pastes workflow logs.
 - **Noise rework, feel check (built 2026-12-17):** rock loud, shots quiet, stone dampens (DESIGN.md "Stream, surges and noise"). Ask the user how it plays: does digging toward a den stir it before the break-in (one extractor in the hollow gives ~0.4 against a threshold of 20; a corridor concentrates it), is a fighting burrow stirred enough? Knobs: main's `noise_per_rock`, `noise_per_shot`, `noise_rock_carry`; `Main.debug_noise()` shows noise made per source.
-- **Roster, first build step (next build task):** per-enemy status buffer + a new Variant affix field and armor/shield; Armored and Shielded affixes; the turret record to 80 bytes and specs (place-as-target, level + delivery); the Cannon line (Cannon → Shredder / Concussor) as the first spec path.
 - **The cave world by hand (user):** break the shell, mine the hollow's ore, open the first pocket. Ask about the look (knobs in `cave_terrain.tres`, "Caves").
 - **A bot run with den bosses:** boss HP feel at `boss_share` 0.25; does the boss walk the bot's corridor; does the bot collect shards; mortar blasts from its camp still wake dens early.
 - **Underground next steps:** perf check at 1024² in a real fight; nests fill their pocket and pour out when opened; zone tier by pocket distance; bullet prototype in `perf_prototype.tscn`; misses chip rock + hardness tiers; themes.
