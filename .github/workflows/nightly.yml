@@ -33,9 +33,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # Tags too, to compare with the last release.
+      # The repo uses SHA-256 object ids, which actions/checkout can't fetch (it inits a SHA-1
+      # repo first). A plain clone picks the format up from the server. Full history and tags,
+      # to compare with the last release.
+      - name: Check out
+        run: |
+          git --version
+          git clone --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" .
+          git rev-parse --show-object-format
+          git log --oneline -1
 
       - name: Anything new since the last release?
         id: changes
@@ -123,7 +129,7 @@ jobs:
             fi
           } > notes.md
           gh release create "v$VERSION" builds/PixelTowerDefense-windows.exe \
-            --title "Nightly $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+            --title "Nightly $VERSION" --notes-file notes.md --target "$(git rev-parse HEAD)" --latest
 
       - name: Remove old nightlies
         if: steps.changes.outputs.build == 'true'
