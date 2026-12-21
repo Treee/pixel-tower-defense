@@ -46,6 +46,7 @@ core_sight = 79.0
 agent_speed_scale = 0.4
 auto_respawn = false
 use_turret_spiral = false
+bullets = true
 lighting = true
 
 [node name="WorldSprite" type="Sprite2D" parent="." unique_id=421768877]

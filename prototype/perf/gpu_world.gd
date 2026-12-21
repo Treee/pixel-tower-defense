@@ -780,6 +780,20 @@ func debug_materials(area: Rect2i) -> PackedByteArray:
 	return materials
 
 
+## Damage the stone and ore in [param area] has taken, in rock hit points (each cell's life
+## byte over ROCK_WEAR_PER_HP in common.glslinc; sync readback, tests only).
+func debug_rock_wear(area: Rect2i) -> float:
+	var data: PackedInt32Array = _rd.texture_get_data(_world_tex, 0).to_int32_array()
+	var clipped: Rect2i = area.intersection(Rect2i(0, 0, world_size, world_size))
+	var worn: int = 0
+	for y: int in clipped.size.y:
+		for x: int in clipped.size.x:
+			var cell: int = data[(clipped.position.y + y) * world_size + clipped.position.x + x]
+			if cell & 0xFF in [PixelMaterial.STONE, PixelMaterial.ORE]:
+				worn += (cell >> 8) & 0xFF
+	return worn / 16.0
+
+
 ## Debris on the ground: rubble and ore-bit pixels, the units they hold, and the biggest pile
 ## (sync readback of the whole world; playtests only).
 func debug_debris_totals() -> Dictionary[String, int]:
@@ -1389,7 +1403,7 @@ func _init_gpu() -> void:
 	_set_bullets = _make_set(bullets_shader, [
 		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
 		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(11, _xp_gain_buf), _buffer(15, _variants_buf),
-		_buffer(23, _agent_status_buf), _buffer(24, _bullets_buf)])
+		_buffer(22, _stats_buf), _buffer(23, _agent_status_buf), _buffer(24, _bullets_buf)])
 	_set_fog = _make_set(fog_shader, [_image(0, _height_tex), _buffer(1, _turrets_buf), _image(2, _vis_build_tex),
 		_image(3, _world_tex)])
 
@@ -1918,8 +1932,8 @@ func _dispatch(list: int, pipeline: RID, uniform_set: RID, push: PackedByteArray
 	_rd.compute_list_add_barrier(list)
 
 
-# Ends compute list [param list], captures timestamp [param mark_name] and begins the next.
-func _split_list(list: int, mark_name: String) -> int:
+# Ends the current compute list ([param _list]), captures timestamp [param mark_name] and begins the next.
+func _split_list(_list: int, mark_name: String) -> int:
 	_rd.compute_list_end()
 	_rd.capture_timestamp(mark_name)
 	return _rd.compute_list_begin()

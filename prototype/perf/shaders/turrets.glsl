@@ -112,6 +112,7 @@ layout(set = 0, binding = 24, std430) restrict buffer Bullets {
 };
 
 #include "hit.glslinc"
+#include "rock.glslinc"
 
 float height_at(ivec2 q) {
 	return imageLoad(height, clamp(q, ivec2(0), p.world_size - 1)).r;
@@ -184,32 +185,6 @@ void spend_element(inout Turret t) {
 	if (shot_element != 0u) {
 		t.element_shots = max(t.element_shots - 1.0, 0.0);
 	}
-}
-
-// Wears stone or ore cell [param q] (read as [param c]) by [param amount] damage (rock_wear),
-// or breaks it into a pile once worn through. Compare-and-swap, so of two turrets hitting the
-// same pixel at once only one changes it. True when it broke.
-bool wear_rock(ivec2 q, uint c, float amount) {
-	uint m = mat_of(c);
-	if ((m != M_STONE && m != M_ORE) || amount <= 0.0) {
-		return false;
-	}
-	float worn = float(life_of(c)) + amount * ROCK_WEAR_PER_HP;
-	bool broke = worn >= rock_hp(m) * ROCK_WEAR_PER_HP;
-	uint want = broke ? make_cell(m == M_ORE ? M_ORE_BITS : M_RUBBLE, ROCK_YIELD, shade_of(c))
-		: (c & ~0xFF00u) | (clamp(uint(worn), life_of(c) + 1u, 255u) << 8);
-	if (imageAtomicCompSwap(world, q, c, want) != c) {
-		return false;
-	}
-	if (broke) {
-		atomicAdd(stats[rock_cell(p.world_size, q)], rock_noise(m)); // Breaking rock is loud.
-	}
-	return broke;
-}
-
-// Hit points a rock cell has left before it breaks.
-float rock_hp_left(uint c) {
-	return rock_hp(mat_of(c)) - float(life_of(c)) / ROCK_WEAR_PER_HP;
 }
 
 // Railgun penetration (user, 2026-12-18): the beam carries rock power, the shot's damage times

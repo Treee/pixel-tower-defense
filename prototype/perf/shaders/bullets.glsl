@@ -6,12 +6,15 @@
 // way, and hits the first enemy its path passes close enough to (the enemy grid the agents
 // pass filled, plus the boss list). A hit goes in the damage buffer like a turret's (the
 // agents pass applies it next tick) and its XP to the turret that fired it. A bullet that
-// reaches the end of its flight drops harmlessly. Misses don't chip rock yet (build order
-// step 4). While paused bullets are only drawn.
+// reaches the end of its flight drops harmlessly. While paused bullets are only drawn.
+// Misses chip rock (build order step 4; DESIGN.md "Erosion kept slow"): a bullet that stops
+// at stone or ore wears that pixel by MISS_CHIP of its damage (rock.glslinc), so a
+// chokepoint's walls wear down only slowly over a long fight and the broken pixel drops a
+// pile like any dig. Bedrock, walls and buildings aren't chipped.
 #include "common.glslinc"
 
 layout(local_size_x = 64) in;
-layout(set = 0, binding = 0, r32ui) uniform restrict readonly uimage2D world;
+layout(set = 0, binding = 0, r32ui) uniform restrict uimage2D world;
 layout(set = 0, binding = 2, rgba8) uniform restrict writeonly image2D color_out;
 
 struct Agent {
@@ -42,6 +45,10 @@ layout(set = 0, binding = 15, std430) restrict readonly buffer Variants {
 	uint spawn_counts[VARIANT_SLOTS];
 	Variant variants[];
 };
+// Per-tick counters (see agents.glsl); this pass adds only the rock its misses break.
+layout(set = 0, binding = 22, std430) restrict buffer Stats {
+	uint stats[];
+};
 layout(set = 0, binding = 23, std430) restrict buffer AgentStatus {
 	uint agent_status[];
 };
@@ -62,9 +69,13 @@ layout(push_constant, std430) uniform Params {
 } p;
 
 #include "hit.glslinc"
+#include "rock.glslinc"
 
 // How close (px) a bullet's path must pass an enemy's center to hit it, on top of half its body.
 const float HIT_RADIUS = 0.6;
+// Share of a missing bullet's damage that wears the rock it stops at: a Riveter miss (1
+// damage) takes a sixteenth of a stone pixel (4 HP), ore takes twice as many.
+const float MISS_CHIP = 0.25;
 const vec3 TRACER_HEAD = vec3(1.0, 0.95, 0.65);
 const vec3 TRACER_TAIL = vec3(0.75, 0.5, 0.2);
 
@@ -112,13 +123,23 @@ void main() {
 	// Rock (or the map edge) on the way: the path ends at the first solid pixel.
 	float stop = 1.0;
 	bool hit_rock = false;
+	ivec2 rock_at = ivec2(0);
+	uint rock_cell_value = 0u;
 	int steps = int(ceil(distance(from, to)));
 	for (int s = 1; s <= steps; s++) {
 		float t = float(s) / float(steps);
 		ivec2 g = ivec2(mix(from, to, t));
-		if (!inside(g) || is_solid(mat_of(imageLoad(world, g).r))) {
+		if (!inside(g)) {
 			stop = t;
 			hit_rock = true;
+			break;
+		}
+		uint c = imageLoad(world, g).r;
+		if (is_solid(mat_of(c))) {
+			stop = t;
+			hit_rock = true;
+			rock_at = g;
+			rock_cell_value = c;
 			break;
 		}
 	}
@@ -160,6 +181,9 @@ void main() {
 		plot(ivec2(mix(from, to, best_t)), vec3(1.0)); // Spark where it hit.
 		b.life = 0u;
 	} else if (hit_rock) {
+		if (rock_cell_value != 0u) {
+			wear_rock(rock_at, rock_cell_value, b.damage * MISS_CHIP);
+		}
 		plot(ivec2(to), TRACER_TAIL); // Spark on the rock face.
 		b.life = 0u;
 	} else {
