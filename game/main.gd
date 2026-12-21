@@ -151,6 +151,7 @@ func _ready() -> void:
 	debug_panel.spawn_tools.stream_changed.connect(wave_director.set_stream)
 	debug_panel.spawn_tools.surge_requested.connect(wave_director.surge_now)
 	debug_panel.spawn_tools.spawn_requested.connect(_on_spawn_requested)
+	debug_panel.spawn_tools.horde_spawn_requested.connect(_on_horde_spawn_requested)
 	debug_panel.spawn_tools.click_spawn_changed.connect(_on_click_spawn_changed)
 	debug_panel.spawn_tools.kill_all_requested.connect(gpu_world.kill_all)
 	sandbox_input.painted.connect(gpu_world.paint)
@@ -640,7 +641,20 @@ func _on_spawn_requested(variant: EnemyVariant, level: int, where: int) -> void:
 	gpu_world.spawn_custom(variant, wave_director.plan_for(level).hp_scale, variant.count, SpawnTools.spawn_mode(where), Vector2.ZERO)
 
 
+# Pixel horde spawns (debug): at every known nest and den (open ones first), or at the core's
+# edge of the map when none is placed yet.
+func _on_horde_spawn_requested(count: int, _where: int) -> void:
+	var spots: Array[Vector2] = gpu_world.structure_positions.values()
+	if spots.is_empty():
+		spots = [Vector2(gpu_world.world_size * 0.5, gpu_world.world_size * 0.15)]
+	for spot: Vector2 in spots:
+		gpu_world.spawn_horde(spot, ceili(count / float(spots.size())))
+
+
 func _on_spawn_clicked(at: Vector2) -> void:
+	if debug_panel.spawn_tools.as_horde():
+		gpu_world.spawn_horde(at, debug_panel.spawn_tools.variant().count)
+		return
 	var variant: EnemyVariant = debug_panel.spawn_tools.variant()
 	gpu_world.spawn_custom(variant, wave_director.plan_for(variant.level).hp_scale, variant.count, GpuWorld.SpawnMode.POINT, at)
 

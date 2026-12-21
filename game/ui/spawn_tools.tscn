@@ -96,7 +96,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 1.0
-max_value = 2000.0
+max_value = 200000.0
 value = 10.0
 rounded = true
 
@@ -136,6 +136,12 @@ unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
 text = "Boss"
+
+[node name="Pixel" type="CheckBox" parent="Rows/Affixes" unique_id=2119191973]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Swarm only: spawn the group as pixel horde stacks (GpuWorld.pixel_horde) instead of agents."
+text = "Pixel horde"
 
 [node name="Summary" type="Label" parent="Rows" unique_id=1571912810]
 unique_name_in_owner = true

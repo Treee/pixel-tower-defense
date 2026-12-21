@@ -61,6 +61,9 @@ signal essence_collected(units: int)
 ## Every tick while [member probing]: what lies under [member probe_at] (the world cell, the
 ## nearest visible enemy) and how the enemy [member probe_follow] is doing.
 signal probe_read(result: ProbeResult)
+## The pixel horde's counters of one tick (pixel_horde on): enemies alive, enemies that reached
+## the core, enemies spawned.
+signal horde_read(alive: int, core_hits: int, spawned: int)
 
 ## Where queued spawns appear (agents.glsl spawn_mode): the wave's sites (out in the land
 ## beyond the cocoon, on ground no building sees; see set_spawn_sites), the map edges, or
@@ -166,6 +169,8 @@ const TIMESTAMP_END: String = "pixel_world_end"
 const TIMESTAMP_TURRETS: String = "pixel_world_turrets"
 const TIMESTAMP_BULLETS: String = "pixel_world_bullets"
 const TIMESTAMP_LIGHT: String = "pixel_world_light"
+const TIMESTAMP_HORDE: String = "pixel_world_horde"
+const TIMESTAMP_HORDE_END: String = "pixel_world_horde_end"
 ## Per-tick counters (see Stats in agents.glsl): 7 plain ones, nests destroyed and placed, a
 ## position per nest slot, structures hit, structures open (STAT_STRUCTURES_* in
 ## common.glslinc) and essence picked up (STAT_ESSENCE).
@@ -295,6 +300,26 @@ var pass_ms: Dictionary[String, float] = {}
 		bullets = value
 ## Multiplies fire and acid damage to buildings; set from each wave's HP scale (set_variants).
 @export var hazard_scale: float = 1.0
+
+@export_group("Pixel horde")
+## The pixel horde (docs/pixel_horde_plan.md): enemies as per-pixel stacks flowing to the core.
+## Its passes only run while stacks are alive, so an empty horde costs nothing.
+@export var pixel_horde: bool = false
+## Most enemies one pixel holds (plain kind).
+@export_range(1, 255) var horde_max_stack: int = 255
+## Chance per tick a full stack moves (a lone enemy 60% of this).
+@export_range(0.0, 1.0) var horde_move_chance: float = 0.6
+## Share of a stack that goes when it moves (at least one enemy).
+@export_range(0.01, 1.0) var horde_move_share: float = 0.25
+## Pull toward emptier pixels: pixels of path per full stack of difference.
+@export var horde_crowd: float = 2.0
+## Random wander added to each move choice, in pixels of path: 0 = marching lines.
+@export var horde_jitter: float = 0.6
+## Enemies in horde stacks, from the last readback.
+var horde_alive: int = 0
+## Running totals since the map was made: horde enemies spawned and that reached the core.
+var horde_spawned_total: int = 0
+var horde_core_total: int = 0
 
 @export_group("Lighting")
 ## Light the world with the sun or moon (light.glsl): raised rock, shadows, normals, shine.
@@ -429,6 +454,11 @@ var _site_nests: int = 0
 var _ticks_since_map: int = 0
 const NEST_SETTLE_TICKS: int = 120
 var _kill_all_requested: bool = false
+var _horde: HordeLayer = null # Render thread (made in _init_gpu when pixel_horde is on).
+var _horde_spawns: Array[Vector4] = []
+var _horde_grace: int = 0 # Ticks the horde passes run on after a spawn whatever alive says.
+## Nests' and dens' positions by structure slot, as the GPU placed them.
+var structure_positions: Dictionary[int, Vector2] = {}
 var _world_load: Array[PackedByteArray] = []
 var _texture_assigned: bool = false
 
@@ -599,6 +629,9 @@ class TickInput:
 	var status_writes: Array[Vector3]
 	var bullets: bool
 	var clear_bullets: bool
+	var horde: bool # Run (or draw) the pixel horde this tick.
+	var horde_spawns: Array[Vector4]
+	var horde_settings: HordeLayer.Settings
 
 
 func _ready() -> void:
@@ -668,8 +701,25 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	tick.spawn_at = spawn_at
 	tick.kill_all = _kill_all_requested
 	_kill_all_requested = false
+	if pixel_horde:
+		tick.horde_settings = horde_settings()
+		if view_only:
+			tick.horde = horde_alive > 0 or _horde_grace > 0
+		else:
+			tick.horde_spawns = _horde_spawns
+			_horde_spawns = []
+			if not tick.horde_spawns.is_empty():
+				_horde_grace = HordeLayer.SPAWN_GRACE_TICKS
+			tick.horde = horde_alive > 0 or _horde_grace > 0
+			_horde_grace = maxi(_horde_grace - 1, 0)
+		if _regenerate_requested or not _world_load.is_empty() or tick.kill_all:
+			horde_alive = 0
+			if not tick.kill_all:
+				horde_spawned_total = 0
+				horde_core_total = 0
 	if _regenerate_requested or not _world_load.is_empty():
 		_ticks_since_map = 0
+		structure_positions.clear()
 		# The same seed always lays out the same caves, so a saved map gets its plan back too.
 		cave_layout = CaveLayout.generate(terrain, world_seed, world_size, clear_radius) if terrain.caves else null
 		if _regenerate_requested and cave_layout != null:
@@ -1060,6 +1110,46 @@ func kill_all() -> void:
 	_kill_all_requested = true
 
 
+## Pixel horde: queues [param count] plain enemies in a disk at world pixel [param at] (the
+## disk grows with the count, about half full). Needs pixel_horde.
+func spawn_horde(at: Vector2, count: int) -> void:
+	if pixel_horde and count > 0:
+		_horde_spawns.append(Vector4(at.x, at.y, HordeLayer.spawn_radius(count, horde_max_stack), count))
+
+
+## The horde's knobs as this tick's passes take them.
+func horde_settings() -> HordeLayer.Settings:
+	var settings: HordeLayer.Settings = HordeLayer.Settings.new()
+	settings.max_stack = horde_max_stack
+	settings.move_chance = horde_move_chance
+	settings.move_share = horde_move_share
+	settings.crowd = horde_crowd
+	settings.jitter = horde_jitter
+	settings.bite = EnemyCatalog.BITE[EnemyCatalog.SWARM]
+	settings.core_damage = EnemyCatalog.CORE_DAMAGE[EnemyCatalog.SWARM]
+	return settings
+
+
+## Debug (sync readback; tests and playtests only): horde enemies per stack height
+## ("stacks", "enemies", "biggest") over [param area], or the whole map.
+func debug_horde(area: Rect2i = Rect2i()) -> Dictionary[String, int]:
+	var totals: Dictionary[String, int] = {"stacks": 0, "enemies": 0, "biggest": 0}
+	if _horde == null:
+		return totals
+	var data: PackedInt32Array = _horde.debug_cells()
+	var clipped: Rect2i = Rect2i(0, 0, world_size, world_size)
+	if area.has_area():
+		clipped = area.intersection(clipped)
+	for y: int in range(clipped.position.y, clipped.end.y):
+		for x: int in range(clipped.position.x, clipped.end.x):
+			var count: int = data[y * world_size + x] & 0xFF
+			if count > 0:
+				totals["stacks"] += 1
+				totals["enemies"] += count
+				totals["biggest"] = maxi(totals["biggest"], count)
+	return totals
+
+
 ## Writes the world and its heights to [param path] with [param meta] (MapFile.meta);
 ## [signal map_saved] says when it is done.
 func save_map(path: String, meta: Dictionary) -> void:
@@ -1415,6 +1505,10 @@ func _init_gpu() -> void:
 		_buffer(22, _stats_buf), _buffer(23, _agent_status_buf), _buffer(24, _bullets_buf)])
 	_set_fog = _make_set(fog_shader, [_image(0, _height_tex), _buffer(1, _turrets_buf), _image(2, _vis_build_tex),
 		_image(3, _world_tex)])
+	if pixel_horde:
+		_horde = HordeLayer.new()
+		_horde.init(_rd, world_size, _world_tex, _dist_a, _color_tex, _height_tex, _vis_tex, _occupancy_tex,
+			_turrets_buf, _building_damage_buf, _stats_buf)
 
 
 # Reads the world and heights back (render thread) and writes the map file.
@@ -1483,6 +1577,10 @@ func _gpu_frame(tick: TickInput) -> void:
 		_rd.buffer_update(_cave_buf, 0, tick.cave_bytes.size(), tick.cave_bytes)
 	for slot: int in tick.variant_uploads:
 		_rd.buffer_update(_variants_buf, VARIANT_HEADER + slot * VARIANT_BYTES, VARIANT_BYTES, tick.variant_uploads[slot])
+	if _horde != null:
+		if tick.regenerate or tick.kill_all or tick.world_load.size() == 2:
+			_horde.clear()
+		_horde.clear_stats()
 	if tick.kill_all:
 		# Every enemy but the nests.
 		var keep: int = _structure_slots() * AGENT_BYTES
@@ -1524,6 +1622,14 @@ func _gpu_frame(tick: TickInput) -> void:
 		terrain.hill_height, int(show_contours), tick.preview.x, tick.preview.y, tick.preview.z, int(tick.preview.w),
 		int(lighting), int(hide_unexplored), tick.time, 0]),
 		world_groups, world_groups)
+	# The pixel horde moves and is drawn over the ground, under agents, turrets and bullets.
+	if _horde != null and tick.horde:
+		if time_passes:
+			list = _split_list(list, TIMESTAMP_HORDE)
+		_horde.record(list, tick.horde_settings, fs, cell_px, _frame, tick.dt, _buildings_block(), tick.horde_spawns,
+			not tick.view_only)
+		if time_passes:
+			list = _split_list(list, TIMESTAMP_HORDE_END)
 	if tick.agents > 0:
 		_dispatch(list, _p_agents, _set_agents,
 			_push([ws, ws, fs, fs, cell_px, tick.agents, _frame, tick.dt, bins, bin_px, bin_cap,
@@ -1596,6 +1702,8 @@ func _gpu_frame(tick: TickInput) -> void:
 		_rd.buffer_get_data_async(_probe_buf, _on_probe_read.bind(tick.probe_at, tick.probe_follow))
 	if tick.view_only:
 		return
+	if _horde != null and tick.horde:
+		_horde.read_stats(_on_horde_read)
 	# Read the counters back without stalling: the callback runs once the GPU is done.
 	_rock_read_sent = _frame % ROCK_READ_TICKS == 0
 	_rd.buffer_get_data_async(_stats_buf, _on_stats_read.bind(_rock_read_sent), 0,
@@ -1840,10 +1948,23 @@ func _set_open(open: int) -> void:
 func _on_nests_read(destroyed: int, placed: Dictionary[int, Vector2]) -> void:
 	for slot: int in placed:
 		_nest_requests.erase(slot)
+		structure_positions[slot] = placed[slot]
 	structures_reported.emit(destroyed, placed)
 
 
 # Buildings block enemies only in the game (the perf scene's turret spiral would wall them in).
+# Render thread: the horde's counters of a tick.
+func _on_horde_read(alive: int, core_hits: int, spawned: int, _killed: int) -> void:
+	_apply_horde_read.call_deferred(alive, core_hits, spawned)
+
+
+func _apply_horde_read(alive: int, core_hits: int, spawned: int) -> void:
+	horde_alive = alive
+	horde_spawned_total += spawned
+	horde_core_total += core_hits
+	horde_read.emit(alive, core_hits, spawned)
+
+
 func _buildings_block() -> bool:
 	return not use_turret_spiral
 
@@ -1860,9 +1981,11 @@ func _report_gpu_time() -> void:
 			start_ns = _rd.get_captured_timestamp_gpu_time(i)
 		elif timestamp_name == TIMESTAMP_END:
 			end_ns = _rd.get_captured_timestamp_gpu_time(i)
-		elif timestamp_name in [TIMESTAMP_TURRETS, TIMESTAMP_BULLETS, TIMESTAMP_LIGHT]:
+		elif timestamp_name in [TIMESTAMP_TURRETS, TIMESTAMP_BULLETS, TIMESTAMP_LIGHT, TIMESTAMP_HORDE, TIMESTAMP_HORDE_END]:
 			marks[timestamp_name] = _rd.get_captured_timestamp_gpu_time(i)
-	if marks.size() == 3:
+	if marks.has(TIMESTAMP_HORDE) and marks.has(TIMESTAMP_HORDE_END):
+		_set_pass_ms.call_deferred({"horde": (marks[TIMESTAMP_HORDE_END] - marks[TIMESTAMP_HORDE]) / 1.0e6} as Dictionary[String, float])
+	if marks.has(TIMESTAMP_TURRETS) and marks.has(TIMESTAMP_BULLETS) and marks.has(TIMESTAMP_LIGHT):
 		_set_pass_ms.call_deferred({
 			"turrets": (marks[TIMESTAMP_BULLETS] - marks[TIMESTAMP_TURRETS]) / 1.0e6,
 			"bullets": (marks[TIMESTAMP_LIGHT] - marks[TIMESTAMP_BULLETS]) / 1.0e6,
@@ -1874,6 +1997,8 @@ func _report_gpu_time() -> void:
 func _free_gpu() -> void:
 	if _rd == null:
 		return
+	if _horde != null:
+		_horde.free_gpu()
 	# Freeing a shader also frees its pipelines and uniform sets.
 	for shader: RID in _shaders:
 		_rd.free_rid(shader)

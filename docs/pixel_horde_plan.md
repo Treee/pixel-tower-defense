@@ -76,10 +76,12 @@ steady.
 
 ## Statuses (wet, burning, chilled, frozen, corroded, poisoned)
 Each pixel gets one status word: four 8-bit timers, or two `uint`s if all six are needed.
-Statuses **travel with the movers**: in Apply, a target pixel already knows which neighbors it
-accepted, so it takes the highest timer from each, with no write race. A frozen stack doesn't
-move. Burning and poison deal damage over time to the whole stack. This matches the agents'
-statuses (`hit.glslinc`), so the elements and refineries work the same on both.
+**Statuses stay on the ground (user, 2026-12-21):** a hit gives its status to the pixels it
+lands on, and the timer runs down there; every stack standing on such a pixel takes the effect
+(a frozen pixel holds its stack still, burning and poison deal damage over time to the whole
+stack, chilled slows its moves). Stacks don't carry statuses when they leave. This keeps the
+effects per pixel, with no merging when stacks meet. Same status ids as the agents
+(`hit.glslinc`), so the elements and refineries work the same on both.
 
 ## Phases (each one ends with a check)
 - **A. Moving horde, no damage.** HordeLayer, cell, propose/accept/apply on the game's flow field,
@@ -101,13 +103,31 @@ statuses (`hit.glslinc`), so the elements and refineries work the same on both.
 - **E. Element kinds and tiers.** Colored horde kinds with their traits and smaller caps, tiers from
   nest upgrades. After that: nests gathering piles (DESIGN.md: picked up like the core does).
 
-## Open, to ask the user
-- Mediums (2 px): stay agents (Claude's pick), or become a horde tier with a small cap?
-- Overkill: a single Riveter bullet with damage left over kills the next enemy in the stack too
-  (Claude's pick: yes for every hit, it keeps one rule).
-- Do statuses travel with the movers (Claude's pick), or stay on the ground where they were
-  given?
-- Crush damage when a shockwave slams a stack into rock: in, or push only?
+## Answered (user, 2026-12-21)
+- **Mediums leave the horde; diggers and flyers join it.** Diggers and flyers become horde kinds
+  with a small stack cap and their own movement rules (phase E). Enemies larger than a pixel are
+  agents (bosses too); the medium kind gets a generic name for "bigger than a pixel": **multipixel**.
+- **Overkill:** yes, leftover damage kills the next enemy in the stack, for every hit.
+- **Statuses stay on the ground** where they were given, for their duration; stacks take them as
+  they move over the pixel. This replaces "statuses travel with the movers" above: phase C keeps
+  a per-pixel status word that ticks down on its own and is applied to whatever stands there.
+- **No crush damage** when a shockwave slams a stack into rock: push only.
+
+## Phase A as built (2026-12-21)
+- `prototype/perf/horde_layer.gd` HordeLayer and `shaders/horde.glsl` (spawn, propose, accept,
+  apply, render). One cell buffer (moves are read and written in separate passes, so no
+  ping-pong), intent and accepted buffers, a 4-word stats buffer.
+- Intent: dir bits 0-2, amount 3-10, group (kind + tier) 11-18, valid bit 31. A stack sends
+  `ceil(count × move_share)` (capped by the target's room); movers leave a wounded top behind.
+- The per-pixel path distance is the flow field sampled bilinearly over its open cells
+  (× cell_px). A stack whose way down is a building presses on it and bites it (bite × count per
+  second) instead of moving.
+- Passes run only while stacks are alive (plus a few ticks after a spawn), so `pixel_horde` is on
+  in main.tscn at no cost. Debug spawn: Spawns tab, Kind Swarm + "Pixel horde" box (click
+  spawning or at the known nests and dens); `GpuWorld.spawn_horde(at, count)`,
+  `GpuWorld.debug_horde()`.
+- Measured (`test_horde_scenarios.gd`, RTX 2080, 1024²): **0.2 ms/tick of GPU at 20k and at 200k
+  alive** (the full-map passes cost the same whatever the count). Active tiles not needed yet.
 
 ## Risks
 - GPU cost at 1024²: the prototype ran 0.47 ms a tick at 512². Expect about 2 ms at 1024² before

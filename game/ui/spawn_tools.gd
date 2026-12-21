@@ -9,6 +9,9 @@ signal sandbox_changed(on: bool)
 ## Spawn [param variant] (its count included) at wave level [param level]'s toughness,
 ## [param where] being one of WHERE's indices (not "where I click": see click_spawn_changed).
 signal spawn_requested(variant: EnemyVariant, level: int, where: int)
+## Spawn [param count] plain enemies as pixel horde stacks (the "Pixel horde" box with Swarm),
+## [param where] as in spawn_requested.
+signal horde_spawn_requested(count: int, where: int)
 ## Click-to-spawn switched on or off: while on, each click on the map spawns the group there.
 signal click_spawn_changed(on: bool)
 signal kill_all_requested
@@ -39,6 +42,7 @@ var hp_scale_for: Callable
 @onready var _tough: CheckBox = %Tough
 @onready var _sapper: CheckBox = %Sapper
 @onready var _boss: CheckBox = %Boss
+@onready var _pixel: CheckBox = %Pixel
 @onready var _summary: Label = %Summary
 @onready var _spawn: Button = %Spawn
 
@@ -60,9 +64,22 @@ func _ready() -> void:
 	_element.item_selected.connect(func(_index: int) -> void: _refresh())
 	for box: CheckBox in [_fast, _tough, _sapper, _boss]:
 		box.toggled.connect(func(_on: bool) -> void: _refresh())
-	_spawn.pressed.connect(func() -> void: spawn_requested.emit(variant(), int(_level.value), _where.selected))
+	_spawn.pressed.connect(_on_spawn_pressed)
+	_pixel.toggled.connect(func(_on: bool) -> void: _refresh())
 	%KillAll.pressed.connect(func() -> void: kill_all_requested.emit())
 	_on_kind_selected(0)
+
+
+## True when the group goes out as pixel horde stacks (Swarm with the box ticked).
+func as_horde() -> bool:
+	return _pixel.button_pressed and _kind.selected == EnemyCatalog.SWARM
+
+
+func _on_spawn_pressed() -> void:
+	if as_horde():
+		horde_spawn_requested.emit(int(_count.value), _where.selected)
+	else:
+		spawn_requested.emit(variant(), int(_level.value), _where.selected)
 
 
 ## The group as set up now.
@@ -125,6 +142,8 @@ func _on_where_selected(index: int) -> void:
 func _refresh() -> void:
 	var group: EnemyVariant = variant()
 	var text: String = group.label()
+	if as_horde():
+		text = "%d × Swarm as pixel horde (plain, no damage yet)" % group.count
 	if hp_scale_for.is_valid():
 		text += " · %.1f HP each" % group.max_hp(hp_scale_for.call(group.level))
 	_summary.text = text
