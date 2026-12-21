@@ -178,6 +178,20 @@ struct Particle {
 	uint pad1;
 };
 
+// Bullets (prototype, 2026-12-21; bullets.glsl): with GpuWorld.bullets on, guns fire these
+// instead of hitting at once. A ring the turrets pass writes; kept in step with
+// GpuWorld.BULLET_SLOTS and BULLET_BYTES (32).
+#define BULLET_SLOTS 65536u
+const float BULLET_SPEED = 180.0; // Pixels per second.
+struct Bullet {
+	vec2 pos;
+	vec2 vel; // Pixels per second.
+	float damage; // Before the target's resist (the turret's upgrades, level and high ground are in).
+	uint life; // Ticks left in the air (0 = free slot).
+	uint owner; // Turret slot that fired it (its XP goes there).
+	uint element; // EL_* the shot carries (0 = plain).
+};
+
 // Enemy variants (GpuWorld.set_variants, from EnemyVariant): the spawnable slots are two waves'
 // worth (0-19), the dens' hordes (20-31) and a boss per den (32-47). Each agent stores its
 // slot; everything about its body comes from here. Kept in step with GpuWorld.VARIANT_SLOTS.

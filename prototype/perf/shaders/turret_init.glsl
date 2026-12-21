@@ -14,7 +14,7 @@ layout(push_constant, std430) uniform Params {
 	uint count;
 	uint seed;
 	float spacing;
-	uint pad0;
+	int kind; // Every turret this kind; -1 mixes the four (GpuWorld.spiral_kind).
 	uint pad1;
 	uint pad2;
 } p;
@@ -29,7 +29,7 @@ void main() {
 	float angle = float(idx) * 2.39996323;
 	Turret t;
 	t.pos = vec2(p.world_size) * 0.5 + r * vec2(cos(angle), sin(angle));
-	t.kind = h % 4u;
+	t.kind = p.kind >= 0 ? uint(p.kind) : h % 4u;
 	t.range = T_RANGE[t.kind];
 	t.timer = rand01(hash(h)) * T_COOLDOWN[t.kind];
 	t.mode = (h >> 8) % 2u;

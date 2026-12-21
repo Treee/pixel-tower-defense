@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bypd78rn0veno"
+path="res://.godot/imported/bullets.glsl-89021722574977bd12bb4491195bd170.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/bullets.glsl"
+dest_files=["res://.godot/imported/bullets.glsl-89021722574977bd12bb4491195bd170.res"]
+
+[params]
+

@@ -1,0 +1,173 @@
+#[compute]
+#version 450
+// Bullets (prototype, 2026-12-21; DESIGN.md "Underground world, projectiles and erosion"):
+// with GpuWorld.bullets on, guns put a bullet in a ring (turrets.glsl fire_bullet) instead of
+// hitting at once. Each tick every bullet flies its step, stops at the first rock pixel on the
+// way, and hits the first enemy its path passes close enough to (the enemy grid the agents
+// pass filled, plus the boss list). A hit goes in the damage buffer like a turret's (the
+// agents pass applies it next tick) and its XP to the turret that fired it. A bullet that
+// reaches the end of its flight drops harmlessly. Misses don't chip rock yet (build order
+// step 4). While paused bullets are only drawn.
+#include "common.glslinc"
+
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, r32ui) uniform restrict readonly uimage2D world;
+layout(set = 0, binding = 2, rgba8) uniform restrict writeonly image2D color_out;
+
+struct Agent {
+	vec2 pos;
+	vec2 dir;
+	float hp;
+	uint kind;
+	uint seed;
+	uint variant;
+};
+layout(set = 0, binding = 3, std430) restrict readonly buffer Agents {
+	Agent agents[];
+};
+layout(set = 0, binding = 4, std430) restrict buffer Damage {
+	uint damage[];
+};
+layout(set = 0, binding = 5, std430) restrict readonly buffer BinCounts {
+	uint bin_counts[];
+};
+layout(set = 0, binding = 6, std430) restrict readonly buffer BinItems {
+	uint bin_items[];
+};
+// XP per turret slot in hundredths; the turrets pass moves it into the record next tick.
+layout(set = 0, binding = 11, std430) restrict buffer XpGain {
+	uint xp_gain[];
+};
+layout(set = 0, binding = 15, std430) restrict readonly buffer Variants {
+	uint spawn_counts[VARIANT_SLOTS];
+	Variant variants[];
+};
+layout(set = 0, binding = 23, std430) restrict buffer AgentStatus {
+	uint agent_status[];
+};
+layout(set = 0, binding = 24, std430) restrict buffer Bullets {
+	uint bullet_head;
+	uint bullet_pad[3];
+	Bullet bullets[];
+};
+
+layout(push_constant, std430) uniform Params {
+	ivec2 world_size;
+	uint bins;
+	uint bin_px;
+	uint bin_cap;
+	uint frame;
+	float dt;
+	uint frozen; // 1 = the game is paused: only draw.
+} p;
+
+#include "hit.glslinc"
+
+// How close (px) a bullet's path must pass an enemy's center to hit it, on top of half its body.
+const float HIT_RADIUS = 0.6;
+const vec3 TRACER_HEAD = vec3(1.0, 0.95, 0.65);
+const vec3 TRACER_TAIL = vec3(0.75, 0.5, 0.2);
+
+bool inside(ivec2 g) {
+	return all(greaterThanEqual(g, ivec2(0))) && all(lessThan(g, p.world_size));
+}
+
+void plot(ivec2 q, vec3 col) {
+	if (inside(q)) {
+		imageStore(color_out, q, vec4(col, TAG_GLOW));
+	}
+}
+
+float body_reach(Agent a) {
+	return 0.5 * float(body_size(variants[a.variant]));
+}
+
+// How far along [param from]..[param to] (0..1) the path first passes agent [param ai] close
+// enough to hit it, or 2.0 when it doesn't.
+float hit_along(uint ai, vec2 from, vec2 to) {
+	Agent a = agents[ai];
+	if (a.hp <= 0.0) {
+		return 2.0;
+	}
+	vec2 ab = to - from;
+	float t = clamp(dot(a.pos - from, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
+	return distance(a.pos, from + ab * t) < HIT_RADIUS + body_reach(a) ? t : 2.0;
+}
+
+void main() {
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= BULLET_SLOTS) {
+		return;
+	}
+	Bullet b = bullets[i];
+	if (b.life == 0u) {
+		return;
+	}
+	if (p.frozen != 0u) {
+		plot(ivec2(b.pos), TRACER_HEAD);
+		return;
+	}
+	vec2 from = b.pos;
+	vec2 to = from + b.vel * p.dt;
+	// Rock (or the map edge) on the way: the path ends at the first solid pixel.
+	float stop = 1.0;
+	bool hit_rock = false;
+	int steps = int(ceil(distance(from, to)));
+	for (int s = 1; s <= steps; s++) {
+		float t = float(s) / float(steps);
+		ivec2 g = ivec2(mix(from, to, t));
+		if (!inside(g) || is_solid(mat_of(imageLoad(world, g).r))) {
+			stop = t;
+			hit_rock = true;
+			break;
+		}
+	}
+	to = mix(from, to, stop);
+	// The first enemy along the path: the bins the path's box touches, then the bosses.
+	uint best = 0xFFFFFFFFu;
+	float best_t = 2.0;
+	int bin_px = int(p.bin_px);
+	float pad = HIT_RADIUS + 1.0;
+	ivec2 lo = clamp(ivec2(min(from, to) - pad) / bin_px, ivec2(0), ivec2(int(p.bins) - 1));
+	ivec2 hi = clamp(ivec2(max(from, to) + pad) / bin_px, ivec2(0), ivec2(int(p.bins) - 1));
+	for (int by = lo.y; by <= hi.y; by++) {
+		for (int bx = lo.x; bx <= hi.x; bx++) {
+			uint bin = uint(by) * p.bins + uint(bx);
+			uint n = min(bin_counts[bin], p.bin_cap);
+			for (uint k = 0u; k < n; k++) {
+				uint ai = bin_items[bin * p.bin_cap + k];
+				float t = hit_along(ai, from, to);
+				if (t < best_t) {
+					best_t = t;
+					best = ai;
+				}
+			}
+		}
+	}
+	uint bosses = min(bin_counts[p.bins * p.bins], BOSS_SLOTS);
+	for (uint k = 0u; k < bosses; k++) {
+		uint ai = bin_counts[p.bins * p.bins + 1u + k];
+		float t = hit_along(ai, from, to);
+		if (t < best_t) {
+			best_t = t;
+			best = ai;
+		}
+	}
+	if (best != 0xFFFFFFFFu) {
+		shot_element = b.element;
+		float xp = hit(best, b.damage, DT_BLUDGEON, agents[best].hp);
+		atomicAdd(xp_gain[b.owner], uint(xp * 100.0));
+		plot(ivec2(mix(from, to, best_t)), vec3(1.0)); // Spark where it hit.
+		b.life = 0u;
+	} else if (hit_rock) {
+		plot(ivec2(to), TRACER_TAIL); // Spark on the rock face.
+		b.life = 0u;
+	} else {
+		b.pos = to;
+		b.life -= 1u;
+		// A two-pixel tracer: bright head, dim tail.
+		plot(ivec2(to - normalize(b.vel) * 1.5), TRACER_TAIL);
+		plot(ivec2(to), TRACER_HEAD);
+	}
+	bullets[i] = b;
+}

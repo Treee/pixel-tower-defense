@@ -17,6 +17,8 @@ var _turrets: int = 0
 var _world_size: int = 0
 var _brush_name: String = ""
 var _brush_radius: int = 0
+## A scene's own line of switches under the controls (the perf scene: bullets, spiral kind).
+var _extra: String = ""
 var _since_refresh: float = 0.0
 ## Per-wave tuning lines (the game sets these; the perf scene leaves them empty).
 var _report: PackedStringArray = PackedStringArray()
@@ -50,6 +52,11 @@ func set_info(agents: int, turrets: int, world_size: int, brush_name: String, br
 	_refresh()
 
 
+func set_extra(text: String) -> void:
+	_extra = text
+	_refresh()
+
+
 ## Shows a per-wave tuning readout under the stats, one line per wave.
 func set_report(lines: PackedStringArray) -> void:
 	_report = lines
@@ -79,5 +86,7 @@ func _refresh() -> void:
 		"WASD pan · wheel zoom · LMB paint · RMB wall · Q/E brush · [ ] size",
 		"= / - agents x2 · . / , turrets x2 · F flow view · R new world",
 	])
+	if not _extra.is_empty():
+		stats_label.text += "\n" + _extra
 	if not _report.is_empty():
 		stats_label.text += "\n\nWaves (enemies, HP | kills, core | fight, turrets | economy):\n" + "\n".join(_report)

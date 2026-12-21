@@ -86,6 +86,7 @@ const SHADER_MASKS: RDShaderFile = preload("res://prototype/perf/shaders/masks.g
 const SHADER_LIGHT: RDShaderFile = preload("res://prototype/perf/shaders/light.glsl")
 const SHADER_LIGHT_MAP: RDShaderFile = preload("res://prototype/perf/shaders/light_map.glsl")
 const SHADER_PROBE: RDShaderFile = preload("res://prototype/perf/shaders/probe.glsl")
+const SHADER_BULLETS: RDShaderFile = preload("res://prototype/perf/shaders/bullets.glsl")
 ## World pixels per light map cell (CELL in light_map.glsl).
 const LIGHT_MAP_CELL: int = 4
 
@@ -117,6 +118,10 @@ const BLAST_SLOTS: int = 128
 const BOSS_SLOTS: int = 16
 ## Flying debris particles in the ring (DEBRIS_SLOTS in common.glslinc), 32 bytes each.
 const DEBRIS_SLOTS: int = 16384
+## Bullets in flight at most (a ring: past this the oldest are overwritten). Kept in step with
+## BULLET_SLOTS and the Bullet record in common.glslinc.
+const BULLET_SLOTS: int = 65536
+const BULLET_BYTES: int = 32
 ## The enemy variant table's spawnable slots (VARIANT_SLOTS in common.glslinc): two waves'
 ## worth (WAVE_SLOTS), then the dens' hordes, DEN_GROUPS groups of DEN_GROUP_SIZE variants,
 ## then one boss slot per den (DEN_BOSS_BASE + den index).
@@ -157,6 +162,10 @@ const TURRET_NONE: int = 255
 const INF_DIST: float = 1.0e9
 const TIMESTAMP_START: String = "pixel_world_start"
 const TIMESTAMP_END: String = "pixel_world_end"
+# With time_passes: where the turret pass, the bullets pass and the lighting start.
+const TIMESTAMP_TURRETS: String = "pixel_world_turrets"
+const TIMESTAMP_BULLETS: String = "pixel_world_bullets"
+const TIMESTAMP_LIGHT: String = "pixel_world_light"
 ## Per-tick counters (see Stats in agents.glsl): 7 plain ones, nests destroyed and placed, a
 ## position per nest slot, structures hit, structures open (STAT_STRUCTURES_* in
 ## common.glslinc) and essence picked up (STAT_ESSENCE).
@@ -268,6 +277,22 @@ var turret_range_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
 @export var auto_respawn: bool = true
 ## Perf-test mode: [member turret_count] turrets on a spiral. Off = turrets from [method set_turret].
 @export var use_turret_spiral: bool = true
+## Perf spiral: every turret this kind (0 Riveter, 1 Drill, 2 Charge, 3 Emitter); -1 mixes them.
+@export_range(-1, 3) var spiral_kind: int = -1:
+	set(value):
+		spiral_kind = value
+		_turrets_dirty = true
+## Perf: time the turret and bullets passes on their own (pass_ms). Splits the tick's compute
+## list in three, which costs a little itself.
+@export var time_passes: bool = false
+## With time_passes: GPU ms of the turrets and bullets passes, averaged over about a second.
+var pass_ms: Dictionary[String, float] = {}
+## Prototype (2026-12-21): guns fire flying bullets (bullets.glsl) instead of hitting at once.
+@export var bullets: bool = false:
+	set(value):
+		if bullets and not value:
+			_clear_bullets = true # Bullets in flight would otherwise hang in the air.
+		bullets = value
 ## Multiplies fire and acid damage to buildings; set from each wave's HP scale (set_variants).
 @export var hazard_scale: float = 1.0
 
@@ -346,6 +371,7 @@ var _element_pending: Array[Array] = []
 var _status_writes: Array[Vector3] = []
 # Buildings were placed, moved or removed: the occupancy image is restamped on the next tick.
 var _occupancy_dirty: bool = false
+var _clear_bullets: bool = false
 # Uploaded deliveries and repairs the last readback may not include yet:
 # [tick id, slot, Vector4 change (ammo, ore, 0, wear)].
 var _ammo_pending: Array[Array] = []
@@ -452,6 +478,9 @@ var _xp_gain_buf: RID
 var _blasts_buf: RID
 # Flying debris (a ring the agents pass fills; debris.glsl moves and lands it).
 var _debris_buf: RID
+var _bullets_buf: RID
+var _p_bullets: RID
+var _set_bullets: RID
 # Building footprints (slot + 1 per pixel) and the damage enemies bite into each building.
 var _occupancy_tex: RID
 var _building_damage_buf: RID
@@ -568,6 +597,8 @@ class TickInput:
 	var element_writes: Dictionary[int, int]
 	var element_adds: Dictionary[int, float]
 	var status_writes: Array[Vector3]
+	var bullets: bool
+	var clear_bullets: bool
 
 
 func _ready() -> void:
@@ -665,6 +696,9 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	tick.sight = fog_of_war or sight_read.get_connections().size() > 0
 	tick.occupancy_dirty = _occupancy_dirty
 	_occupancy_dirty = false
+	tick.bullets = bullets
+	tick.clear_bullets = _clear_bullets
+	_clear_bullets = false
 	tick.probe = probing or probe_follow >= 0
 	tick.probe_at = probe_at
 	tick.probe_follow = probe_follow
@@ -765,6 +799,16 @@ func debug_debris_totals() -> Dictionary[String, int]:
 					totals["essence_units"] += pile
 			totals["biggest"] = maxi(totals["biggest"], pile)
 	return totals
+
+
+## Bullets in flight (sync readback; perf tests and playtests only).
+func debug_bullet_count() -> int:
+	var data: PackedByteArray = _rd.buffer_get_data(_bullets_buf, 16, BULLET_SLOTS * BULLET_BYTES)
+	var flying: int = 0
+	for i: int in BULLET_SLOTS:
+		if data.decode_u32(i * BULLET_BYTES + 20) > 0:
+			flying += 1
+	return flying
 
 
 ## Queues a filled circle of [param material] (a PixelMaterial id) at world pixel [param center].
@@ -1220,6 +1264,7 @@ func _init_gpu() -> void:
 	_xp_gain_buf = _zero_buffer(max_turrets * 4)
 	_blasts_buf = _zero_buffer(32 + BLAST_SLOTS * 32)
 	_debris_buf = _zero_buffer(16 + DEBRIS_SLOTS * 32)
+	_bullets_buf = _zero_buffer(16 + BULLET_SLOTS * BULLET_BYTES)
 	_variants_buf = _zero_buffer(VARIANT_HEADER + (VARIANT_SLOTS + STRUCTURE_SLOTS) * VARIANT_BYTES)
 	_cave_buf = _zero_buffer(MAX_CAVE_SHAPES * CaveLayout.SHAPE_BYTES)
 	# Until the game loads a wave's variants, slots 0-3 hold the plain kinds (the perf scene's
@@ -1337,7 +1382,14 @@ func _init_gpu() -> void:
 		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
 		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(7, _turrets_buf), _image(8, _height_tex),
 		_image(9, _vis_tex), _buffer(11, _xp_gain_buf), _buffer(13, _blasts_buf), _buffer(15, _variants_buf),
-		_buffer(12, _building_damage_buf), _buffer(17, _status_buf), _buffer(22, _stats_buf), _buffer(23, _agent_status_buf)])
+		_buffer(12, _building_damage_buf), _buffer(17, _status_buf), _buffer(22, _stats_buf), _buffer(23, _agent_status_buf),
+		_buffer(24, _bullets_buf)])
+	var bullets_shader: RID = _make_shader(SHADER_BULLETS)
+	_p_bullets = _rd.compute_pipeline_create(bullets_shader)
+	_set_bullets = _make_set(bullets_shader, [
+		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
+		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(11, _xp_gain_buf), _buffer(15, _variants_buf),
+		_buffer(23, _agent_status_buf), _buffer(24, _bullets_buf)])
 	_set_fog = _make_set(fog_shader, [_image(0, _height_tex), _buffer(1, _turrets_buf), _image(2, _vis_build_tex),
 		_image(3, _world_tex)])
 
@@ -1398,6 +1450,8 @@ func _gpu_frame(tick: TickInput) -> void:
 		repair_bytes.resize(4)
 		repair_bytes.encode_s32(0, -roundi(tick.repairs[slot] * 1000.0))
 		_rd.buffer_update(_building_damage_buf, slot * 4, 4, repair_bytes)
+	if tick.clear_bullets:
+		_rd.buffer_clear(_bullets_buf, 0, 16 + BULLET_SLOTS * BULLET_BYTES)
 	if tick.occupancy_dirty:
 		_rd.texture_clear(_occupancy_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	for slot: int in tick.structure_writes:
@@ -1459,12 +1513,22 @@ func _gpu_frame(tick: TickInput) -> void:
 		ceili(DEBRIS_SLOTS / 64.0), 1)
 	if use_turret_spiral and tick.reset_turrets and tick.turrets > 0:
 		var spacing: float = minf(6.0, ws * 0.48 / sqrt(tick.turrets + 30.0))
-		_dispatch(list, _p_turret_init, _set_turret_init, _push([ws, ws, tick.turrets, world_seed, spacing]),
+		_dispatch(list, _p_turret_init, _set_turret_init, _push([ws, ws, tick.turrets, world_seed, spacing, spiral_kind]),
 			ceili(tick.turrets / 256.0), 1)
+	if time_passes:
+		list = _split_list(list, TIMESTAMP_TURRETS)
 	if tick.turrets > 0:
 		_dispatch(list, _p_turrets, _set_turrets, _push([ws, ws, bins, bin_px, bin_cap, tick.turrets, _frame, tick.dt,
-			int(line_of_sight), int(tick.view_only), hazard_scale, magazine_scale] + turret_damage_scale + turret_rate_scale + turret_range_scale + [int(not use_turret_spiral)]),
+			int(line_of_sight), int(tick.view_only), hazard_scale, magazine_scale] + turret_damage_scale + turret_rate_scale + turret_range_scale + [int(not use_turret_spiral) | (2 if tick.bullets else 0)]),
 			ceili(tick.turrets / 64.0), 1)
+	if time_passes:
+		list = _split_list(list, TIMESTAMP_BULLETS)
+	# Bullets fly after the turrets fired this tick's, and are drawn before the picture is lit.
+	if tick.bullets:
+		_dispatch(list, _p_bullets, _set_bullets, _push([ws, ws, bins, bin_px, bin_cap, _frame, tick.dt, int(tick.view_only)]),
+			ceili(BULLET_SLOTS / 64.0), 1)
+	if time_passes:
+		list = _split_list(list, TIMESTAMP_LIGHT)
 	# Light the finished picture (or copy it through when lighting is off). First the light map:
 	# gather what glows, blur it across, then down.
 	var map_size: int = ceili(ws / float(LIGHT_MAP_CELL))
@@ -1765,12 +1829,20 @@ func _report_gpu_time() -> void:
 		return
 	var start_ns: int = -1
 	var end_ns: int = -1
+	var marks: Dictionary[String, int] = {}
 	for i: int in _rd.get_captured_timestamps_count():
 		var timestamp_name: String = _rd.get_captured_timestamp_name(i)
 		if timestamp_name == TIMESTAMP_START:
 			start_ns = _rd.get_captured_timestamp_gpu_time(i)
 		elif timestamp_name == TIMESTAMP_END:
 			end_ns = _rd.get_captured_timestamp_gpu_time(i)
+		elif timestamp_name in [TIMESTAMP_TURRETS, TIMESTAMP_BULLETS, TIMESTAMP_LIGHT]:
+			marks[timestamp_name] = _rd.get_captured_timestamp_gpu_time(i)
+	if marks.size() == 3:
+		_set_pass_ms.call_deferred({
+			"turrets": (marks[TIMESTAMP_BULLETS] - marks[TIMESTAMP_TURRETS]) / 1.0e6,
+			"bullets": (marks[TIMESTAMP_LIGHT] - marks[TIMESTAMP_BULLETS]) / 1.0e6,
+		} as Dictionary[String, float])
 	if start_ns >= 0 and end_ns >= start_ns:
 		gpu_time_measured.emit.call_deferred((end_ns - start_ns) / 1.0e6)
 
@@ -1782,7 +1854,7 @@ func _free_gpu() -> void:
 	for shader: RID in _shaders:
 		_rd.free_rid(shader)
 	for rid: RID in [_world_tex, _height_tex, _color_tex, _lit_tex, _light_map_a, _light_map_b, _cost_tex, _dist_a, _dist_b, _sap_cost_tex, _sap_dist_a, _sap_dist_b, _fly_cost_tex, _fly_dist_a, _fly_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
-			_xp_gain_buf, _blasts_buf, _debris_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
+			_xp_gain_buf, _blasts_buf, _debris_buf, _bullets_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
 			_occupancy_tex, _building_damage_buf, _status_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf]:
 		if rid.is_valid():
 			_rd.free_rid(rid)
@@ -1844,6 +1916,18 @@ func _dispatch(list: int, pipeline: RID, uniform_set: RID, push: PackedByteArray
 	_rd.compute_list_set_push_constant(list, push, push.size())
 	_rd.compute_list_dispatch(list, groups_x, groups_y, 1)
 	_rd.compute_list_add_barrier(list)
+
+
+# Ends compute list [param list], captures timestamp [param mark_name] and begins the next.
+func _split_list(list: int, mark_name: String) -> int:
+	_rd.compute_list_end()
+	_rd.capture_timestamp(mark_name)
+	return _rd.compute_list_begin()
+
+
+func _set_pass_ms(times: Dictionary[String, float]) -> void:
+	for key: String in times:
+		pass_ms[key] = lerpf(pass_ms.get(key, times[key]), times[key], 0.02) # ~1 s window at 60 ticks.
 
 
 ## Packs ints and floats as 4-byte push-constant values, padded to a multiple of 16 bytes.

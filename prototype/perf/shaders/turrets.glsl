@@ -30,11 +30,6 @@ layout(set = 0, binding = 15, std430) restrict readonly buffer Variants {
 	uint spawn_counts[VARIANT_SLOTS];
 	Variant variants[];
 };
-// Damage types (the columns of Variant.resist), one per turret kind: gun bludgeon, railgun
-// pierce, mortar blast (applied in the agents pass), pulse area.
-#define DT_BLUDGEON 0
-#define DT_PIERCE 1
-#define DT_AREA 3
 layout(set = 0, binding = 4, std430) restrict buffer Damage {
 	uint damage[];
 };
@@ -103,8 +98,20 @@ layout(push_constant, std430) uniform Params {
 	float damage_scale[5];
 	float rate_scale[5];
 	float range_scale[5];
-	uint dig; // 1 = idle turrets dig marked rock (off in the perf spiral).
+	uint flags; // TF_DIG: idle turrets dig marked rock (off in the perf spiral); TF_BULLETS: guns fire bullets.
 } p;
+#define TF_DIG 1u
+#define TF_BULLETS 2u
+
+// Bullets (prototype, 2026-12-21): with TF_BULLETS a gun puts a bullet in this ring instead of
+// hitting at once; bullets.glsl flies it and hits what it meets.
+layout(set = 0, binding = 24, std430) restrict buffer Bullets {
+	uint bullet_head;
+	uint bullet_pad[3];
+	Bullet bullets[];
+};
+
+#include "hit.glslinc"
 
 float height_at(ivec2 q) {
 	return imageLoad(height, clamp(q, ivec2(0), p.world_size - 1)).r;
@@ -168,18 +175,7 @@ void draw_line(vec2 a, vec2 b, vec3 col) {
 	}
 }
 
-// --- Status and elements (user, 2026-12-21; build order step 2) ---------------------------
-// The element of the turret firing now (its record's element field; 0 = plain shots). Each
-// element's hit leaves a status (a refinery's aura gives Fire charges, step 3; the debug
-// panel gives any element): fire burns a dry enemy, frost chills and freezes a wet one, acid
-// corrodes, poison poisons; lightning hits a wet enemy LIGHTNING_WET times as hard.
-uint shot_element = 0u;
-const float FIRE_BURN_SECONDS = 2.0;
-const float FROST_CHILL_SECONDS = 2.0;
-const float FROST_FREEZE_SECONDS = 1.5;
-const float ACID_CORRODE_SECONDS = 3.0;
-const float POISON_SECONDS = 3.0;
-const float LIGHTNING_WET = 1.5;
+// --- Status and elements: the hit helpers are in hit.glslinc ---------------------------------
 // The tint of a turret's center pixel while its shots carry an element (EL_* order).
 const vec3 ELEMENT_TINT[6] = vec3[6](vec3(1.0), vec3(1.0, 0.4, 0.1), vec3(0.6, 0.85, 1.0),
 	vec3(1.0, 1.0, 0.6), vec3(0.4, 1.0, 0.3), vec3(0.6, 0.9, 0.2));
@@ -188,55 +184,6 @@ void spend_element(inout Turret t) {
 	if (shot_element != 0u) {
 		t.element_shots = max(t.element_shots - 1.0, 0.0);
 	}
-}
-
-bool agent_has(uint ai, uint k) {
-	return agent_status[ai * AGENT_STATUS_WORDS + k] > 0u;
-}
-// Gives agent [param ai] status [param k] for at least [param seconds].
-void give_status(uint ai, uint k, float seconds) {
-	atomicMax(agent_status[ai * AGENT_STATUS_WORDS + k], uint(ceil(seconds / max(p.dt, 1e-4))));
-}
-// Pushes agent [param ai] by [param by] pixels on its next move (pushes from several turrets add up).
-void push_agent(uint ai, vec2 by) {
-	uint at = ai * AGENT_STATUS_WORDS + ST_PUSH;
-	atomicAdd(agent_status[at], uint(int(by.x * 1000.0)));
-	atomicAdd(agent_status[at + 1u], uint(int(by.y * 1000.0)));
-}
-// What the current shot's element does to agent [param ai] besides the damage; returns the
-// damage multiplier.
-float element_hit(uint ai) {
-	bool wet_now = agent_has(ai, ST_WET);
-	if (shot_element == EL_FIRE && !wet_now) {
-		give_status(ai, ST_BURNING, FIRE_BURN_SECONDS);
-	} else if (shot_element == EL_FROST) {
-		give_status(ai, wet_now ? ST_FROZEN : ST_CHILLED, wet_now ? FROST_FREEZE_SECONDS : FROST_CHILL_SECONDS);
-	} else if (shot_element == EL_ACID) {
-		give_status(ai, ST_CORRODED, ACID_CORRODE_SECONDS);
-	} else if (shot_element == EL_POISON) {
-		give_status(ai, ST_POISONED, POISON_SECONDS);
-	} else if (shot_element == EL_ELECTRIC && wet_now) {
-		return LIGHTNING_WET;
-	}
-	return 1.0;
-}
-
-// Damages an agent with [param hp] left by [param amount] of damage type [param dt] (scaled by
-// its variant's resist), with the shot's element (element_hit); returns the XP it earns (the
-// damage dealt, capped at hp).
-float hit(uint agent_index, float amount, int dt, float hp) {
-	float dealt = amount * variants[agents[agent_index].variant].resist[dt];
-	if (shot_element != 0u) {
-		dealt *= element_hit(agent_index);
-	}
-	atomicAdd(damage[agent_index], uint(dealt * 1000.0));
-	return clamp(hp, 0.0, dealt);
-}
-
-float segment_distance(vec2 q, vec2 a, vec2 b) {
-	vec2 ab = b - a;
-	float t = clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
-	return distance(q, a + ab * t);
 }
 
 // Wears stone or ore cell [param q] (read as [param c]) by [param amount] damage (rock_wear),
@@ -415,6 +362,27 @@ uint boss_at(uint i) {
 // How far inside an agent's body its edge is: bosses are in range once their edge is.
 float body_reach(Agent a) {
 	return 0.5 * float(body_size(variants[a.variant]));
+}
+
+// Radians either side of the aim a bullet may stray.
+const float BULLET_SPREAD = 0.04;
+// Turret [param idx] at [param from] fires a bullet at agent [param target]: aimed where the
+// target will be when the bullet arrives if it keeps its heading and speed (statuses and
+// slopes aren't counted, so a slowed or turning enemy may be missed), with a little spread.
+// It flies a bit past [param reach], then drops. Returns the direction it flies.
+vec2 fire_bullet(uint idx, vec2 from, uint target, float amount, float reach, uint h) {
+	Agent a = agents[target];
+	Variant v = variants[a.variant];
+	// Nests and dens keep other things in dir; still enemies don't move.
+	bool moves = !is_nest(v) && !is_den(v) && ((v.size >> 16) & VF_STILL) == 0u;
+	vec2 lead = moves ? a.dir * v.speed * (distance(a.pos, from) / BULLET_SPEED) : vec2(0.0);
+	vec2 d = normalize(a.pos + lead - from + vec2(1e-5));
+	float ang = (rand01(hash(h + 17u)) * 2.0 - 1.0) * BULLET_SPREAD;
+	d = vec2(d.x * cos(ang) - d.y * sin(ang), d.x * sin(ang) + d.y * cos(ang));
+	uint life = uint(ceil(reach * 1.2 / (BULLET_SPEED * max(p.dt, 1e-4))));
+	uint slot = atomicAdd(bullet_head, 1u) % BULLET_SLOTS;
+	bullets[slot] = Bullet(from + d * 2.5, d * BULLET_SPEED, amount, life, idx, shot_element);
+	return d;
 }
 
 // One candidate for a turret's target: replaces the best so far if it's targetable, in range
@@ -715,7 +683,7 @@ void main() {
 		}
 		// No one in range: crack marked rock around it, or wait a moment before scanning again
 		// (idle scans dominate the cost).
-		bool dug = hits == 0u && p.dig != 0u && pulse_dig(t, T_DAMAGE[T_PULSE] * damage_scale);
+		bool dug = hits == 0u && (p.flags & TF_DIG) != 0u && pulse_dig(t, T_DAMAGE[T_PULSE] * damage_scale);
 		t.timer = hits > 0u || dug ? cooldown : IDLE_RETRY * (0.75 + 0.5 * rand01(h));
 		if (hits > 0u) {
 			spend_element(t);
@@ -767,7 +735,7 @@ void main() {
 	}
 	if (best == 0xFFFFFFFFu) {
 		// Nothing in range: dig marked rock if there is a face in reach, else rescan shortly.
-		if (p.dig != 0u && dig_shot(t, idx, own_h, damage_scale, cooldown)) {
+		if ((p.flags & TF_DIG) != 0u && dig_shot(t, idx, own_h, damage_scale, cooldown)) {
 			t.timer = cooldown * (0.9 + 0.2 * rand01(h));
 			t.ammo -= 1.0;
 		} else {
@@ -785,8 +753,15 @@ void main() {
 	spend_element(t);
 
 	if (t.kind == T_GUN) {
-		t.xp += hit(best, T_DAMAGE[T_GUN] * damage_scale * best_factor, DT_BLUDGEON, best_hp);
-		draw_line(t.pos, target, vec3(1.0, 0.95, 0.6));
+		float amount = T_DAMAGE[T_GUN] * damage_scale * best_factor;
+		if ((p.flags & TF_BULLETS) != 0u) {
+			// The bullet earns its XP when it lands (bullets.glsl, through xp_gain).
+			vec2 d = fire_bullet(idx, t.pos, best, amount, t.range * best_factor, h);
+			plot(ivec2(t.pos + d * 3.0), vec3(1.0, 0.95, 0.6)); // Muzzle flash.
+		} else {
+			t.xp += hit(best, amount, DT_BLUDGEON, best_hp);
+			draw_line(t.pos, target, vec3(1.0, 0.95, 0.6));
+		}
 	} else if (t.kind == T_RAIL) {
 		// Drill: a pulse of its beam. Held on the same target the beam ramps up (DRILL_RAMP_MAX
 		// after DRILL_RAMP_TIME); a new target starts over. The beam runs level past the target

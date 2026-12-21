@@ -6,6 +6,9 @@ const BRUSHES: Array[int] = [
 	PixelMaterial.EXPLOSIVE, PixelMaterial.STONE, PixelMaterial.EMPTY,
 ]
 
+## Spiral kinds in GpuWorld.spiral_kind order.
+const SPIRAL_KIND_NAMES: Array[String] = ["all Riveters", "all Drills", "all Charges", "all Emitters"]
+
 @export var pan_speed: float = 900.0
 @export var zoom_step: float = 1.15
 @export var min_zoom: float = 0.1
@@ -75,6 +78,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		gpu_world.show_flow = not gpu_world.show_flow
 	elif event.is_action_pressed("regenerate"):
 		gpu_world.regenerate(randi())
+	elif event.is_action_pressed("toggle_bullets"):
+		gpu_world.bullets = not gpu_world.bullets
+	elif event.is_action_pressed("spiral_kind_next"):
+		# Mixed, then one kind at a time (Riveters alone are the bullets' worst case).
+		gpu_world.spiral_kind = (gpu_world.spiral_kind + 2) % 5 - 1
 	else:
 		return
 	_refresh_overlay()
@@ -91,3 +99,6 @@ func _on_max_fps_changed(fps: int) -> void:
 func _refresh_overlay() -> void:
 	overlay.set_info(gpu_world.agent_count, gpu_world.turret_count, gpu_world.world_size,
 		PixelMaterial.NAMES[BRUSHES[_brush_index]], _brush_radius)
+	var kind_name: String = "mixed" if gpu_world.spiral_kind < 0 else SPIRAL_KIND_NAMES[gpu_world.spiral_kind]
+	overlay.set_extra("Guns fire %s (P) · turrets %s (K)" % [
+		"bullets" if gpu_world.bullets else "instant hits", kind_name])

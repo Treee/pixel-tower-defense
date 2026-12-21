@@ -1,0 +1,73 @@
+// Hitting enemies: damage by resist, element statuses, pushes. Shared by the turrets pass and
+// the bullets pass (bullets.glsl), which both declare before including this: the Agents
+// buffer (agents[], with .variant), Variants (variants[]), Damage (damage[]), AgentStatus
+// (agent_status[]) and a push constant block p with dt.
+//
+// --- Status and elements (user, 2026-12-21; build order step 2) ---------------------------
+// The element of the shot being applied now (a turret's record element field, or the one a
+// bullet carries; 0 = plain shots). Each element's hit leaves a status (a refinery's aura
+// gives Fire charges, step 3; the debug panel gives any element): fire burns a dry enemy,
+// frost chills and freezes a wet one, acid corrodes, poison poisons; lightning hits a wet
+// enemy LIGHTNING_WET times as hard.
+uint shot_element = 0u;
+const float FIRE_BURN_SECONDS = 2.0;
+const float FROST_CHILL_SECONDS = 2.0;
+const float FROST_FREEZE_SECONDS = 1.5;
+const float ACID_CORRODE_SECONDS = 3.0;
+const float POISON_SECONDS = 3.0;
+const float LIGHTNING_WET = 1.5;
+
+// Damage types (the columns of Variant.resist), one per turret kind: gun bludgeon, railgun
+// pierce, mortar blast (applied in the agents pass), pulse area.
+#define DT_BLUDGEON 0
+#define DT_PIERCE 1
+#define DT_AREA 3
+
+bool agent_has(uint ai, uint k) {
+	return agent_status[ai * AGENT_STATUS_WORDS + k] > 0u;
+}
+// Gives agent [param ai] status [param k] for at least [param seconds].
+void give_status(uint ai, uint k, float seconds) {
+	atomicMax(agent_status[ai * AGENT_STATUS_WORDS + k], uint(ceil(seconds / max(p.dt, 1e-4))));
+}
+// Pushes agent [param ai] by [param by] pixels on its next move (pushes from several turrets add up).
+void push_agent(uint ai, vec2 by) {
+	uint at = ai * AGENT_STATUS_WORDS + ST_PUSH;
+	atomicAdd(agent_status[at], uint(int(by.x * 1000.0)));
+	atomicAdd(agent_status[at + 1u], uint(int(by.y * 1000.0)));
+}
+// What the current shot's element does to agent [param ai] besides the damage; returns the
+// damage multiplier.
+float element_hit(uint ai) {
+	bool wet_now = agent_has(ai, ST_WET);
+	if (shot_element == EL_FIRE && !wet_now) {
+		give_status(ai, ST_BURNING, FIRE_BURN_SECONDS);
+	} else if (shot_element == EL_FROST) {
+		give_status(ai, wet_now ? ST_FROZEN : ST_CHILLED, wet_now ? FROST_FREEZE_SECONDS : FROST_CHILL_SECONDS);
+	} else if (shot_element == EL_ACID) {
+		give_status(ai, ST_CORRODED, ACID_CORRODE_SECONDS);
+	} else if (shot_element == EL_POISON) {
+		give_status(ai, ST_POISONED, POISON_SECONDS);
+	} else if (shot_element == EL_ELECTRIC && wet_now) {
+		return LIGHTNING_WET;
+	}
+	return 1.0;
+}
+
+// Damages an agent with [param hp] left by [param amount] of damage type [param dt] (scaled by
+// its variant's resist), with the shot's element (element_hit); returns the XP it earns (the
+// damage dealt, capped at hp).
+float hit(uint agent_index, float amount, int dt, float hp) {
+	float dealt = amount * variants[agents[agent_index].variant].resist[dt];
+	if (shot_element != 0u) {
+		dealt *= element_hit(agent_index);
+	}
+	atomicAdd(damage[agent_index], uint(dealt * 1000.0));
+	return clamp(hp, 0.0, dealt);
+}
+
+float segment_distance(vec2 q, vec2 a, vec2 b) {
+	vec2 ab = b - a;
+	float t = clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
+	return distance(q, a + ab * t);
+}
