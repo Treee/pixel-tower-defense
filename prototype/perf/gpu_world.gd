@@ -87,6 +87,9 @@ const SHADER_PROBE: RDShaderFile = preload("res://prototype/perf/shaders/probe.g
 const LIGHT_MAP_CELL: int = 4
 
 const AGENT_BYTES: int = 32
+## Enemy status words per agent (AGENT_STATUS_WORDS in common.glslinc): a tick count per
+## StatusCatalog status, then this tick's push (x, y).
+const AGENT_STATUS_WORDS: int = 8
 const TURRET_BYTES: int = 80
 ## Byte offsets in a turret record (see turret_common.glslinc): the two stores (ammo, ore)
 ## side by side, then their pending deliveries side by side.
@@ -97,9 +100,10 @@ const MAGAZINE_OFFSET: int = 48
 ## A building's wear (damage taken) and the wear that wrecks it.
 const WEAR_OFFSET: int = 52
 const MAX_HP_OFFSET: int = 56
-## A turret's XP (damage dealt). After it (64-79): the Drill's held target and ramp, an element
-## field for step 2 and a spare; set_turret leaves them zero.
+## A turret's XP (damage dealt). After it (64-79): the Drill's held target and ramp, the
+## element its shots carry and a spare; set_turret leaves target and ramp zero.
 const XP_OFFSET: int = 60
+const ELEMENT_OFFSET: int = 72
 ## Entries in the mortar blast ring (BLAST_SLOTS in common.glslinc).
 const BLAST_SLOTS: int = 128
 ## Bosses' own target list after the bin counts: a count plus this many agent indexes
@@ -323,6 +327,13 @@ var _placed_turrets: int = 0
 var _ammo_adds: Dictionary[int, Vector2] = {}
 # Repairs waiting for the next tick's upload: slot -> HP of wear taken off.
 var _repairs: Dictionary[int, float] = {}
+# The element each turret slot's shots carry (ElementCatalog ids; missing = plain). Kept on
+# the CPU so a moved turret keeps it.
+var _turret_elements: Dictionary[int, int] = {}
+# Element changes waiting for the next tick's upload: slot -> element.
+var _element_writes: Dictionary[int, int] = {}
+# Status timers to set on the next tick (tests, debug): Vector3(agent, status, seconds).
+var _status_writes: Array[Vector3] = []
 # Buildings were placed, moved or removed: the occupancy image is restamped on the next tick.
 var _occupancy_dirty: bool = false
 # Uploaded deliveries and repairs the last readback may not include yet:
@@ -436,6 +447,8 @@ var _occupancy_tex: RID
 var _building_damage_buf: RID
 # Per slot: the frame until which it is chilled (frost aura), and until which it is dark (EMP).
 var _status_buf: RID
+# Per agent: its status timers and push (AGENT_STATUS_WORDS words).
+var _agent_status_buf: RID
 var _p_occupancy: RID
 var _set_occupancy: RID
 var _masks_buf: RID
@@ -542,6 +555,8 @@ class TickInput:
 	var probe_at: Vector2
 	var probe_follow: int
 	var world_load: Array[PackedByteArray]
+	var element_writes: Dictionary[int, int]
+	var status_writes: Array[Vector3]
 
 
 func _ready() -> void:
@@ -599,6 +614,10 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	tick.reset_turrets = _turrets_dirty
 	tick.turret_updates = _turret_updates
 	_turret_updates = {}
+	tick.element_writes = _element_writes
+	_element_writes = {}
+	tick.status_writes = _status_writes
+	_status_writes = []
 	tick.spawn_budget = _pending_spawns
 	_pending_spawns = _no_spawns()
 	tick.variant_uploads = _variant_uploads
@@ -1025,12 +1044,39 @@ func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float
 	bytes.encode_float(WEAR_OFFSET, wear)
 	bytes.encode_float(MAX_HP_OFFSET, BuildingCatalog.HP[kind])
 	bytes.encode_float(XP_OFFSET, xp)
+	bytes.encode_u32(ELEMENT_OFFSET, _turret_elements.get(slot, ElementCatalog.NONE))
+	_element_writes.erase(slot)
 	_ammo_adds.erase(slot)
 	_repairs.erase(slot)
 	_turret_updates[slot] = bytes
 	_occupancy_dirty = true
 	_placed_turrets = maxi(_placed_turrets, slot + 1)
 	paint(Vector2i(at.floor()), 2, PixelMaterial.EMPTY)
+
+
+## Makes the shots of the turret in GPU slot [param slot] carry [param element] (an
+## ElementCatalog id; NONE = plain) from the next tick on; it stays through moves until the slot
+## is cleared. Refinery ammo will set it (build order step 3); tests and the debug panel now.
+func set_turret_element(slot: int, element: int) -> void:
+	if slot < 0 or slot >= max_turrets:
+		return
+	if element == ElementCatalog.NONE:
+		_turret_elements.erase(slot)
+	else:
+		_turret_elements[slot] = element
+	_element_writes[slot] = element
+
+
+## The element the turret in [param slot] fires (ElementCatalog id).
+func turret_element(slot: int) -> int:
+	return _turret_elements.get(slot, ElementCatalog.NONE)
+
+
+## Gives enemy [param agent] (an agent index) [param status] (a StatusCatalog id) for
+## [param seconds] from the next tick on (tests and debugging; turrets give statuses on the GPU).
+func debug_set_status(agent: int, status: int, seconds: float) -> void:
+	if agent >= 0 and agent < max_agents and status >= 0 and status < StatusCatalog.count():
+		_status_writes.append(Vector3(agent, status, seconds))
 
 
 ## Adds [param shots] to the turret in [param slot] on the next tick (an ammo delivery), and
@@ -1052,6 +1098,8 @@ func clear_turret(slot: int) -> void:
 	bytes.resize(TURRET_BYTES)
 	bytes.encode_u32(16, TURRET_NONE)
 	_turret_updates[slot] = bytes
+	_turret_elements.erase(slot)
+	_element_writes.erase(slot)
 	_ammo_adds.erase(slot)
 	_repairs.erase(slot)
 	_occupancy_dirty = true
@@ -1142,6 +1190,7 @@ func _init_gpu() -> void:
 	zero_agents.resize(max_agents * AGENT_BYTES)
 	_agents_buf = _rd.storage_buffer_create(zero_agents.size(), zero_agents)
 	_damage_buf = _zero_buffer(max_agents * 4)
+	_agent_status_buf = _zero_buffer(max_agents * AGENT_STATUS_WORDS * 4)
 	_xp_gain_buf = _zero_buffer(max_turrets * 4)
 	_blasts_buf = _zero_buffer(32 + BLAST_SLOTS * 32)
 	_debris_buf = _zero_buffer(16 + DEBRIS_SLOTS * 32)
@@ -1239,7 +1288,8 @@ func _init_gpu() -> void:
 		_buffer(11, _xp_gain_buf), _buffer(13, _blasts_buf),
 		_buffer(14, _debris_buf), _buffer(15, _variants_buf),
 		_buffer(16, _turrets_buf), _image(10, _occupancy_tex), _buffer(12, _building_damage_buf), _buffer(17, _status_buf),
-		_image(18, _sap_dist_a), _image(19, _fly_dist_a), _image(20, _route_dist_a[0]), _image(21, _route_dist_a[1])])
+		_image(18, _sap_dist_a), _image(19, _fly_dist_a), _image(20, _route_dist_a[0]), _image(21, _route_dist_a[1]),
+		_buffer(23, _agent_status_buf)])
 	_set_collect = _make_set(collect_shader, [_image(0, _world_tex), _buffer(8, _stats_buf)])
 	var masks_shader: RID = _make_shader(SHADER_MASKS)
 	_p_masks = _rd.compute_pipeline_create(masks_shader)
@@ -1253,7 +1303,7 @@ func _init_gpu() -> void:
 	var probe_bytes: PackedByteArray = probe_words.to_byte_array()
 	_probe_buf = _rd.storage_buffer_create(probe_bytes.size(), probe_bytes)
 	_set_probe = _make_set(probe_shader, [_buffer(0, _agents_buf), _image(1, _world_tex), _image(2, _vis_tex),
-		_buffer(3, _probe_buf), _buffer(4, _variants_buf)])
+		_buffer(3, _probe_buf), _buffer(4, _variants_buf), _buffer(5, _agent_status_buf)])
 	_set_extract = _make_set(extract_shader, [_image(0, _world_tex), _buffer(7, _turrets_buf), _buffer(17, _status_buf),
 		_buffer(8, _stats_buf)])
 	_set_turret_init = _make_set(turret_init_shader, [_buffer(7, _turrets_buf)])
@@ -1261,7 +1311,7 @@ func _init_gpu() -> void:
 		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
 		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(7, _turrets_buf), _image(8, _height_tex),
 		_image(9, _vis_tex), _buffer(11, _xp_gain_buf), _buffer(13, _blasts_buf), _buffer(15, _variants_buf),
-		_buffer(12, _building_damage_buf), _buffer(17, _status_buf), _buffer(22, _stats_buf)])
+		_buffer(12, _building_damage_buf), _buffer(17, _status_buf), _buffer(22, _stats_buf), _buffer(23, _agent_status_buf)])
 	_set_fog = _make_set(fog_shader, [_image(0, _height_tex), _buffer(1, _turrets_buf), _image(2, _vis_build_tex),
 		_image(3, _world_tex)])
 
@@ -1292,6 +1342,16 @@ func _gpu_frame(tick: TickInput) -> void:
 	_rock_read_sent = false
 	for slot: int in tick.turret_updates:
 		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES, TURRET_BYTES, tick.turret_updates[slot])
+	for slot: int in tick.element_writes:
+		var element_bytes: PackedByteArray = PackedByteArray()
+		element_bytes.resize(4)
+		element_bytes.encode_u32(0, tick.element_writes[slot])
+		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES + ELEMENT_OFFSET, 4, element_bytes)
+	for write: Vector3 in tick.status_writes:
+		var status_bytes: PackedByteArray = PackedByteArray()
+		status_bytes.resize(4)
+		status_bytes.encode_u32(0, ceili(write.z * Engine.physics_ticks_per_second))
+		_rd.buffer_update(_agent_status_buf, (int(write.x) * AGENT_STATUS_WORDS + int(write.y)) * 4, 4, status_bytes)
 	# Deliveries go in the ammo_add/ore_add fields; the turrets pass adds them this tick and
 	# zeroes them.
 	for slot: int in tick.ammo_adds:
@@ -1676,7 +1736,7 @@ func _free_gpu() -> void:
 		_rd.free_rid(shader)
 	for rid: RID in [_world_tex, _height_tex, _color_tex, _lit_tex, _light_map_a, _light_map_b, _cost_tex, _dist_a, _dist_b, _sap_cost_tex, _sap_dist_a, _sap_dist_b, _fly_cost_tex, _fly_dist_a, _fly_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
 			_xp_gain_buf, _blasts_buf, _debris_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
-			_occupancy_tex, _building_damage_buf, _status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf]:
+			_occupancy_tex, _building_damage_buf, _status_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf]:
 		if rid.is_valid():
 			_rd.free_rid(rid)
 	_shaders.clear()

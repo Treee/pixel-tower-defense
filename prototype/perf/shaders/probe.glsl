@@ -24,13 +24,19 @@ layout(set = 0, binding = 1, r32ui) uniform restrict readonly uimage2D world;
 layout(set = 0, binding = 2, r32ui) uniform restrict readonly uimage2D vis;
 // Result words (ProbeResult in probe_result.gd): 0 search key (nearest distance << 16 | index,
 // all ones = none), 1 world cell, 2 visibility bits, 3 hovered index + 1, 4-11 its record,
-// 12 followed index + 1, 13-20 its record.
+// 12 its status bits (bit k = status k active), 13 followed index + 1, 14-21 its record, 22 its
+// status bits.
 layout(set = 0, binding = 3, std430) restrict buffer Probe {
 	uint words[];
 };
 layout(set = 0, binding = 4, std430) restrict readonly buffer Variants {
 	uint spawn_counts[VARIANT_SLOTS];
 	Variant variants[];
+};
+
+// Enemy status (see common.glslinc): only read, for the status bits.
+layout(set = 0, binding = 5, std430) restrict readonly buffer AgentStatus {
+	uint agent_status[];
 };
 
 layout(push_constant, std430) uniform Params {
@@ -58,6 +64,11 @@ void copy_agent(uint index, uint first) {
 	words[first + 5u] = a.kind;
 	words[first + 6u] = a.seed;
 	words[first + 7u] = a.variant;
+	uint bits = 0u;
+	for (uint k = 0u; k < ST_COUNT; k++) {
+		bits |= agent_status[index * AGENT_STATUS_WORDS + k] > 0u ? 1u << k : 0u;
+	}
+	words[first + 8u] = bits;
 }
 
 void main() {
@@ -94,8 +105,8 @@ void main() {
 		copy_agent(key & 0xFFFFu, 4u);
 	}
 	bool follows = p.follow >= 0 && uint(p.follow) < p.agent_count;
-	words[12] = follows ? uint(p.follow) + 1u : 0u;
+	words[13] = follows ? uint(p.follow) + 1u : 0u;
 	if (follows) {
-		copy_agent(uint(p.follow), 13u);
+		copy_agent(uint(p.follow), 14u);
 	}
 }

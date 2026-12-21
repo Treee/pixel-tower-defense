@@ -8,9 +8,9 @@ extends RefCounted
 const VIS_SEEN: int = 1
 const VIS_EXPLORED: int = 2
 ## Result layout, in 4-byte words (probe.glsl).
-const WORDS: int = 21
+const WORDS: int = 23
 const HOVERED_AT: int = 3
-const FOLLOWED_AT: int = 12
+const FOLLOWED_AT: int = 13
 
 
 ## One enemy as the agents buffer holds it.
@@ -22,6 +22,11 @@ class Enemy:
 	var agent_seed: int = 0
 	## Its slot in the variant table (GpuWorld.variant_in_slot gives what it is).
 	var variant_slot: int = 0
+	## Its statuses now: bit k = StatusCatalog id k.
+	var statuses: int = 0
+
+	func has_status(status: int) -> bool:
+		return statuses & (1 << status) != 0
 
 	func is_alive() -> bool:
 		return hp > 0.0
@@ -69,6 +74,7 @@ static func _enemy(data: PackedByteArray, word: int) -> Enemy:
 	enemy.kind = data.decode_u32(base + 20)
 	enemy.agent_seed = data.decode_u32(base + 24)
 	enemy.variant_slot = data.decode_u32(base + 28)
+	enemy.statuses = data.decode_u32(base + 32)
 	return enemy
 
 

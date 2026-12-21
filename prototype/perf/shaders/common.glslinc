@@ -256,6 +256,23 @@ struct Variant {
 // gathering; the CPU stops their relaying too).
 #define STATUS_CHILL 0u
 #define STATUS_DARK 1u
+
+// Enemy status (binding 23 in the agents, turrets and probe passes; GpuWorld.AGENT_STATUS_WORDS
+// words per agent; user, 2026-12-21, build order step 2). Words 0-5: sim ticks each status has
+// left (turrets raise them with atomicMax, the agents pass counts them down on sim ticks only,
+// so a pause doesn't use them up). Words 6-7: push this tick in thousandths of a pixel (atomic
+// adds from turrets, taken and cleared by the agents pass). Ids match StatusCatalog.
+#define AGENT_STATUS_WORDS 8u
+#define ST_WET 0u // Water: puts out burning; frost freezes it; lightning hits harder.
+#define ST_BURNING 1u // Burns on after leaving fire.
+#define ST_CHILLED 2u // Slowed.
+#define ST_FROZEN 3u // Stopped (bosses only chill).
+#define ST_CORRODED 4u // Takes more damage.
+#define ST_POISONED 5u // Loses HP over time.
+#define ST_COUNT 6u
+#define ST_PUSH 6u
+// Turret elements (the record's element field; ElementCatalog ids, POISON added): 0 = plain.
+#define EL_POISON 5u
 uint body_size(Variant v) { return v.size & 0xFFu; }
 // Bits 24-31 of Variant.size: an agent index + 1 to spawn around (a den's horde), 0 = none.
 uint home_of(Variant v) { return v.size >> 24; }

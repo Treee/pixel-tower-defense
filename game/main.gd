@@ -368,7 +368,7 @@ func _on_probe_read(result: ProbeResult) -> void:
 	elif result.hovered != null:
 		var variant: EnemyVariant = gpu_world.variant_in_slot(result.hovered.variant_slot)
 		hud.show_world_hover(WorldText.enemy(variant, gpu_world.hp_scale_in_slot(result.hovered.variant_slot),
-			result.hovered.hp), _enemy_icon(variant))
+			result.hovered.hp, true, result.hovered.statuses), _enemy_icon(variant))
 	elif den >= 0 and (result.is_explored() or den_director.state_of(den) != DenDirector.State.EMPTY):
 		var state: DenDirector.State = den_director.state_of(den)
 		var left: int = den_director.expected_horde(den) if state == DenDirector.State.ASLEEP else den_director.left_in(den)
@@ -399,7 +399,8 @@ func _show_followed(enemy: ProbeResult.Enemy) -> void:
 	var variant: EnemyVariant = _followed_variant
 	var max_hp: float = variant.max_hp(_followed_hp_scale) if variant != null else 0.0
 	var description: String = variant.description() if variant != null else ""
-	hud.show_enemy_card(WorldText.enemy(variant, _followed_hp_scale, enemy.hp if alive else 0.0, alive),
+	hud.show_enemy_card(WorldText.enemy(variant, _followed_hp_scale, enemy.hp if alive else 0.0, alive,
+		enemy.statuses if alive else 0),
 		_enemy_icon(variant), enemy.hp if alive else 0.0, max_hp, description)
 	if not alive:
 		gpu_world.probe_follow = -1

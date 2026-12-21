@@ -85,6 +85,12 @@ layout(set = 0, binding = 14, std430) restrict buffer Debris {
 	Particle particles[];
 };
 
+// Enemy status, AGENT_STATUS_WORDS per agent (see common.glslinc): this pass counts the timers
+// down, takes the push, applies the effects and clears an agent's words when it respawns.
+layout(set = 0, binding = 23, std430) restrict buffer AgentStatus {
+	uint agent_status[];
+};
+
 layout(push_constant, std430) uniform Params {
 	ivec2 world_size;
 	ivec2 flow_size;
@@ -664,6 +670,43 @@ void run_nest(uint slot) {
 	}
 }
 
+// --- Enemy status (user, 2026-12-21; build order step 2) ---------------------------------
+// Standing in water wets for WATER_WET_SECONDS (refreshed while in it); fire sets a dry enemy
+// burning for BURN_SECONDS after it steps out; wet puts burning out. Burning and poison take HP
+// each tick; corroded enemies take CORRODE_TAKEN times the turret damage; chilled ones move at
+// CHILL_SPEED, frozen ones not at all (bosses are only chilled). Diggers shrug off poison, as
+// they do poison gas.
+const float WATER_WET_SECONDS = 1.5;
+const float BURN_SECONDS = 2.0;
+const float BURN_DPS = 1.0; // Times the enemy's fire factor (fire enemies are immune).
+const float POISON_DPS = 0.6;
+const float CORRODE_TAKEN = 1.25;
+const float CHILL_SPEED = 0.5;
+const float PUSH_MAX = 3.0; // Most pixels one tick's push moves an enemy.
+// Tints by status, strongest first: frozen, burning, chilled, poisoned, corroded, wet.
+const vec3 ST_TINT[ST_COUNT] = vec3[ST_COUNT](vec3(0.3, 0.55, 1.0), vec3(1.0, 0.45, 0.1),
+	vec3(0.65, 0.85, 1.0), vec3(0.9, 0.97, 1.0), vec3(0.75, 0.9, 0.2), vec3(0.6, 0.25, 0.8));
+const uint ST_DRAW_ORDER[ST_COUNT] = uint[ST_COUNT](ST_FROZEN, ST_BURNING, ST_CHILLED, ST_POISONED, ST_CORRODED, ST_WET);
+
+uint status_word(uint idx, uint k) {
+	return agent_status[idx * AGENT_STATUS_WORDS + k];
+}
+bool has_status(uint idx, uint k) {
+	return status_word(idx, k) > 0u;
+}
+void set_status(uint idx, uint k, uint ticks) {
+	uint at = idx * AGENT_STATUS_WORDS + k;
+	agent_status[at] = max(agent_status[at], ticks);
+}
+uint status_ticks(float seconds) {
+	return uint(ceil(seconds / max(p.dt, 1e-4)));
+}
+void clear_status(uint idx) {
+	for (uint k = 0u; k < AGENT_STATUS_WORDS; k++) {
+		agent_status[idx * AGENT_STATUS_WORDS + k] = 0u;
+	}
+}
+
 // Spawns a dead agent as [param variant]; false if no spot was found (the closed underground
 // world has no outer land or open map edge to fall back on, so it stays dead).
 bool respawn(inout Agent a, uint idx, uint variant) {
@@ -721,11 +764,13 @@ bool respawn(inout Agent a, uint idx, uint variant) {
 	a.hp = variants[variant].max_hp;
 	a.dir = vec2(0.0);
 	a.seed = h;
+	clear_status(idx); // Nothing carries over from the agent that died in this slot.
 	return true;
 }
 
-// Draws a living agent's pixels (fewer as it loses HP); hidden by fog of war when unseen.
-void draw_agent(Agent a) {
+// Draws a living agent [param idx]'s pixels (fewer as it loses HP), tinted by its strongest
+// status; hidden by fog of war when unseen.
+void draw_agent(Agent a, uint idx) {
 	uint seen_bit = a.kind == 3u ? 2u : 1u;
 	bool seen = (imageLoad(vis, clamp(ivec2(a.pos), ivec2(0), p.world_size - 1)).r & seen_bit) != 0u;
 	Variant v = variants[a.variant];
@@ -733,6 +778,15 @@ void draw_agent(Agent a) {
 	ivec2 base = ivec2(a.pos) - ivec2(s / 2);
 	float health = clamp(a.hp / v.max_hp, 0.0, 1.0);
 	vec3 col = v.color.rgb;
+	for (uint i = 0u; i < ST_COUNT; i++) {
+		uint k = ST_DRAW_ORDER[i];
+		if (has_status(idx, k)) {
+			// Burning flickers.
+			float flicker = k == ST_BURNING ? 0.35 + 0.3 * rand01(hash3(idx, p.frame / 3u, 61u)) : 0.55;
+			col = mix(col, ST_TINT[k], flicker);
+			break;
+		}
+	}
 	float tag = a.kind == 3u ? TAG_FLYER : TAG_UNIT;
 	for (int y = 0; y < s; y++) {
 		for (int x = 0; x < s; x++) {
@@ -758,7 +812,7 @@ void main() {
 	Agent a = agents[idx];
 	if (p.frozen != 0u) {
 		if (a.hp > 0.0) {
-			draw_agent(a);
+			draw_agent(a, idx);
 		}
 		return;
 	}
@@ -790,12 +844,40 @@ void main() {
 	vec2 center = vec2(p.world_size) * 0.5;
 	uint h = hash3(idx, p.frame, a.seed);
 
-	// Turret hits: knock a pixel loose as flying debris.
+	// Status this tick (read before the countdown, so a 1-tick status still acts once).
+	uint sbase = idx * AGENT_STATUS_WORDS;
+	bool wet = agent_status[sbase + ST_WET] > 0u;
+	bool burning = agent_status[sbase + ST_BURNING] > 0u;
+	bool chilled = agent_status[sbase + ST_CHILLED] > 0u;
+	bool frozen = agent_status[sbase + ST_FROZEN] > 0u;
+	bool corroded = agent_status[sbase + ST_CORRODED] > 0u;
+	bool poisoned = agent_status[sbase + ST_POISONED] > 0u;
+	vec2 push = vec2(float(int(agent_status[sbase + ST_PUSH])), float(int(agent_status[sbase + ST_PUSH + 1u]))) / 1000.0;
+	if (wet || burning || chilled || frozen || corroded || poisoned) {
+		for (uint k = 0u; k < ST_COUNT; k++) {
+			uint left = agent_status[sbase + k];
+			agent_status[sbase + k] = left > 0u ? left - 1u : 0u;
+		}
+	}
+	if (push != vec2(0.0)) {
+		agent_status[sbase + ST_PUSH] = 0u;
+		agent_status[sbase + ST_PUSH + 1u] = 0u;
+		// Pushed back (the Sprayer's water): moved where the push points, unless rock, a
+		// building or a cliff is there.
+		vec2 to = clamp(a.pos + push * min(1.0, PUSH_MAX / length(push)), vec2(0.5), vec2(p.world_size) - 0.5);
+		bool open_to = a.kind == 3u ? !rock_at(to) : !blocked_at(to) && !is_cliff(a.pos, to);
+		if (open_to) {
+			a.pos = to;
+		}
+	}
+
+	// Turret hits: knock a pixel loose as flying debris. Corroded enemies take more.
 	uint taken = damage[idx];
 	if (taken > 0u) {
 		damage[idx] = 0u;
-		a.hp -= float(taken) / 1000.0;
-		add_heat(a.pos, float(taken) / 1000.0);
+		float lost = float(taken) / 1000.0 * (corroded ? CORRODE_TAKEN : 1.0);
+		a.hp -= lost;
+		add_heat(a.pos, lost);
 		if (rand01(hash(h + 11u)) < 0.5) {
 			throw_debris(a.pos, M_RUBBLE, 1u, 25.0, h + 17u);
 		}
@@ -859,7 +941,24 @@ void main() {
 
 	uint here_m = material_at(a.pos);
 	Variant v = variants[a.variant];
+	// Water wets a ground enemy; fire sets a dry one burning (it burns on after stepping out);
+	// wet puts burning out.
+	if (a.kind != 3u && here_m == M_WATER) {
+		set_status(idx, ST_WET, status_ticks(WATER_WET_SECONDS));
+		wet = true;
+	}
+	if (wet) {
+		agent_status[sbase + ST_BURNING] = 0u;
+		burning = false;
+	} else if (a.kind != 3u && here_m == M_FIRE && v.color.a > 0.0) {
+		set_status(idx, ST_BURNING, status_ticks(BURN_SECONDS));
+	}
 	float speed = v.speed * p.speed_scale * (1.0 + WOBBLE_SPEED_SPREAD * (rand01(hash(a.seed + 1301u)) * 2.0 - 1.0));
+	if (frozen && !is_boss(v)) {
+		speed = 0.0;
+	} else if (chilled || frozen) {
+		speed *= CHILL_SPEED;
+	}
 	if (a.kind != 3u) {
 		speed *= is_liquid(here_m) ? 0.5 : 1.0;
 		// Slower uphill, faster downhill.
@@ -948,6 +1047,13 @@ void main() {
 		add_heat(a.pos, burn);
 		if (here_m == M_POISON && a.kind != 2u) a.hp -= 0.8 * p.dt;
 	}
+	// Burning (off the fire: standing in it already burns) and poison wear HP down.
+	float dot_loss = (burning && here_m != M_FIRE ? BURN_DPS * v.color.a : 0.0)
+		+ (poisoned && a.kind != 2u ? POISON_DPS : 0.0);
+	if (dot_loss > 0.0 && a.hp > 0.0) {
+		a.hp -= dot_loss * p.dt;
+		add_heat(a.pos, dot_loss * p.dt);
+	}
 	if (a.hp > 0.0 && element_of(v) == EL_FROST && (p.frame + idx) % CHILL_EVERY == 0u) {
 		mark_buildings(a.pos, CHILL_RADIUS + int(body_size(v)), STATUS_CHILL, p.frame + CHILL_HOLD);
 	}
@@ -1008,6 +1114,6 @@ void main() {
 			}
 		}
 
-		draw_agent(a);
+		draw_agent(a, idx);
 	}
 }

@@ -41,6 +41,9 @@ var kill_ticks: Array[int] = []
 ## The HP of the enemy picked with follow_enemy, every tick the probe saw it, oldest first
 ## (the last entry is 0 or less once it died).
 var followed_hp: Array[float] = []
+## The followed enemy's statuses (StatusCatalog bits) and position, every tick next to followed_hp.
+var followed_statuses: Array[int] = []
+var followed_positions: Array[Vector2] = []
 var _followed: ProbeResult.Enemy
 ## Every action taken through PlayerActions: [action, details].
 var acted: Array[Array] = []
@@ -84,6 +87,8 @@ func start_game(blank: bool = true, waves_on: bool = false, configure: Callable 
 	picked_rubble = 0
 	kill_ticks.clear()
 	followed_hp.clear()
+	followed_statuses.clear()
+	followed_positions.clear()
 	_followed = null
 	acted.clear()
 	game_time = 0.0
@@ -99,8 +104,8 @@ func start_game(blank: bool = true, waves_on: bool = false, configure: Callable 
 		run_state.unlock_all()
 	Engine.max_fps = MAX_FPS
 	# The map is generated on the GPU; placement needs the first masks (about a second).
-	var ready: bool = await run_until(func() -> bool: return main.masks.is_ready(), 10.0)
-	assert_true(ready, "the world masks arrived")
+	var masks_ready: bool = await run_until(func() -> bool: return main.masks.is_ready(), 10.0)
+	assert_true(masks_ready, "the world masks arrived")
 
 
 func after_each() -> void:
@@ -206,6 +211,8 @@ func follow_enemy(offset: Vector2, max_seconds: float = 3.0) -> bool:
 	main.probe_by_mouse = false # The test aims the probe now.
 	_followed = null
 	followed_hp.clear()
+	followed_statuses.clear()
+	followed_positions.clear()
 	world.probe_follow = -1
 	world.probe_at = core_at + offset.floor() + Vector2(0.5, 0.5)
 	world.probing = true
@@ -221,6 +228,20 @@ func follow_enemy(offset: Vector2, max_seconds: float = 3.0) -> bool:
 		_followed = found[0]
 		world.probe_follow = _followed.index
 	return seen
+
+
+## The followed enemy's agent index (-1 when none), for GpuWorld.debug_set_status.
+func followed_index() -> int:
+	return _followed.index if _followed != null else -1
+
+
+## Whether the followed enemy had [param status] (StatusCatalog) on any tick seen so far, from
+## entry [param from] on.
+func followed_had(status: int, from: int = 0) -> bool:
+	for i: int in range(from, followed_statuses.size()):
+		if followed_statuses[i] & (1 << status):
+			return true
+	return false
 
 
 ## The damage of each hit the followed enemy took so far (drops in its HP between ticks).
@@ -271,6 +292,8 @@ func _on_probe_read(result: ProbeResult) -> void:
 	# A dead enemy's slot can hold a new one later: the seed tells them apart.
 	var same: bool = seen != null and seen.agent_seed == _followed.agent_seed
 	followed_hp.append(seen.hp if same else 0.0)
+	followed_statuses.append(seen.statuses if same else 0)
+	followed_positions.append(seen.position if same else Vector2.ZERO)
 	if not same or seen.hp <= 0.0:
 		world.probe_follow = -1
 		_followed = null

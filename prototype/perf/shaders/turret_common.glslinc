@@ -20,7 +20,7 @@ struct Turret {
 	float xp; // Turrets: damage dealt so far (capped at what each target had left).
 	uint target; // Drill: the agent it holds its beam on, plus 1 (0 = none).
 	float ramp; // Drill: seconds the beam has been held on that target.
-	uint element; // Reserved for elemental ammo (build order step 2); 0 = plain.
+	uint element; // The element its shots carry (EL_* in common.glslinc; turrets.glsl element_hit); 0 = plain.
 	float spare;
 };
 

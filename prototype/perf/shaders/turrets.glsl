@@ -81,6 +81,11 @@ layout(set = 0, binding = 13, std430) restrict buffer Blasts {
 	Blast blasts[];
 };
 
+// Enemy status (see common.glslinc): hits raise status timers with atomicMax and add pushes.
+layout(set = 0, binding = 23, std430) restrict buffer AgentStatus {
+	uint agent_status[];
+};
+
 layout(push_constant, std430) uniform Params {
 	ivec2 world_size;
 	uint bins;
@@ -163,10 +168,58 @@ void draw_line(vec2 a, vec2 b, vec3 col) {
 	}
 }
 
+// --- Status and elements (user, 2026-12-21; build order step 2) ---------------------------
+// The element of the turret firing now (its record's element field; 0 = plain shots). Each
+// element's hit leaves a status (refinery ammo sets elements in step 3; until then only tests
+// and the debug panel do): fire burns a dry enemy, frost chills and freezes a wet one, acid
+// corrodes, poison poisons; lightning hits a wet enemy LIGHTNING_WET times as hard.
+uint shot_element = 0u;
+const float FIRE_BURN_SECONDS = 2.0;
+const float FROST_CHILL_SECONDS = 2.0;
+const float FROST_FREEZE_SECONDS = 1.5;
+const float ACID_CORRODE_SECONDS = 3.0;
+const float POISON_SECONDS = 3.0;
+const float LIGHTNING_WET = 1.5;
+
+bool agent_has(uint ai, uint k) {
+	return agent_status[ai * AGENT_STATUS_WORDS + k] > 0u;
+}
+// Gives agent [param ai] status [param k] for at least [param seconds].
+void give_status(uint ai, uint k, float seconds) {
+	atomicMax(agent_status[ai * AGENT_STATUS_WORDS + k], uint(ceil(seconds / max(p.dt, 1e-4))));
+}
+// Pushes agent [param ai] by [param by] pixels on its next move (pushes from several turrets add up).
+void push_agent(uint ai, vec2 by) {
+	uint at = ai * AGENT_STATUS_WORDS + ST_PUSH;
+	atomicAdd(agent_status[at], uint(int(by.x * 1000.0)));
+	atomicAdd(agent_status[at + 1u], uint(int(by.y * 1000.0)));
+}
+// What the current shot's element does to agent [param ai] besides the damage; returns the
+// damage multiplier.
+float element_hit(uint ai) {
+	bool wet_now = agent_has(ai, ST_WET);
+	if (shot_element == EL_FIRE && !wet_now) {
+		give_status(ai, ST_BURNING, FIRE_BURN_SECONDS);
+	} else if (shot_element == EL_FROST) {
+		give_status(ai, wet_now ? ST_FROZEN : ST_CHILLED, wet_now ? FROST_FREEZE_SECONDS : FROST_CHILL_SECONDS);
+	} else if (shot_element == EL_ACID) {
+		give_status(ai, ST_CORRODED, ACID_CORRODE_SECONDS);
+	} else if (shot_element == EL_POISON) {
+		give_status(ai, ST_POISONED, POISON_SECONDS);
+	} else if (shot_element == EL_ELECTRIC && wet_now) {
+		return LIGHTNING_WET;
+	}
+	return 1.0;
+}
+
 // Damages an agent with [param hp] left by [param amount] of damage type [param dt] (scaled by
-// its variant's resist); returns the XP it earns (the damage dealt, capped at hp).
+// its variant's resist), with the shot's element (element_hit); returns the XP it earns (the
+// damage dealt, capped at hp).
 float hit(uint agent_index, float amount, int dt, float hp) {
 	float dealt = amount * variants[agents[agent_index].variant].resist[dt];
+	if (shot_element != 0u) {
+		dealt *= element_hit(agent_index);
+	}
 	atomicAdd(damage[agent_index], uint(dealt * 1000.0));
 	return clamp(hp, 0.0, dealt);
 }
@@ -271,8 +324,11 @@ float rail_beam(vec2 from, float eye, vec2 target, float aim, float max_len, flo
 // water: a little damage to every ground enemy in the cone, and the open ground under some of
 // them, plus a few spots in the cone, gets wet. Sprayed water carries a life count and dries up
 // in about 3 s (WATER_DECAY in world_step.glsl); map water has life 0 and stays. Water on fire
-// puts it out (world_step). Push-back and the wet status come with the status buffer (step 2).
+// puts it out (world_step). Every enemy hit gets wet for SPRAY_WET_SECONDS and is pushed away
+// from the nozzle by SPRAY_PUSH px a hit, less for big bodies; bosses aren't pushed (step 2).
 const uint SPRAY_WATER_LIFE = 30u;
+const float SPRAY_WET_SECONDS = 3.0;
+const float SPRAY_PUSH = 1.5;
 const float SPRAY_WET = 0.5; // Chance per enemy hit that the ground under it gets wet.
 const int SPRAY_SPOTS = 2; // Extra wet spots in the cone per shot.
 
@@ -575,6 +631,7 @@ void main() {
 	}
 	bool wrecked = is_wrecked(t);
 	bool empty = t.kind < T_UTILITY && t.ammo < 1.0;
+	shot_element = t.element;
 
 	// Body: the kind's 5x5 icon (see GLYPHS); the center turns red when out of ammo. A wrecked
 	// building goes dark until the CPU turns it into a ruin.
@@ -768,6 +825,8 @@ void main() {
 					}
 					t.xp += hit(ai, damage, DT_AREA, a.hp);
 					wet(a.pos, t.pos, hash3(idx, p.frame, ai), SPRAY_WET);
+					give_status(ai, ST_WET, SPRAY_WET_SECONDS);
+					push_agent(ai, d / max(dist, 1e-3) * SPRAY_PUSH * 2.0 / (1.0 + float(body_size(variants[a.variant]))));
 					n_hit++;
 				}
 			}
@@ -779,6 +838,7 @@ void main() {
 			float dist = max(length(d) - body_reach(a), 0.0);
 			if (dist <= cone && targetable(a, t) && dot(normalize(d + vec2(1e-5)), aim) >= FLAME_CONE_COS - 0.1) {
 				t.xp += hit(ai, damage, DT_AREA, a.hp);
+				give_status(ai, ST_WET, SPRAY_WET_SECONDS); // Wet, but too big to push.
 			}
 		}
 		for (int k = 0; k < SPRAY_SPOTS; k++) {

@@ -26,9 +26,10 @@ static func ground(result: ProbeResult) -> Dictionary:
 	return _text(PixelMaterial.display_name(result.material), status, BuildingInfo.Severity.OK, lines)
 
 
-## A hovered or followed enemy: [param variant] at [param hp_scale] with [param hp] left.
+## A hovered or followed enemy: [param variant] at [param hp_scale] with [param hp] left and
+## [param statuses] (StatusCatalog bits) on it, named in the status line.
 ## Null variant (a slot reused since): only its HP.
-static func enemy(variant: EnemyVariant, hp_scale: float, hp: float, alive: bool = true) -> Dictionary:
+static func enemy(variant: EnemyVariant, hp_scale: float, hp: float, alive: bool = true, statuses: int = 0) -> Dictionary:
 	if variant == null:
 		return _text("Enemy", "", BuildingInfo.Severity.OK, PackedStringArray(["HP %s" % _num(hp)]))
 	var title: String = "%s · Lv %d" % [variant.display_name(), variant.level]
@@ -45,7 +46,7 @@ static func enemy(variant: EnemyVariant, hp_scale: float, hp: float, alive: bool
 	var takes: String = damage_taken(variant.resist())
 	if takes != "":
 		lines.append(takes)
-	return _text(title, "", BuildingInfo.Severity.OK, lines)
+	return _text(title, " · ".join(StatusCatalog.names_of(statuses)), BuildingInfo.Severity.OK, lines)
 
 
 ## "Resists railguns ×0.5 · weak to mortars ×1.5", or "" when every type hits normally.

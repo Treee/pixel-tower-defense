@@ -57,6 +57,29 @@ func test_a_hovered_enemy_decodes_with_its_variant_slot() -> void:
 	assert_null(result.followed, "nothing followed")
 
 
+func test_statuses_decode_for_hovered_and_followed_enemies() -> void:
+	var bytes: PackedByteArray = _probe_bytes(0, ProbeResult.VIS_SEEN, 5, 2.0, 1)
+	bytes.encode_u32(48, (1 << StatusCatalog.WET) | (1 << StatusCatalog.FROZEN)) # Hovered status bits.
+	bytes.encode_u32(ProbeResult.FOLLOWED_AT * 4, 9 + 1)
+	bytes.encode_u32((ProbeResult.FOLLOWED_AT + 9) * 4, 1 << StatusCatalog.POISONED)
+	var result: ProbeResult = ProbeResult.decode(bytes, Vector2.ZERO)
+	assert_true(result.hovered.has_status(StatusCatalog.WET))
+	assert_true(result.hovered.has_status(StatusCatalog.FROZEN))
+	assert_false(result.hovered.has_status(StatusCatalog.BURNING))
+	assert_eq(result.followed.index, 9)
+	assert_eq(result.followed.statuses, 1 << StatusCatalog.POISONED)
+
+
+func test_enemy_text_names_its_statuses() -> void:
+	var variant: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	var bits: int = (1 << StatusCatalog.BURNING) | (1 << StatusCatalog.WET)
+	assert_eq(WorldText.enemy(variant, 1.0, 1.0, true, bits)["status"], "Wet · Burning", "in id order")
+	assert_eq(WorldText.enemy(variant, 1.0, 1.0)["status"], "", "no statuses, no line")
+	assert_eq(StatusCatalog.names_of(0), PackedStringArray())
+	assert_eq(StatusCatalog.COLORS.size(), StatusCatalog.count())
+	assert_eq(StatusCatalog.DESCRIPTIONS.size(), StatusCatalog.count())
+
+
 func test_enemy_text_names_it_and_what_hurts_it() -> void:
 	var variant: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM)
 	variant.level = 4
