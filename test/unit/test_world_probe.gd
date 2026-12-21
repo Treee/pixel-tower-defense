@@ -46,6 +46,24 @@ func test_ground_out_of_sight_and_unexplored() -> void:
 	assert_eq(WorldText.ground(empty)["title"], "Ground")
 
 
+func test_rock_names_its_hardness_and_hit_points() -> void:
+	var expected: Dictionary[int, Array] = {
+		PixelMaterial.HARD_STONE: ["Stone", "4 HP a pixel"],
+		PixelMaterial.HARD_DIRT: ["Soft dirt", "2 HP a pixel"],
+		PixelMaterial.HARD_ROCK: ["Hard rock", "12 HP a pixel"],
+	}
+	for hardness: int in expected:
+		var cell: int = PixelMaterial.STONE | (hardness << PixelMaterial.HARDNESS_SHIFT) | (9 << 8)
+		var result: ProbeResult = ProbeResult.decode(_probe_bytes(cell, ProbeResult.VIS_SEEN, -1, 0.0, 0), Vector2.ZERO)
+		assert_eq(result.hardness, hardness)
+		var text: Dictionary = WorldText.ground(result)
+		assert_eq(text["title"], expected[hardness][0])
+		assert_eq(text["lines"], PackedStringArray([expected[hardness][1]]))
+	var ore: ProbeResult = ProbeResult.decode(_probe_bytes(PixelMaterial.ORE, ProbeResult.VIS_SEEN, -1, 0.0, 0), Vector2.ZERO)
+	assert_eq(WorldText.ground(ore)["title"], "Ore")
+	assert_eq(WorldText.ground(ore)["lines"], PackedStringArray(["8 HP a pixel"]))
+
+
 func test_a_hovered_enemy_decodes_with_its_variant_slot() -> void:
 	var result: ProbeResult = ProbeResult.decode(_probe_bytes(0, ProbeResult.VIS_SEEN, 1234, 5.5, 99), Vector2.ZERO)
 	assert_not_null(result.hovered)

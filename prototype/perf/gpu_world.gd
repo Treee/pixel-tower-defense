@@ -781,17 +781,26 @@ func debug_materials(area: Rect2i) -> PackedByteArray:
 
 
 ## Damage the stone and ore in [param area] has taken, in rock hit points (each cell's life
-## byte over ROCK_WEAR_PER_HP in common.glslinc; sync readback, tests only).
+## byte is its share of ROCK_WEAR_UNITS worn, of its hardness's hit points; sync readback,
+## tests only).
 func debug_rock_wear(area: Rect2i) -> float:
+	var worn: float = 0.0
+	for cell: int in debug_cells(area):
+		worn += PixelMaterial.rock_hp(cell) * ((cell >> 8) & 0xFF) / PixelMaterial.ROCK_WEAR_UNITS
+	return worn
+
+
+## The raw cell values in [param area] (clipped to the map), row by row (sync readback, tests
+## only): material in bits 0-7, life 8-15, shade 16-23, mark 24, hardness 25-26.
+func debug_cells(area: Rect2i) -> PackedInt32Array:
 	var data: PackedInt32Array = _rd.texture_get_data(_world_tex, 0).to_int32_array()
 	var clipped: Rect2i = area.intersection(Rect2i(0, 0, world_size, world_size))
-	var worn: int = 0
+	var cells: PackedInt32Array = PackedInt32Array()
+	cells.resize(clipped.get_area())
 	for y: int in clipped.size.y:
 		for x: int in clipped.size.x:
-			var cell: int = data[(clipped.position.y + y) * world_size + clipped.position.x + x]
-			if cell & 0xFF in [PixelMaterial.STONE, PixelMaterial.ORE]:
-				worn += (cell >> 8) & 0xFF
-	return worn / 16.0
+			cells[y * clipped.size.x + x] = data[(clipped.position.y + y) * world_size + clipped.position.x + x]
+	return cells
 
 
 ## Debris on the ground: rubble and ore-bit pixels, the units they hold, and the biggest pile
@@ -1491,7 +1500,8 @@ func _gpu_frame(tick: TickInput) -> void:
 		_dispatch(list, _p_generate, _set_generate,
 			_push([ws, ws, world_seed, noise_scale, core_radius, clear_radius, t.hill_scale, t.hill_height,
 				t.cliff_amount, t.canyon_amount, t.water_level, t.plateau_height, t.dig_limit, t.ore_richness, t.cocoon_size, t.tunnel_count, t.tunnel_width,
-				floori(tick.cave_bytes.size() / float(CaveLayout.SHAPE_BYTES)), t.bedrock_border]),
+				floori(tick.cave_bytes.size() / float(CaveLayout.SHAPE_BYTES)), t.bedrock_border,
+				t.soft_dirt, t.hard_rock, t.hardness_depth, 0, 0]),
 			world_groups, world_groups)
 		# Let liquids and gases settle so the map starts at rest.
 		for pass_index: int in t.settle_passes:

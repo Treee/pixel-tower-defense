@@ -22,8 +22,14 @@ static func ground(result: ProbeResult) -> Dictionary:
 	var units: int = result.pile_units()
 	if units > 0:
 		lines.append("Pile of %d %s" % [units, "rubble" if result.material == PixelMaterial.RUBBLE else "ore bits"])
+	var title: String = PixelMaterial.display_name(result.material)
+	if result.material == PixelMaterial.STONE:
+		title = PixelMaterial.stone_name(result.hardness)
+	var hp: float = PixelMaterial.rock_hp(result.material | (result.hardness << PixelMaterial.HARDNESS_SHIFT))
+	if hp > 0.0:
+		lines.append("%d HP a pixel" % roundi(hp))
 	var status: String = "" if result.is_seen() else "Out of sight: as last seen"
-	return _text(PixelMaterial.display_name(result.material), status, BuildingInfo.Severity.OK, lines)
+	return _text(title, status, BuildingInfo.Severity.OK, lines)
 
 
 ## A hovered or followed enemy: [param variant] at [param hp_scale] with [param hp] left and

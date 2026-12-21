@@ -47,7 +47,11 @@ layout(push_constant, std430) uniform Params {
 	float tunnel_width;
 	uint cave_count; // Shapes in cave_shapes; 0 = not the underground world.
 	uint bedrock_border; // Underground: bedrock this many px in from the map's edge.
+	float soft_dirt; // Underground: how much of the stone is soft dirt (0-1).
+	float hard_rock; // Underground: how much is hard rock (0-1).
+	float hardness_depth; // Underground: how strongly rock hardens with distance from the core.
 	uint pad2;
+	uint pad3;
 } p;
 
 // Underground: the kind of cave shape covering q (its edge roughened by noise), or -1 for rock.
@@ -138,6 +142,23 @@ float tunnel_side(vec2 q) {
 	return nearest;
 }
 
+// Underground: the hardness of stone at q, d px from the center (DESIGN.md "Hardness tiers"):
+// broad patches from noise with a rough edge, harder the farther from the core, so the shell
+// round the hollow is mostly soft and the far reaches mostly hard rock.
+uint hardness_at(vec2 q, float d) {
+	float raw = fbm(q / 40.0, p.seed + 2100u, 4) * 0.85 + fbm(q / 6.0, p.seed + 2200u, 2) * 0.15;
+	float patches = clamp(0.5 + (raw - 0.5) * 2.2, 0.0, 1.0); // fbm sits near 0.5: stretch it.
+	float depth = clamp(d / (0.5 * float(p.size.x)), 0.0, 1.0);
+	float score = patches + p.hardness_depth * (depth - 0.5);
+	if (score > 0.5 + (1.0 - p.hard_rock) * 0.3) {
+		return HARD_ROCK;
+	}
+	if (score < 0.5 - (1.0 - p.soft_dirt) * 0.3) {
+		return HARD_DIRT;
+	}
+	return HARD_STONE;
+}
+
 void main() {
 	ivec2 g = ivec2(gl_GlobalInvocationID.xy);
 	if (g.x >= p.size.x || g.y >= p.size.y) {
@@ -219,6 +240,10 @@ void main() {
 		m = M_EMPTY;
 	}
 	uint shade = hash3(uint(g.x), uint(g.y), p.seed + 999u) & 0xFFu;
-	imageStore(world, g, uvec4(make_cell(m, 0u, shade)));
+	uint cell = make_cell(m, 0u, shade);
+	if (m == M_STONE && p.cave_count > 0u) {
+		cell = with_hardness(cell, hardness_at(q, d));
+	}
+	imageStore(world, g, uvec4(cell));
 	imageStore(height_out, g, vec4(h, max(h - p.dig_limit, 0.0), 0.0, 0.0));
 }

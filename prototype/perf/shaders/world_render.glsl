@@ -146,7 +146,14 @@ void main() {
 	float shade = float(shade_of(c)) / 255.0 - 0.5;
 	uint flicker = hash3(uint(g.x), uint(g.y), p.frame);
 	uint m = mat_of(c);
-	vec3 col = material_color(m, life_of(c), shade, flicker, value_noise(vec2(g), 14.0), vec2(g));
+	float mottle = value_noise(vec2(g), 14.0);
+	vec3 col = material_color(m, life_of(c), shade, flicker, mottle, vec2(g));
+	uint hard = hardness_of(c);
+	if (hard == HARD_DIRT) {
+		col = mix(PAL_DIRT, PAL_SOIL_DRY, smoothstep(0.3, 0.8, mottle) * 0.5); // Crumbly, warm.
+	} else if (hard == HARD_ROCK) {
+		col = shade > 0.42 ? PAL_HARD_FLECK : mix(PAL_HARD, PAL_STONE_COOL * 0.8, smoothstep(0.3, 0.8, mottle) * 0.4);
+	}
 	col *= 1.0 + shade * 0.15;
 
 	// Stone and ore marked for mining: warm diagonal stripes.

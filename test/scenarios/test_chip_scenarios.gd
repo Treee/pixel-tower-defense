@@ -14,8 +14,8 @@ const SPAWN_AT: Vector2 = Vector2(25.0, 0.0)
 const ROCK_HP_STONE: float = 4.0
 
 
-func _paint_block() -> Rect2i:
-	var center: Vector2i = Vector2i(core_at + BLOCK_AT)
+func _paint_block(back: float) -> Rect2i:
+	var center: Vector2i = Vector2i(core_at + BLOCK_AT + Vector2(back, 0.0))
 	var block: Rect2i = Rect2i(center - Vector2i(BLOCK_HALF, BLOCK_HALF), Vector2i.ONE * (2 * BLOCK_HALF + 1))
 	for y: int in block.size.y:
 		for x: int in block.size.x:
@@ -32,11 +32,12 @@ func _count(area: Rect2i, material: int) -> int:
 
 
 ## Damage (rock hit points: worn plus broken) guns fighting swarms that walk out of the
-## block's face one by one does to the block in [param seconds], with bullets on or off.
-func _rock_damage_in_a_fight(bullets: bool, seconds: float) -> float:
+## block's face one by one does to the block in [param seconds], with bullets on or off. The
+## block stands [param back] px farther east than usual (the swarms still appear at SPAWN_AT).
+func _rock_damage_in_a_fight(bullets: bool, seconds: float, back: float = 0.0) -> float:
 	await start_game()
 	world.bullets = bullets
-	var block: Rect2i = _paint_block()
+	var block: Rect2i = _paint_block(back)
 	await run_for(0.2)
 	var before: int = _count(block, PixelMaterial.STONE)
 	for at: Vector2 in GUNS_AT:
@@ -48,7 +49,8 @@ func _rock_damage_in_a_fight(bullets: bool, seconds: float) -> float:
 		await run_for(every)
 	var left: int = _count(block, PixelMaterial.STONE)
 	var worn: float = world.debug_rock_wear(block)
-	gut.p("bullets %s: stone %d -> %d, %.2f HP worn into the rest, kills %d" % [bullets, before, left, worn, kills])
+	gut.p("bullets %s, block %+.0f px: stone %d -> %d, %.2f HP worn into the rest, kills %d"
+		% [bullets, back, before, left, worn, kills])
 	return worn + (before - left) * ROCK_HP_STONE
 
 
@@ -58,3 +60,13 @@ func test_missed_bullets_chip_unmarked_stone() -> void:
 
 func test_instant_hits_leave_unmarked_stone() -> void:
 	assert_eq(await _rock_damage_in_a_fight(false, 12.0), 0.0, "no bullets, no chipping")
+
+
+## Momentum (user, 2026-12-21): past its gun's reach a bullet slows and weakens, so strays
+## chip rock far behind the fight much less than rock right behind it. The far block's face is
+## about 50 px from the guns, deep in the fade; the near one about 15 px, at full power.
+func test_strays_chip_far_rock_less() -> void:
+	var near: float = await _rock_damage_in_a_fight(true, 24.0)
+	var far: float = await _rock_damage_in_a_fight(true, 24.0, 34.0)
+	assert_gt(near, 0.0, "strays chip the rock right behind the fight")
+	assert_lt(far, near * 0.6, "and far less the rock far behind it")

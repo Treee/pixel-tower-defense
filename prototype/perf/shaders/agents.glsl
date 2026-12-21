@@ -1008,7 +1008,9 @@ void main() {
 		// Diggers and acid enemies chew into rock on contact.
 		bool digs = a.kind == 2u || element_of(v) == EL_ACID;
 		bool chewable = next_m != M_BEDROCK;
-		bool chew = !cliff && chewable && next_b == 0u && digs && rand01(hash(h + 3u)) < 0.15;
+		// Dirt chews twice as fast as stone, hard rock at a quarter (rock_ease).
+		float chew_chance = digs ? 0.15 * rock_ease(imageLoad(world, ivec2(next)).r) : 0.0;
+		bool chew = !cliff && chewable && next_b == 0u && digs && rand01(hash(h + 3u)) < chew_chance;
 		if (!chew) {
 			vec2 nx = a.pos + vec2(step_v.x, 0.0);
 			vec2 ny = a.pos + vec2(0.0, step_v.y);

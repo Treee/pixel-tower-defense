@@ -23,6 +23,8 @@ const LAYOUTS: Array[Array] = [
 ## Brush materials: [label, material value]. Piles carry their units in bits 8-15, acid its life.
 const MATERIALS: Array[Array] = [
 	["Bedrock (indestructible)", PixelMaterial.BEDROCK], ["Stone", PixelMaterial.STONE],
+	["Soft dirt", PixelMaterial.STONE | (PixelMaterial.HARD_DIRT << PixelMaterial.HARDNESS_SHIFT)],
+	["Hard rock", PixelMaterial.STONE | (PixelMaterial.HARD_ROCK << PixelMaterial.HARDNESS_SHIFT)],
 	["Ore", PixelMaterial.ORE], ["Dig out (empty)", PixelMaterial.EMPTY],
 	["Water", PixelMaterial.WATER], ["Wall", PixelMaterial.WALL], ["Grass", PixelMaterial.GRASS],
 	["Rubble pile (50)", PixelMaterial.RUBBLE + 50 * 256], ["Ore bits (20)", PixelMaterial.ORE_BITS + 20 * 256],

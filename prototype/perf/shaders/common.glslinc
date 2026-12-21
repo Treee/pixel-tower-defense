@@ -46,6 +46,23 @@ uint make_cell(uint m, uint life, uint shade) { return m | (min(life, 255u) << 8
 // so a mined, blasted or otherwise rebuilt cell loses its mark.
 const uint MARK_BIT = 1u << 24;
 bool is_marked(uint c) { return (c & MARK_BIT) != 0u; }
+// Bits 25-26: a stone cell's hardness (build order step 4, 2026-12-21; DESIGN.md "Hardness
+// tiers"): HARD_STONE (0, so painted, cocoon and old saved stone stays plain stone), HARD_DIRT
+// (soft, digs fast) or HARD_ROCK (tough and loud). Only stone has one; the world generator sets
+// it, make_cell leaves it off.
+#define HARDNESS_SHIFT 25
+const uint HARDNESS_MASK = 3u << HARDNESS_SHIFT;
+#define HARD_STONE 0u
+#define HARD_DIRT 1u
+#define HARD_ROCK 2u
+uint hardness_of(uint c) { return mat_of(c) == M_STONE ? (c >> HARDNESS_SHIFT) & 3u : HARD_STONE; }
+uint with_hardness(uint c, uint tier) { return (c & ~HARDNESS_MASK) | (tier << HARDNESS_SHIFT); }
+// How much easier than plain stone a cell is to break by chance (blasts, acid, chewing):
+// dirt 2x, stone 1x, hard rock a quarter.
+float rock_ease(uint c) {
+	uint t = hardness_of(c);
+	return t == HARD_DIRT ? 2.0 : (t == HARD_ROCK ? 0.25 : 1.0);
+}
 
 uint hash(uint x) {
 	x ^= x >> 16; x *= 0x7feb352du;
@@ -71,6 +88,9 @@ bool is_liquid(uint m) { return m == M_WATER || m == M_OIL || m == M_ACID; }
 // read at a glance: enemies, the core, fire and acid, buildings, packets.
 const vec3 PAL_SOIL = vec3(0.22, 0.17, 0.12); // Warm umber ground.
 const vec3 PAL_STONE = vec3(0.44, 0.40, 0.35); // Taupe rock.
+const vec3 PAL_DIRT = vec3(0.40, 0.29, 0.19); // Soft dirt: warm brown, between soil and stone.
+const vec3 PAL_HARD = vec3(0.30, 0.28, 0.27); // Hard rock: dark, dense...
+const vec3 PAL_HARD_FLECK = vec3(0.56, 0.55, 0.52); // ...with pale crystal flecks.
 const vec3 PAL_CLIFF = vec3(0.27, 0.23, 0.20); // Steep faces and shadowed rock.
 const vec3 PAL_ORE = vec3(0.72, 0.43, 0.24); // Copper veins.
 const vec3 PAL_RUBBLE_LO = vec3(0.55, 0.47, 0.36); // A single unit of rubble...
@@ -183,6 +203,13 @@ struct Particle {
 // GpuWorld.BULLET_SLOTS and BULLET_BYTES (32).
 #define BULLET_SLOTS 65536u
 const float BULLET_SPEED = 180.0; // Pixels per second.
+// Momentum (user, 2026-12-21): a bullet flies at full power to a little past its gun's reach,
+// then spends its last BULLET_FADE_S seconds losing speed and punch together, down to nothing:
+// a stray hits whatever it meets far behind the target, or chips the rock there, only weakly.
+const float BULLET_FADE_S = 0.4;
+uint bullet_fade_ticks(float dt) { return uint(ceil(BULLET_FADE_S / max(dt, 1e-4))); }
+// Share of its damage and speed a bullet with [param life] ticks left still has.
+float bullet_power(uint life, float dt) { return min(float(life) / float(bullet_fade_ticks(dt)), 1.0); }
 struct Bullet {
 	vec2 pos;
 	vec2 vel; // Pixels per second.
@@ -225,22 +252,35 @@ uint drops_base(ivec2 size) { return HEAT_BASE + heat_side(size) * heat_side(siz
 // tick: it adds up until GpuWorld reads it (ROCK_READ_TICKS) and clears it then (rock_broken).
 const uint ROCK_NOISE_STONE = 1u;
 const uint ROCK_NOISE_ORE = 2u;
+const uint ROCK_NOISE_HARD = 3u;
 uint rock_cell(ivec2 size, ivec2 g) {
 	uint side = heat_side(size);
 	uvec2 c = min(uvec2(max(g, ivec2(0))) / HEAT_CELL, uvec2(side - 1u));
 	return drops_base(size) + side * side + 1u + c.y * side + c.x;
 }
-uint rock_noise(uint m) { return m == M_ORE ? ROCK_NOISE_ORE : ROCK_NOISE_STONE; }
+// Noise a broken rock cell makes: hard rock is loud, ore louder than stone.
+uint rock_noise(uint c) {
+	return mat_of(c) == M_ORE ? ROCK_NOISE_ORE : (hardness_of(c) == HARD_ROCK ? ROCK_NOISE_HARD : ROCK_NOISE_STONE);
+}
 // Rock wear (user, 2026-12-18: turrets dig the rock the player marks): a stone or ore cell's life
-// byte holds the damage it has taken, ROCK_WEAR_PER_HP life units per point; it breaks into a
-// pile of ROCK_YIELD units (rubble or ore bits) once worn through. Ore is harder than stone.
-const float ROCK_WEAR_PER_HP = 16.0;
+// byte holds the damage it has taken, ROCK_WEAR_UNITS of it meaning worn through (so wear per
+// hit point depends on how tough the cell is); it then breaks into a pile of ROCK_YIELD units
+// (rubble or ore bits). Hit points by hardness: dirt 2, stone 4, hard rock 12; ore 8.
+const float ROCK_WEAR_UNITS = 240.0;
+const float ROCK_HP_DIRT = 2.0;
 const float ROCK_HP_STONE = 4.0;
+const float ROCK_HP_HARD = 12.0;
 const float ROCK_HP_ORE = 8.0;
 const uint ROCK_YIELD = 1u;
-float rock_hp(uint m) { return m == M_ORE ? ROCK_HP_ORE : ROCK_HP_STONE; }
+float rock_hp(uint c) {
+	if (mat_of(c) == M_ORE) {
+		return ROCK_HP_ORE;
+	}
+	uint t = hardness_of(c);
+	return t == HARD_DIRT ? ROCK_HP_DIRT : (t == HARD_ROCK ? ROCK_HP_HARD : ROCK_HP_STONE);
+}
 // Share of its hit points a rock cell has lost (0 whole, near 1 about to break).
-float rock_wear(uint c) { return float(life_of(c)) / (ROCK_WEAR_PER_HP * rock_hp(mat_of(c))); }
+float rock_wear(uint c) { return float(life_of(c)) / ROCK_WEAR_UNITS; }
 struct Variant {
 	float max_hp;
 	float speed; // Pixels per second at agent speed scale 1.

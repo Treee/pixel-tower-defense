@@ -37,6 +37,8 @@ var at: Vector2 = Vector2.ZERO
 ## The world cell there: material id and its life byte (a debris pile's units).
 var material: int = PixelMaterial.EMPTY
 var life: int = 0
+## Stone's hardness (PixelMaterial.HARD_*); HARD_STONE for anything else.
+var hardness: int = PixelMaterial.HARD_STONE
 var visibility: int = 0
 ## The nearest visible enemy to the point, or null.
 var hovered: Enemy
@@ -56,6 +58,7 @@ static func decode(data: PackedByteArray, probe_at: Vector2) -> ProbeResult:
 	var cell: int = data.decode_u32(4)
 	result.material = cell & 0xFF
 	result.life = (cell >> 8) & 0xFF
+	result.hardness = PixelMaterial.hardness_of(cell)
 	result.visibility = data.decode_u32(8)
 	result.hovered = _enemy(data, HOVERED_AT)
 	result.followed = _enemy(data, FOLLOWED_AT)

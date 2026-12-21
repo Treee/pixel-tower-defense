@@ -354,7 +354,8 @@ vec2 fire_bullet(uint idx, vec2 from, uint target, float amount, float reach, ui
 	vec2 d = normalize(a.pos + lead - from + vec2(1e-5));
 	float ang = (rand01(hash(h + 17u)) * 2.0 - 1.0) * BULLET_SPREAD;
 	d = vec2(d.x * cos(ang) - d.y * sin(ang), d.x * sin(ang) + d.y * cos(ang));
-	uint life = uint(ceil(reach * 1.2 / (BULLET_SPEED * max(p.dt, 1e-4))));
+	// Full power to a little past the reach, then the fade (bullet_power).
+	uint life = uint(ceil(reach * 1.1 / (BULLET_SPEED * max(p.dt, 1e-4)))) + bullet_fade_ticks(p.dt);
 	uint slot = atomicAdd(bullet_head, 1u) % BULLET_SLOTS;
 	bullets[slot] = Bullet(from + d * 2.5, d * BULLET_SPEED, amount, life, idx, shot_element);
 	return d;

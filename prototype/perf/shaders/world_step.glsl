@@ -136,8 +136,9 @@ void main() {
 			} else if (rv < ACID_DECAY) {
 				c[i] = make_cell(m, life - 1u, sh);
 			}
-		} else if (acid >= 0 && (m == M_STONE || m == M_WALL) && rv < ACID_EAT) {
-			// Acid eats the stone or wall beside it, and is used up doing so.
+		} else if (acid >= 0 && (m == M_STONE || m == M_WALL) && rv < ACID_EAT * rock_ease(c[i])) {
+			// Acid eats the stone or wall beside it (dirt faster, hard rock slower), and is
+			// used up doing so.
 			c[i] = make_cell(M_EMPTY, 0u, sh);
 			uint left = life_of(c[acid]);
 			c[acid] = left > ACID_EAT_COST ? make_cell(M_ACID, left - ACID_EAT_COST, shade_of(c[acid])) : make_cell(M_EMPTY, 0u, shade_of(c[acid]));
@@ -161,9 +162,9 @@ void main() {
 			// An explosion in this block: chain into fuel, break solids, expand into open space.
 			if (m == M_EXPLOSIVE || m == M_OIL) {
 				c[i] = make_cell(M_BLAST, 8u, sh);
-			} else if ((m == M_STONE && rv < 0.3) || (m == M_WALL && rv < 0.2)) {
+			} else if ((m == M_STONE && rv < 0.3 * rock_ease(c[i])) || (m == M_WALL && rv < 0.2)) {
 				if (m == M_STONE) {
-					atomicAdd(stats[rock_cell(p.size, pos[i])], ROCK_NOISE_STONE); // A blast breaking rock is loud.
+					atomicAdd(stats[rock_cell(p.size, pos[i])], rock_noise(c[i])); // A blast breaking rock is loud.
 				}
 				c[i] = make_cell(M_RUBBLE, 0u, sh);
 			} else if (m == M_GRASS) {

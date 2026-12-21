@@ -63,6 +63,13 @@ const TIER_LEVELS: float = 4.0
 @export_range(0.0, 40.0) var hollow_ore_radius: float = 9.0
 ## Bedrock round the map's edge, in pixels.
 @export_range(1, 32) var bedrock_border: int = 4
+## Rock hardness (build order step 4, 2026-12-21; DESIGN.md "Hardness tiers"): how much of the
+## stone is soft dirt (2 HP a pixel, quick to dig) and how much hard rock (12 HP, loud), the
+## rest plain stone (4 HP). Hardness grows with distance from the core by hardness_depth (0 =
+## the same everywhere): the shell round the hollow is mostly dirt, the far reaches hard rock.
+@export_range(0.0, 1.0) var soft_dirt: float = 0.4
+@export_range(0.0, 1.0) var hard_rock: float = 0.4
+@export_range(0.0, 1.5) var hardness_depth: float = 0.6
 @export_group("")
 
 ## How far explosions may dig below the original ground, in levels.

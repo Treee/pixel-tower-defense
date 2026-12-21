@@ -11,6 +11,8 @@
 // at stone or ore wears that pixel by MISS_CHIP of its damage (rock.glslinc), so a
 // chokepoint's walls wear down only slowly over a long fight and the broken pixel drops a
 // pile like any dig. Bedrock, walls and buildings aren't chipped.
+// Momentum (user, 2026-12-21): past its gun's reach a bullet slows and weakens (bullet_power in
+// common.glslinc), so a stray that flies on hurts and chips less the farther it goes.
 #include "common.glslinc"
 
 layout(local_size_x = 64) in;
@@ -73,8 +75,9 @@ layout(push_constant, std430) uniform Params {
 
 // How close (px) a bullet's path must pass an enemy's center to hit it, on top of half its body.
 const float HIT_RADIUS = 0.6;
-// Share of a missing bullet's damage that wears the rock it stops at: a Riveter miss (1
-// damage) takes a sixteenth of a stone pixel (4 HP), ore takes twice as many.
+// Share of a missing bullet's damage (after momentum) that wears the rock it stops at: a
+// full-power Riveter miss (1 damage) takes a sixteenth of a stone pixel (4 HP); dirt wears
+// twice as fast, ore half, hard rock a third.
 const float MISS_CHIP = 0.25;
 const vec3 TRACER_HEAD = vec3(1.0, 0.95, 0.65);
 const vec3 TRACER_TAIL = vec3(0.75, 0.5, 0.2);
@@ -118,8 +121,11 @@ void main() {
 		plot(ivec2(b.pos), TRACER_HEAD);
 		return;
 	}
+	// Momentum: speed falls with power to a third, damage to nothing.
+	float power = bullet_power(b.life, p.dt);
+	float damage = b.damage * power;
 	vec2 from = b.pos;
-	vec2 to = from + b.vel * p.dt;
+	vec2 to = from + b.vel * p.dt * (0.35 + 0.65 * power);
 	// Rock (or the map edge) on the way: the path ends at the first solid pixel.
 	float stop = 1.0;
 	bool hit_rock = false;
@@ -176,22 +182,23 @@ void main() {
 	}
 	if (best != 0xFFFFFFFFu) {
 		shot_element = b.element;
-		float xp = hit(best, b.damage, DT_BLUDGEON, agents[best].hp);
+		float xp = hit(best, damage, DT_BLUDGEON, agents[best].hp);
 		atomicAdd(xp_gain[b.owner], uint(xp * 100.0));
 		plot(ivec2(mix(from, to, best_t)), vec3(1.0)); // Spark where it hit.
 		b.life = 0u;
 	} else if (hit_rock) {
 		if (rock_cell_value != 0u) {
-			wear_rock(rock_at, rock_cell_value, b.damage * MISS_CHIP);
+			wear_rock(rock_at, rock_cell_value, damage * MISS_CHIP);
 		}
 		plot(ivec2(to), TRACER_TAIL); // Spark on the rock face.
 		b.life = 0u;
 	} else {
 		b.pos = to;
 		b.life -= 1u;
-		// A two-pixel tracer: bright head, dim tail.
-		plot(ivec2(to - normalize(b.vel) * 1.5), TRACER_TAIL);
-		plot(ivec2(to), TRACER_HEAD);
+		// A two-pixel tracer: bright head, dim tail, both fading as the bullet spends itself.
+		float glow = 0.45 + 0.55 * power;
+		plot(ivec2(to - normalize(b.vel) * 1.5), TRACER_TAIL * glow);
+		plot(ivec2(to), TRACER_HEAD * glow);
 	}
 	bullets[i] = b;
 }

@@ -84,7 +84,10 @@ float surface_at(ivec2 q, bool with_units) {
 	if (m == M_STONE || m == M_ORE) {
 		// Chunky: half the bump comes from the 2x2 block the pixel is in.
 		float block = float(shade_of(imageLoad(world, q & ~1).r)) / 255.0;
-		return h + p.tune.y + (bump * 0.4 + block * 0.6) * (m == M_ORE ? 1.2 : 0.9);
+		// Ore stands out most; dirt is smoother, hard rock rougher than stone.
+		uint hard = hardness_of(c);
+		float relief = m == M_ORE ? 1.2 : (hard == HARD_DIRT ? 0.5 : (hard == HARD_ROCK ? 1.1 : 0.9));
+		return h + p.tune.y + (bump * 0.4 + block * 0.6) * relief;
 	}
 	if (m == M_WALL) {
 		return h + WALL_H + bump * 0.2;
