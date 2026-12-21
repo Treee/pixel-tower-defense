@@ -61,7 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_zoom_by(zoom_step)
 	elif event.is_action_pressed("zoom_out"):
 		_zoom_by(1.0 / zoom_step)
-	elif event.is_action_pressed("tool_flame"):
+	elif event.is_action_pressed("quickbar_10"): # Key 0.
 		field.add_flamer(cursor.round())
 		_refresh_markers()
 	elif event.is_action_pressed("sell"):

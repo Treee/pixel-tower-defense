@@ -958,7 +958,7 @@ void main() {
 	}
 	if (a.hp <= 0.0 && !reached_core && distance(a.pos, center) > p.core_radius + 2.0) {
 		// Killed: its rubble (and maybe an ore bit) bursts out as flying debris that lands on
-		// the ground as piles (debris.glsl), for extractors and the core to pick up. The whole
+		// the ground as piles (debris.glsl), for transmitters and the core to pick up. The whole
 		// worth is split over at most MAX_SPILL pieces, so big kills throw bigger piles.
 		uint worth = salvage_of(v, rand01(hash3(idx, p.frame, 9151u)));
 		bool essence = carries_essence(v);

@@ -35,7 +35,7 @@ func test_a_built_turret_has_ammo_combat_and_levels() -> void:
 	var info: BuildingInfo = _buildings.info(_built(BuildingCatalog.GUN))
 	assert_true(info.is_built())
 	assert_true(info.has_ammo and info.has_combat and info.has_level)
-	assert_false(info.has_mode or info.is_relay or info.has_output)
+	assert_false(info.has_store or info.is_relay or info.has_output)
 	assert_almost_eq(info.dps, BuildingCatalog.BASE_DPS[BuildingCatalog.GUN], 0.001)
 	assert_almost_eq(info.reach, BuildingCatalog.RANGES[BuildingCatalog.GUN], 0.001)
 	assert_eq(info.status(), "Out of ammo", "a new gun holds no shots yet")
@@ -53,21 +53,9 @@ func test_combat_upgrades_reach_the_snapshot() -> void:
 	assert_string_contains(InspectorText.stats(info)[0][1], "%")
 
 
-func test_an_extractor_has_modes_and_stores() -> void:
-	var slot: int = _built(BuildingCatalog.EXTRACTOR)
-	_buildings.set_mode(slot, Buildings.ExtractorMode.CLEAR)
-	var info: BuildingInfo = _buildings.info(slot)
-	assert_true(info.has_mode)
-	assert_eq(info.mode, Buildings.ExtractorMode.CLEAR)
-	assert_eq(info.mode_names.size(), Buildings.ExtractorMode.size())
-	assert_eq(info.description, Buildings.EXTRACTOR_MODE_DESCRIPTIONS[Buildings.ExtractorMode.CLEAR])
-	assert_gt(info.store_cap, 0.0)
-
-
-func test_a_transmitter_has_a_pickup_store_but_no_modes() -> void:
+func test_a_transmitter_has_a_pickup_store() -> void:
 	var info: BuildingInfo = _buildings.info(_built(BuildingCatalog.TRANSMITTER))
 	assert_true(info.has_store, "it picks up piles into a store")
-	assert_false(info.has_mode)
 	assert_gt(info.store_cap, 0.0)
 	assert_eq(InspectorText.meters(info)[0][0], "Rubble", "the store shows as meters")
 
@@ -92,17 +80,12 @@ func test_a_sold_building_has_no_snapshot() -> void:
 func test_selection_summary_counts_kinds_and_trouble() -> void:
 	var gun: int = _built(BuildingCatalog.GUN)
 	var blueprint: int = _buildings.buy(AT + Vector2(10, 0), BuildingCatalog.GUN)
-	var a: int = _built(BuildingCatalog.EXTRACTOR, AT + Vector2(0, 10))
-	var b: int = _built(BuildingCatalog.EXTRACTOR, AT + Vector2(10, 10))
+	var a: int = _built(BuildingCatalog.TRANSMITTER, AT + Vector2(0, 10))
+	var b: int = _built(BuildingCatalog.TRANSMITTER, AT + Vector2(10, 10))
 	var summary: SelectionSummary = SelectionSummary.of(_buildings.infos([gun, blueprint, a, b]))
 	assert_eq(summary.total, 4)
-	assert_eq(summary.kinds, {BuildingCatalog.GUN: 2, BuildingCatalog.EXTRACTOR: 2} as Dictionary[int, int])
+	assert_eq(summary.kinds, {BuildingCatalog.GUN: 2, BuildingCatalog.TRANSMITTER: 2} as Dictionary[int, int])
 	assert_eq(summary.blueprints, 1)
-	assert_eq(summary.extractors(), 2)
-	assert_eq(summary.shared_mode(), Buildings.ExtractorMode.GATHER)
-	_buildings.set_mode(b, Buildings.ExtractorMode.EXTRACT)
-	summary = SelectionSummary.of(_buildings.infos([a, b]))
-	assert_eq(summary.shared_mode(), -1, "mixed modes")
 	var problems: PackedStringArray = SelectionSummary.of(_buildings.infos([gun, blueprint])).problems()
 	assert_true("1 blueprint" in problems)
 
@@ -164,16 +147,16 @@ func test_controller_explains_refused_spots_and_narrows() -> void:
 	var controller: BuildController = add_child_autofree(BuildController.new())
 	controller.setup(_state, _buildings, _actions(), 128) # No terrain picture yet: sight decides (no fog = open).
 	var gun: int = _built(BuildingCatalog.GUN)
-	var extractor: int = _built(BuildingCatalog.EXTRACTOR, AT + Vector2(0, 10))
+	var relay: int = _built(BuildingCatalog.TRANSMITTER, AT + Vector2(0, 10))
 	assert_eq(controller.refusal(Vector2(64, 64)), "Too close to the core")
 	assert_eq(controller.refusal(AT + Vector2(1, 0)), "Too close to another building")
 	assert_eq(controller.refusal(AT + Vector2(1, 0), [gun]), "", "moving buildings don't block themselves")
 	assert_eq(controller.refusal(AT + Vector2(30, 0)), "")
 	watch_signals(controller)
-	controller._set_selection([gun, extractor])
-	controller.narrow_selection(BuildingCatalog.EXTRACTOR)
+	controller._set_selection([gun, relay])
+	controller.narrow_selection(BuildingCatalog.TRANSMITTER)
 	var slots: Array = get_signal_parameters(controller, "selection_changed")[0]
-	assert_eq(slots, [extractor])
+	assert_eq(slots, [relay])
 	controller.start_relocate()
 	assert_true(controller.is_relocating())
 	controller.clear_selection()

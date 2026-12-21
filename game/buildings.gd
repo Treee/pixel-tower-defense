@@ -9,9 +9,9 @@ extends Node2D
 ##   packet rate, and then each point costs rubble;
 ## - the core and each generator send packets out of the pool at their own rates; who gets
 ##   the next one is up to the relays' supply modes and connection order ([member scheduler]);
-## - built extractors gather loose rubble (and, switched to cut, mine ore and grind stone)
-##   into their stores on the GPU and, while connected, ship them to the core as packets;
-## - kills throw their rubble and ore onto the ground (on the GPU); extractors pick it up.
+## - built transmitters pick up the rubble and ore lying within their link range (what kills
+##   throw and turrets dig loose, on the GPU) into their stores and ship them to the core as
+##   packets;
 ## - ground enemies bite buildings in their way (on the GPU); a damaged building asks for build
 ##   power to repair it, and a wrecked one becomes a ruin: a blueprint again that rebuilds by
 ##   itself once its placement rubble is paid again (turret XP is kept).
@@ -19,16 +19,14 @@ extends Node2D
 ## (see [signal building_built]).
 
 ## A building finished (or a built one moved): the GPU world should show and run it with
-## [param ammo] shots loaded (an extractor: rubble, plus [param ore]), in [param mode], with its
-## XP and [param wear] (damage taken).
-signal building_built(slot: int, at: Vector2, kind: int, ammo: float, ore: float, mode: int, xp: float, wear: float)
+## [param ammo] shots loaded (a transmitter: rubble, plus [param ore]), with its XP and
+## [param wear] (damage taken).
+signal building_built(slot: int, at: Vector2, kind: int, ammo: float, ore: float, xp: float, wear: float)
 ## A building was sold or a built one is gone: the GPU world should drop it.
 signal building_removed(slot: int)
 ## An ammo packet reached the turret in [param slot]. Also sent with negative amounts when an
-## extractor ships rubble or [param ore] out of its stores.
+## transmitter ships rubble or [param ore] out of its stores.
 signal ammo_delivered(slot: int, shots: float, ore: float)
-## A building's mode changed (an extractor: [enum ExtractorMode]).
-signal mode_changed(slot: int, mode: int)
 ## [param power] build power left the pool as ammo for a turret of [param kind] (tuning readout).
 signal ammo_sent(kind: int, power: int)
 ## A repair packet reached [param slot]: the GPU world should take [param hp] off its wear.
@@ -38,16 +36,6 @@ signal repair_sent(power: int)
 ## Enemies wrecked the building in [param slot]: it is a ruin (a blueprint) now.
 signal building_ruined(slot: int)
 
-## What an extractor works on: it always gathers loose rubble in its square; EXTRACT also cuts
-## the terrain there (mines ore veins, slowly grinds stone into rubble).
-enum ExtractorMode { GATHER, EXTRACT, CLEAR }
-const EXTRACTOR_MODE_NAMES: Array[String] = ["Gather", "Cut marked", "Clear all"]
-const EXTRACTOR_MODE_DESCRIPTIONS: Array[String] = [
-	"Siphons loose rubble piles in its square (a steady rate) and ships it to the core",
-	"Siphons loose rubble and cuts marked stone in its square (Mark tool, 9): mines ore, grinds stone into rubble",
-	"Siphons loose rubble and cuts all stone and ore in its square, marked or not: mines ore, grinds stone into rubble",
-]
-const CUT_OUTLINE_COLOR: Color = Color(0.95, 0.55, 0.3, 0.35)
 
 ## Build power per second the core makes (3 until 2026-12-15, user: 10).
 @export var core_power_rate: float = 10.0
@@ -63,11 +51,11 @@ const CUT_OUTLINE_COLOR: Color = Color(0.95, 0.55, 0.3, 0.35)
 ## ...and each point of build power costs this much rubble while it is on (build power is
 ## otherwise free; 2026-12-13).
 @export var overdrive_rubble_per_power: int = 1
-## Rubble shipments per second each connected extractor sends to the core (each carries up to
-## BuildingCatalog.AMMO_PER_PACKET of rubble).
-@export var extractor_ship_rate: float = 2.0
-## Seconds an extractor holds a part load before shipping it anyway (full loads go at once).
-@export var extractor_ship_wait: float = 2.0
+## Shipments per second each connected transmitter sends from its store to the core (each
+## carries up to BuildingCatalog.AMMO_PER_PACKET of rubble or ore).
+@export var store_ship_rate: float = 2.0
+## Seconds a transmitter holds a part load before shipping it anyway (full loads go at once).
+@export var store_ship_wait: float = 2.0
 ## How fast packets travel along links, in world pixels per second.
 @export var packet_speed: float = 30.0
 ## Network link range in world pixels (relays to relays, relays to buildings).
@@ -128,11 +116,8 @@ var _ammo: Dictionary[int, float] = {}
 var _ammo_in_flight: Dictionary[int, float] = {}
 # Turret slot -> since when it has wanted ammo.
 var _ammo_since: Dictionary[int, float] = {}
-# Extractor slot -> (rubble, ore) in its stores, as last read from the GPU minus shipments since.
+# Transmitter slot -> (rubble, ore) in its stores, as last read from the GPU minus shipments since.
 var _store: Dictionary[int, Vector2] = {}
-# Game clock time each extractor's store last grew (for idle extractors).
-var _gathered_at: Dictionary[int, float] = {}
-var _modes: Dictionary[int, ExtractorMode] = {}
 ## Turrets' XP (damage dealt), read from the GPU; see TurretLevels.
 var _xp: Dictionary[int, float] = {}
 # Built building slot -> damage taken (as last read from the GPU, minus repairs since).
@@ -150,7 +135,7 @@ var _dark_until: Dictionary[int, float] = {}
 var _charge: Dictionary[int, float] = {}
 # Built transmitter position -> its slot, for crediting packets that pass (see _enter).
 var _relay_at: Dictionary[Vector2, int] = {}
-# Extractor slot -> seconds since it last shipped a part load (see extractor_ship_wait).
+# Transmitter slot -> seconds since it last shipped a part load (see store_ship_wait).
 var _ship_wait: Dictionary[int, float] = {}
 # Fractional build power made so far.
 var _production_charge: float = 0.0
@@ -168,7 +153,6 @@ var _size_scale: float = 1.0
 var _rate_scale: float = 1.0
 var _core_scale: float = 1.0
 var _store_scale: float = 1.0
-var _reach_scale: float = 1.0
 var _ammo_scale: float = 1.0
 var _magazine_scale: float = 1.0
 var _generator_rise: float = UpgradeCatalog.BASE_GENERATOR_RISE
@@ -195,14 +179,11 @@ const QUEUE_NAMES: Array[String] = ["Repair", "Ammo", "Construction"]
 enum Step { MOVED, WAITING, LOST }
 ## Trouble worth a marker over the building and an alert (see [method problems]), most urgent
 ## first. Normal construction and routine damage are not trouble.
-enum Problem { RUIN, DISCONNECTED, DARK, NO_AMMO, STORE_FULL, IDLE }
+enum Problem { RUIN, DISCONNECTED, DARK, NO_AMMO, STORE_FULL }
 const PROBLEM_NAMES: Array[String] = ["Ruin waiting for rubble", "Not connected", "Dark (EMP)", "Out of ammo",
-	"Store full", "Idle extractor"]
+	"Store full"]
 ## A turret counts as out of ammo once it has waited this long with none on its way.
 const AMMO_ALERT_SECONDS: float = 3.0
-## An extractor counts as idle once its store hasn't grown for this long (game seconds):
-## nothing left in its square to gather or cut. Worth moving.
-const IDLE_SECONDS: float = 20.0
 
 
 ## One packet on its way to [member target] (a slot, or Network.CORE for goods), one link
@@ -271,8 +252,6 @@ func apply_upgrade(track: int, level: int) -> void:
 			_core_scale = value
 		UpgradeCatalog.STORE_SIZE:
 			_store_scale = value
-		UpgradeCatalog.EXTRACTOR_REACH:
-			_reach_scale = value
 		UpgradeCatalog.AMMO_EFFICIENCY:
 			_ammo_scale = value
 		UpgradeCatalog.MAGAZINE_SIZE:
@@ -299,16 +278,9 @@ func magazine_of(kind: int) -> float:
 	return BuildingCatalog.MAGAZINES[kind] * _magazine_scale if BuildingCatalog.is_turret(kind) else 0.0
 
 
-## Rubble or ore one extractor holds at most (each).
+## Rubble or ore one transmitter holds at most (each).
 func store_size() -> float:
-	return BuildingCatalog.MAGAZINES[BuildingCatalog.EXTRACTOR] * _store_scale
-
-
-## The square an extractor at [param at] works: every cell within its reach on both axes
-## (matches extract.glsl).
-func extractor_square(at: Vector2) -> Rect2:
-	var reach: int = ceili(BuildingCatalog.RANGES[BuildingCatalog.EXTRACTOR] * _reach_scale)
-	return Rect2(at.floor() - Vector2(reach, reach), Vector2.ONE * (2 * reach + 1))
+	return BuildingCatalog.MAGAZINES[BuildingCatalog.TRANSMITTER] * _store_scale
 
 
 ## Shots one build power of ammo gives a turret of [param kind] (with the Ammo efficiency upgrade).
@@ -364,8 +336,6 @@ func move(slots: Array[int], offset: Vector2) -> void:
 		layout.move(slot, layout.position_of(slot) + offset)
 		if layout.is_built(slot):
 			_emit_built(slot) # Carries the stores and XP over.
-		if _gathered_at.has(slot):
-			_gathered_at[slot] = _clock # New ground: not idle until it has had time to gather.
 	_rebuild_network()
 
 
@@ -378,38 +348,12 @@ func sell(slot: int) -> int:
 	if layout.is_built(slot):
 		building_removed.emit(slot)
 	layout.remove(slot)
-	for record: Dictionary in [_build_since, _power_in_flight, _ammo, _ammo_in_flight, _ammo_since, _store, _gathered_at,
-			_xp, _modes, _charge, _ship_wait, _paid, _wear, _repair_in_flight, _repair_since, _ruined, _unpaid, _queue_turn]:
+	for record: Dictionary in [_build_since, _power_in_flight, _ammo, _ammo_in_flight, _ammo_since, _store,
+			_xp, _charge, _ship_wait, _paid, _wear, _repair_in_flight, _repair_since, _ruined, _unpaid, _queue_turn]:
 		record.erase(slot)
 	scheduler.forget(slot)
 	_rebuild_network()
 	return refund
-
-
-## Cycles an extractor's mode: Gather, Cut marked, Clear all; other buildings ignore it.
-func toggle_mode(slot: int) -> void:
-	set_mode(slot, ((mode_of(slot) + 1) % ExtractorMode.size()) as ExtractorMode)
-
-
-## Whether an extractor in [param mode] cuts stone (marked only, or all of it).
-static func is_cutting(mode: ExtractorMode) -> bool:
-	return mode != ExtractorMode.GATHER
-
-
-## Sets an extractor's mode (blueprints keep it for when they are built); other buildings
-## ignore it.
-func set_mode(slot: int, mode: ExtractorMode) -> void:
-	if not layout.has(slot) or layout.kind_of(slot) != BuildingCatalog.EXTRACTOR or mode_of(slot) == mode:
-		return
-	_modes[slot] = mode
-	if _gathered_at.has(slot):
-		_gathered_at[slot] = _clock # A new mode may find work: give it time.
-	if layout.is_built(slot):
-		mode_changed.emit(slot, mode)
-
-
-func mode_of(slot: int) -> ExtractorMode:
-	return _modes.get(slot, ExtractorMode.GATHER)
 
 
 ## Flips a relay (Network.CORE or a built transmitter) between First come and Round robin.
@@ -543,21 +487,11 @@ func problem_of(slot: int) -> int:
 	if BuildingCatalog.is_turret(kind) and _ammo.get(slot, 0.0) < 1.0 and _ammo_in_flight.get(slot, 0.0) <= 0.0 \
 			and _clock - _ammo_since.get(slot, _clock) >= AMMO_ALERT_SECONDS:
 		return Problem.NO_AMMO
-	if kind == BuildingCatalog.EXTRACTOR:
+	if BuildingCatalog.has_store(kind):
 		var held: Vector2 = _store.get(slot, Vector2.ZERO)
 		if maxf(held.x, held.y) >= store_size():
 			return Problem.STORE_FULL
-		if is_idle(slot):
-			return Problem.IDLE
 	return -1
-
-
-## Whether extractor [param slot] is built and its store hasn't grown for IDLE_SECONDS (game
-## s): nothing left to gather where it stands. The alert strip's IDLE and the bot's moves
-## share this rule.
-func is_idle(slot: int) -> bool:
-	return layout.is_built(slot) and layout.kind_of(slot) == BuildingCatalog.EXTRACTOR \
-		and _clock - _gathered_at.get(slot, _clock) >= IDLE_SECONDS
 
 
 ## A snapshot of [param slot] (or Network.CORE) for the UI, or null when there is no such
@@ -608,11 +542,6 @@ func _info(slot: int, queues: Array[Dictionary]) -> BuildingInfo:
 			result.waiting.append(QUEUE_NAMES[queue])
 	if BuildingCatalog.is_turret(kind):
 		_turret_info(slot, kind, result)
-	elif kind == BuildingCatalog.EXTRACTOR:
-		result.has_mode = true
-		result.mode = mode_of(slot)
-		result.mode_names = PackedStringArray(EXTRACTOR_MODE_NAMES)
-		result.description = EXTRACTOR_MODE_DESCRIPTIONS[result.mode]
 	if BuildingCatalog.has_store(kind):
 		result.has_store = true
 		var held: Vector2 = _store.get(slot, Vector2.ZERO)
@@ -714,7 +643,7 @@ static func _num(value: float) -> String:
 	return String.num(value, 1).trim_suffix(".0")
 
 
-## Takes the turrets' ammo, the extractors' stores and every building's wear as read from the
+## Takes the turrets' ammo, the transmitters' stores and every building's wear as read from the
 ## GPU (see [signal GpuWorld.ammo_read]); buildings worn down to nothing become ruins.
 func set_ammo_levels(levels: PackedVector4Array) -> void:
 	for slot: int in _ammo:
@@ -723,10 +652,7 @@ func set_ammo_levels(levels: PackedVector4Array) -> void:
 			_xp[slot] = levels[slot].z
 	for slot: int in _store:
 		if slot < levels.size():
-			var held: Vector2 = Vector2(levels[slot].x, levels[slot].y)
-			if held.x + held.y > _store[slot].x + _store[slot].y + 0.01:
-				_gathered_at[slot] = _clock
-			_store[slot] = held
+			_store[slot] = Vector2(levels[slot].x, levels[slot].y)
 	var wrecked: Array[int] = []
 	for slot: int in _wear:
 		if slot < levels.size():
@@ -765,13 +691,13 @@ func is_ruin(slot: int) -> bool:
 
 ## Enemies wrecked [param slot]: it becomes a ruin, a blueprint again with no progress, which
 ## rebuilds like any blueprint once its placement rubble is paid again (now if the rubble is
-## there, otherwise as soon as it is). Ammo, stores and wear are lost; XP and mode are kept.
+## there, otherwise as soon as it is). Ammo, stores and wear are lost; XP is kept.
 func ruin(slot: int) -> void:
 	if not layout.is_built(slot):
 		return
 	building_removed.emit(slot)
 	layout.ruin(slot)
-	for record: Dictionary in [_ammo, _ammo_in_flight, _ammo_since, _store, _gathered_at, _charge, _ship_wait, _wear,
+	for record: Dictionary in [_ammo, _ammo_in_flight, _ammo_since, _store, _charge, _ship_wait, _wear,
 			_repair_in_flight, _repair_since, _dark_until]:
 		record.erase(slot)
 	_ruined[slot] = true
@@ -802,7 +728,7 @@ func _process(delta: float) -> void:
 	FrameCosts.add(&"buildings_dispatch", cost_start)
 	cost_start = Time.get_ticks_usec()
 	_ship_stores(delta)
-	FrameCosts.add(&"buildings_extractors", cost_start)
+	FrameCosts.add(&"buildings_stores", cost_start)
 	cost_start = Time.get_ticks_usec()
 	_move_packets(delta)
 	queue_redraw()
@@ -998,12 +924,12 @@ func _boost() -> float:
 	return overdrive_boost if overdrive else 1.0
 
 
-# Connected extractors and transmitters ship their stores to the core, ore first: a full packet as soon as
-# there is one, a part load only after extractor_ship_wait, so link slots carry full loads.
+# Connected transmitters ship their stores to the core, ore first: a full packet as soon as
+# there is one, a part load only after store_ship_wait, so link slots carry full loads.
 # Shipped goods leave the store at once (a negative delivery on the GPU), so they are never
 # counted twice.
 func _ship_stores(delta: float) -> void:
-	var per_packet: float = BuildingCatalog.AMMO_PER_PACKET[BuildingCatalog.EXTRACTOR]
+	var per_packet: float = BuildingCatalog.AMMO_PER_PACKET[BuildingCatalog.TRANSMITTER]
 	for slot: int in _store:
 		var held: Vector2 = _store[slot]
 		if not network.is_linked(slot) or is_dark(slot) or (held.x < 1.0 and held.y < 1.0):
@@ -1011,18 +937,17 @@ func _ship_stores(delta: float) -> void:
 			_ship_wait[slot] = 0.0
 			continue
 		_ship_wait[slot] = _ship_wait.get(slot, 0.0) + delta
-		# Capped so a waiting extractor doesn't save up a burst of packets.
-		_charge[slot] = minf(_charge.get(slot, 0.0) + extractor_ship_rate * _rate_scale * _boost() * delta, 2.0)
+		# Capped so a waiting transmitter doesn't save up a burst of packets.
+		_charge[slot] = minf(_charge.get(slot, 0.0) + store_ship_rate * _rate_scale * _boost() * delta, 2.0)
 		while _charge[slot] >= 1.0:
 			var units: int = _wanted_units()
 			var full: float = per_packet * units
-			var waited: bool = _ship_wait[slot] >= extractor_ship_wait
+			var waited: bool = _ship_wait[slot] >= store_ship_wait
 			var ships_ore: bool = _store[slot].y >= full or (waited and _store[slot].y >= 1.0)
 			if not ships_ore and not (_store[slot].x >= full or (waited and _store[slot].x >= 1.0)):
 				break # Nothing full yet: keep filling.
 			var amount: float = minf(floorf(_store[slot].y if ships_ore else _store[slot].x), full)
-			var source: String = "Extractors" if layout.kind_of(slot) == BuildingCatalog.EXTRACTOR else "Transmitters"
-			if not _launch(slot, Network.CORE, Cargo.ORE if ships_ore else Cargo.RUBBLE, amount, source):
+			if not _launch(slot, Network.CORE, Cargo.ORE if ships_ore else Cargo.RUBBLE, amount, "Transmitters"):
 				_charge[slot] = 1.0 # No route or the first link is full: wait.
 				break
 			_use_units(units)
@@ -1327,7 +1252,6 @@ func _deliver_power(slot: int, amount: int) -> void:
 				_xp[slot] = 0.0 # A rebuilt ruin keeps its XP.
 		elif BuildingCatalog.has_store(layout.kind_of(slot)):
 			_store[slot] = Vector2.ZERO
-			_gathered_at[slot] = _clock
 		_emit_built(slot)
 		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
 			_rebuild_network() # A finished transmitter extends the network; nothing else does.
@@ -1355,10 +1279,10 @@ func _deliver_ammo(slot: int, power: float) -> void:
 	ammo_delivered.emit(slot, shots, 0.0)
 
 
-# Hands a built building to the GPU world with what it holds and its mode.
+# Hands a built building to the GPU world with what it holds.
 func _emit_built(slot: int) -> void:
 	var held: Vector2 = _store.get(slot, Vector2(_ammo.get(slot, 0.0), 0.0))
-	building_built.emit(slot, layout.position_of(slot), layout.kind_of(slot), held.x, held.y, mode_of(slot),
+	building_built.emit(slot, layout.position_of(slot), layout.kind_of(slot), held.x, held.y,
 		_xp.get(slot, 0.0), _wear.get(slot, 0.0))
 
 
@@ -1376,11 +1300,6 @@ func _draw() -> void:
 
 
 func _draw_network() -> void:
-	# The square each cutting extractor works (blueprints too), so cuts can be lined up.
-	for slot: int in _modes:
-		if is_cutting(_modes[slot]):
-			draw_rect(extractor_square(layout.position_of(slot)), CUT_OUTLINE_COLOR, false,
-				0.5 if _modes[slot] == ExtractorMode.CLEAR else 0.25)
 	# Links colored by how busy they are (the busier direction counts); a link at a dark
 	# transmitter is cut and drawn faint. Busy links glow: soft wide halos first, so the
 	# lines stay crisp on top.
@@ -1423,7 +1342,7 @@ func _draw_network() -> void:
 		var share: float = _ammo[slot] / maxf(magazine_of(layout.kind_of(slot)), 1.0)
 		if share < ammo_bar_below:
 			_draw_bar(layout.position_of(slot), share, AMMO_COLOR)
-	# Store bar under each extractor holding something (ore if any, else rubble).
+	# Store bar under each transmitter holding something (ore if any, else rubble).
 	for slot: int in _store:
 		var held: Vector2 = _store[slot]
 		var holds_ore: bool = held.y >= 1.0

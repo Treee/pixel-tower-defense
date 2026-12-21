@@ -31,12 +31,12 @@ signal enemies_hit(heat: Dictionary[Vector2, float])
 ## Every DROPS_EVERY ticks: units of loose rubble and ore bits lying outside the core's pickup,
 ## cell center -> units, per HEAT_CELL cell (only cells holding any). The bot's drops map.
 signal drops_seen(drops: Dictionary[Vector2, float])
-## Rock the player's turrets, blasts and extractors broke since the last report (about four
+## Rock the player's turrets and blasts broke since the last report (about four
 ## times a second): cell center -> pixels weighted by hardness (ROCK_NOISE_* in common.glslinc),
 ## per HEAT_CELL cell (only cells that saw any). Main turns it into noise.
 signal rock_broken(cells: Dictionary[Vector2, float])
-## Emitted (on the main thread) every few ticks with each slot's stores (x = ammo, or an
-## extractor's rubble; y = an extractor's ore; z = a turret's XP; w = the building's wear,
+## Emitted (on the main thread) every few ticks with each slot's stores (x = ammo, or a
+## transmitter's rubble; y = a transmitter's ore; z = a turret's XP; w = the building's wear,
 ## damage taken from enemies), including deliveries and repairs the GPU hadn't seen yet when
 ## it was read (so the CPU doesn't send them twice).
 signal ammo_read(levels: PackedVector4Array)
@@ -53,7 +53,7 @@ signal structures_hit(hit: int)
 ## Which enemy buildings have a path to the core changed: [param open] has a bit per structure
 ## slot (as above). One sealed in its pocket stays dormant (user, 2026-12-17).
 signal structures_open(open: int)
-## Extractors (or the core) picked up [param units] of essence shards this tick.
+## Transmitters (or the core) picked up [param units] of essence shards this tick.
 signal essence_collected(units: int)
 ## Every tick while [member probing]: what lies under [member probe_at] (the world cell, the
 ## nearest visible enemy) and how the enemy [member probe_follow] is doing.
@@ -166,7 +166,6 @@ const PREVIEW_NONE: int = 0
 const PREVIEW_SIGHT: int = 1
 const PREVIEW_LOBBED: int = 2
 const PREVIEW_FLAT: int = 3
-const PREVIEW_SQUARE: int = 4
 ## Largest turret sight radius any setup uses (T_SIGHT in turret_common.glslinc); sizes the
 ## rays per viewer in the fog pass.
 const MAX_TURRET_SIGHT: float = 110.0
@@ -209,24 +208,17 @@ const VIS_ALL: int = 3
 @export var salvage_scale: float = 1.0
 ## Multiplies each enemy kind's chance to drop one ore when killed (EnemyCatalog.ORE_DROP).
 @export var ore_drop_scale: float = 1.0
-## Units of loose debris (rubble, and separately ore bits) each extractor siphons per second
-## from the piles in its square; a pile shrinks a few units at a time.
+## Units of loose debris (rubble, and separately ore bits) each transmitter siphons per second
+## from the piles in its reach; a pile shrinks a few units at a time.
 @export var siphon_rate: float = 10.0
-## Extract mode: sim ticks per stone pixel an extractor grinds into rubble (slower than
-## gathering loose rubble), and per ore pixel it mines.
-@export var grind_every: int = 12
-@export var ore_every: int = 30
-## Extract mode: chance that a ground stone pixel also yields one ore (an upgrade target).
-@export_range(0.0, 1.0) var stone_ore_chance: float = 0.1
-## Upgrade multipliers for every extractor: reach (gather radius), store size, and extract
-## pace (siphoning debris, grinding stone and mining ore: the Grind speed upgrade).
-var extractor_reach_scale: float = 1.0
 ## Multiplies every building's and the core's sight (Sight range upgrade).
 var sight_scale: float = 1.0
 ## Levels added to every viewer's eye height (Mast height upgrade).
 var eye_bonus: float = 0.0
-var extractor_store_scale: float = 1.0
-var extract_speed_scale: float = 1.0
+## Upgrade multipliers for every transmitter: store size (Store size) and siphon pace
+## (Pickup speed).
+var store_scale: float = 1.0
+var pickup_speed_scale: float = 1.0
 ## Combat upgrade multipliers per turret kind (gun, rail, mortar, pulse, flame): damage (the
 ## mortar: blast radius), fire rate and range.
 var turret_damage_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
@@ -333,8 +325,6 @@ var _ammo_adds: Dictionary[int, Vector2] = {}
 var _repairs: Dictionary[int, float] = {}
 # Buildings were placed, moved or removed: the occupancy image is restamped on the next tick.
 var _occupancy_dirty: bool = false
-# Mode changes waiting for upload (an extractor's gather/extract): slot -> mode.
-var _mode_updates: Dictionary[int, int] = {}
 # Uploaded deliveries and repairs the last readback may not include yet:
 # [tick id, slot, Vector4 change (ammo, ore, 0, wear)].
 var _ammo_pending: Array[Array] = []
@@ -534,7 +524,6 @@ class TickInput:
 	var ammo_adds: Dictionary[int, Vector2]
 	var repairs: Dictionary[int, float]
 	var occupancy_dirty: bool
-	var mode_updates: Dictionary[int, int]
 	var read_ammo: bool
 	var view_only: bool
 	var time: float
@@ -654,7 +643,6 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		tick.id = _tick_id
 		tick.ammo_adds = {}
 		tick.repairs = {}
-		tick.mode_updates = {}
 		tick.read_ammo = false
 		_pending_spawns = tick.spawn_budget # Spawns wait too.
 		tick.spawn_budget = _no_spawns()
@@ -670,8 +658,6 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		for slot: int in _repairs:
 			_ammo_pending.append([_tick_id, slot, Vector4(0.0, 0.0, 0.0, -_repairs[slot])])
 		_repairs = {}
-		tick.mode_updates = _mode_updates
-		_mode_updates = {}
 		tick.read_ammo = not use_turret_spiral and _tick_id % AMMO_READ_TICKS == 0
 	_paint_queue.clear()
 	_mark_queue.clear()
@@ -752,7 +738,7 @@ func paint(center: Vector2i, radius: int, material: int) -> void:
 
 
 ## Queues marking the stone and ore in [param cells] for mining ([param on]) or clearing the
-## marks there. Cutting extractors only mine marked cells.
+## marks there. Turrets dig only marked cells (when nothing else needs shooting).
 func mark(cells: Rect2i, on: bool) -> void:
 	if cells.has_area():
 		_mark_queue.append(MarkOp.new(cells, on))
@@ -1015,12 +1001,12 @@ static func _no_spawns() -> PackedInt32Array:
 
 
 ## Puts a built building of [param kind] (a BuildingCatalog id) in GPU slot [param slot] with
-## [param ammo] shots (an extractor: rubble, plus [param ore]) in its [param mode], its XP and
+## [param ammo] shots (a transmitter: rubble, plus [param ore]), its XP and
 ## [param wear] (damage taken), and clears the ground under it. Also used to move one: a
 ## turret's cooldown restarts. Utility buildings live in the same buffer: the turrets pass only
 ## draws them, and fog uses their sight.
-func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float = 0.0, mode: int = 0,
-		xp: float = 0.0, wear: float = 0.0) -> void:
+func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float = 0.0, xp: float = 0.0,
+		wear: float = 0.0) -> void:
 	if slot < 0 or slot >= max_turrets:
 		return
 	var bytes: PackedByteArray = PackedByteArray()
@@ -1030,7 +1016,7 @@ func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float
 	bytes.encode_float(8, BuildingCatalog.RANGES[kind])
 	bytes.encode_float(12, 0.5) # First shot after half a second.
 	bytes.encode_u32(16, kind)
-	bytes.encode_u32(MODE_OFFSET, mode) # Turrets: targeting rule (0 closest).
+	bytes.encode_u32(MODE_OFFSET, 0) # Turrets: targeting rule (0 closest).
 	bytes.encode_u32(24, BuildingCatalog.WHITELISTS[kind])
 	bytes.encode_float(28, BuildingCatalog.SIGHTS[kind])
 	bytes.encode_float(STORES_OFFSET, ammo)
@@ -1041,7 +1027,6 @@ func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float
 	bytes.encode_float(XP_OFFSET, xp)
 	_ammo_adds.erase(slot)
 	_repairs.erase(slot)
-	_mode_updates.erase(slot)
 	_turret_updates[slot] = bytes
 	_occupancy_dirty = true
 	_placed_turrets = maxi(_placed_turrets, slot + 1)
@@ -1049,7 +1034,7 @@ func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float
 
 
 ## Adds [param shots] to the turret in [param slot] on the next tick (an ammo delivery), and
-## [param ore] to an extractor's ore store. Negative amounts take from the stores (shipments).
+## [param ore] to a transmitter's ore store. Negative amounts take from the stores (shipments).
 func add_ammo(slot: int, shots: float, ore: float = 0.0) -> void:
 	_ammo_adds[slot] = _ammo_adds.get(slot, Vector2.ZERO) + Vector2(shots, ore)
 
@@ -1057,12 +1042,6 @@ func add_ammo(slot: int, shots: float, ore: float = 0.0) -> void:
 ## Takes [param hp] of wear off the building in [param slot] on the next tick (a repair).
 func add_repair(slot: int, hp: float) -> void:
 	_repairs[slot] = _repairs.get(slot, 0.0) + hp
-
-
-## Switches the building in [param slot] to [param mode] on the next tick (an extractor:
-## 0 gather, 1 extract).
-func set_mode(slot: int, mode: int) -> void:
-	_mode_updates[slot] = mode
 
 
 ## Empties GPU slot [param slot]: the turrets pass skips it.
@@ -1092,12 +1071,8 @@ func set_preview(at: Vector2, kind: int) -> void:
 		mode = PREVIEW_LOBBED
 	elif kind == BuildingCatalog.PULSE:
 		mode = PREVIEW_FLAT # Ignores hills.
-	elif kind == BuildingCatalog.EXTRACTOR:
-		mode = PREVIEW_SQUARE # The square it gathers from and cuts.
 	var reach: float = BuildingCatalog.RANGES[kind]
-	if kind == BuildingCatalog.EXTRACTOR:
-		reach *= extractor_reach_scale
-	elif BuildingCatalog.is_turret(kind):
+	if BuildingCatalog.is_turret(kind):
 		reach *= turret_range_scale[kind]
 	_preview = Vector4(at.x, at.y, reach, mode)
 
@@ -1334,11 +1309,6 @@ func _gpu_frame(tick: TickInput) -> void:
 		_rd.buffer_update(_building_damage_buf, slot * 4, 4, repair_bytes)
 	if tick.occupancy_dirty:
 		_rd.texture_clear(_occupancy_tex, Color(0, 0, 0, 0), 0, 1, 0, 1)
-	for slot: int in tick.mode_updates:
-		var mode_bytes: PackedByteArray = PackedByteArray()
-		mode_bytes.resize(4)
-		mode_bytes.encode_u32(0, tick.mode_updates[slot])
-		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES + MODE_OFFSET, 4, mode_bytes)
 	for slot: int in tick.structure_writes:
 		_rd.buffer_update(_agents_buf, slot * AGENT_BYTES, AGENT_BYTES, tick.structure_writes[slot])
 	if not tick.cave_bytes.is_empty():
@@ -1422,12 +1392,11 @@ func _gpu_frame(tick: TickInput) -> void:
 		building_glow.r, building_glow.g, building_glow.b, building_glow.a,
 		fire_strength, float(LIGHT_MAP_CELL), 0.0, 0.0]), world_groups, world_groups)
 	if not tick.view_only:
-		# Extractors gather after the turrets pass has applied this tick's deliveries (the perf
+		# Transmitters pick up after the turrets pass has applied this tick's deliveries (the perf
 		# spiral has none).
 		if not use_turret_spiral and tick.turrets > 0:
-			_dispatch(list, _p_extract, _set_extract, _push([ws, ws, tick.turrets, siphon_rate * extract_speed_scale / Engine.physics_ticks_per_second, _frame,
-				maxi(roundi(grind_every / extract_speed_scale), 1), maxi(roundi(ore_every / extract_speed_scale), 1),
-				stone_ore_chance, extractor_reach_scale, extractor_store_scale, link_range]), tick.turrets, 1)
+			_dispatch(list, _p_extract, _set_extract, _push([ws, ws, tick.turrets, siphon_rate * pickup_speed_scale / Engine.physics_ticks_per_second, _frame,
+				store_scale, link_range, 0]), tick.turrets, 1)
 		if collect_radius > 0.0:
 			_dispatch(list, _p_collect, _set_collect, _push([ws, ws, collect_radius, collect_rate, _frame]),
 				world_groups, world_groups)

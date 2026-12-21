@@ -171,20 +171,6 @@ func test_a_spare_transmitter_moves_instead_of_a_new_one() -> void:
 	assert_gt(buildings.layout.position_of(spare).x, CORE_AT.x, "the idle one moved east to the front")
 
 
-func test_an_extractor_with_nothing_to_gather_moves_to_the_drops() -> void:
-	var left: int = buildings.place(CORE_AT + Vector2(-20, 0), BuildingCatalog.EXTRACTOR)
-	buildings.layout.add_progress(left, 1000) # Built, and its store hasn't grown for a while:
-	buildings._gathered_at[left] = buildings._clock - Buildings.IDLE_SECONDS - 1.0 # idle, as the alert says.
-	assert_eq(buildings.problem_of(left), Buildings.Problem.IDLE)
-	_fight_east()
-	_drops_east()
-	bot.set_visibility(_picture(0.0))
-	bot.set_wave(1)
-	for i: int in 3:
-		bot.think()
-	assert_gt(buildings.layout.position_of(left).x, CORE_AT.x, "moved to the piles in the east")
-
-
 func test_spare_home_generators_move_out_to_a_far_front() -> void:
 	bot.generator_front_distance = 20.0  # the test map's front is ~36 px out
 	for i: int in 5:
@@ -200,19 +186,14 @@ func test_spare_home_generators_move_out_to_a_far_front() -> void:
 	assert_eq(out, 2, "all but home_generators moved toward the east front")
 
 
-func test_extractors_cover_the_drops_once_not_in_a_pile() -> void:
+func test_transmitters_reach_the_drops_without_piling_up() -> void:
 	_fight_east()
 	_drops_east()
 	bot.set_visibility(_picture(0.0, 24.0))
 	bot.set_wave(1)
-	var gatherers: Array[int] = []
-	for slot: int in _think_and_list(60, BuildingCatalog.EXTRACTOR):
-		if buildings.mode_of(slot) != Buildings.ExtractorMode.CLEAR:
-			gatherers.append(slot)
-	assert_between(gatherers.size(), 1, 2, "one patch of piles, one or two extractors: not one per 3 turrets")
-	for slot: int in gatherers:
-		assert_gt(buildings.layout.position_of(slot).distance_to(CORE_AT), HOLLOW - 6.0,
-			"not inside the hollow, which the core picks up")
+	var relays: Array[int] = _think_and_list(60, BuildingCatalog.TRANSMITTER)
+	assert_true(_picked_up(CORE_AT + Vector2(HOLLOW + 8.0, 0)), "a transmitter reaches the piles")
+	assert_lte(relays.size(), 4, "one patch of piles: a few relays, not one per pile")
 
 
 func test_with_terrain_it_builds_into_fog_but_not_onto_rock() -> void:
@@ -247,10 +228,8 @@ func test_a_far_off_pile_does_not_block_the_near_ones() -> void:
 	drops.add(Vector2(4, 4), 5000.0) # The richest pile, in a corner far off the network.
 	bot.set_visibility(_picture(0.0, 24.0))
 	bot.set_wave(1)
-	var gatherers: int = 0
-	for slot: int in _think_and_list(60, BuildingCatalog.EXTRACTOR):
-		gatherers += 1 if buildings.mode_of(slot) != Buildings.ExtractorMode.CLEAR else 0
-	assert_gt(gatherers, 0, "the reachable piles get an extractor")
+	_think_and_list(60, BuildingCatalog.TRANSMITTER)
+	assert_true(_picked_up(CORE_AT + Vector2(HOLLOW + 8.0, 0)), "the reachable piles get a transmitter")
 
 
 func test_shut_down_sends_nothing() -> void:
@@ -270,7 +249,7 @@ func _count_kind(kind: int) -> int:
 	return count
 
 
-func test_an_extractor_goes_to_the_drops_once_turrets_stand() -> void:
+func test_a_transmitter_goes_to_the_drops_once_turrets_stand() -> void:
 	_fight_east()
 	_drops_east()
 	bot.set_visibility(_picture(0.0))
@@ -279,11 +258,7 @@ func test_an_extractor_goes_to_the_drops_once_turrets_stand() -> void:
 		buildings.buy(CORE_AT + Vector2(-10, -12 + i * 8), BuildingCatalog.GUN)
 	for i: int in 8:
 		bot.think()
-	var extractors: int = 0
-	for slot: int in buildings.layout.slots():
-		if buildings.layout.kind_of(slot) == BuildingCatalog.EXTRACTOR:
-			extractors += 1
-	assert_between(extractors, 1, 2, "the piles past the mouth get covered")
+	assert_true(_picked_up(CORE_AT + Vector2(HOLLOW + 8.0, 0)), "the piles past the mouth get covered")
 
 
 func test_it_spends_ore_on_unlocks_first() -> void:
@@ -296,6 +271,13 @@ func test_it_spends_ore_on_unlocks_first() -> void:
 func test_it_waits_without_sight() -> void:
 	assert_eq(bot.think(), "")
 	assert_eq(buildings.layout.slots().size(), 0)
+
+
+# Whether a built or planned transmitter (or the core) is within link range of [param at]: its
+# piles are picked up.
+func _picked_up(at: Vector2) -> bool:
+	return buildings.network.position_of(buildings.network.nearest_planned_relay(at)).distance_to(at) \
+		<= buildings.network.link_range
 
 
 # Runs [param thinks] decisions with plenty of rubble and returns the slots of [param kind].
@@ -314,15 +296,19 @@ func test_it_mines_the_rim_for_ore_away_from_the_front() -> void:
 	_fight_east()
 	bot.set_visibility(_picture(0.0))
 	bot.set_wave(2)
-	var miners: int = 0
-	for slot: int in _think_and_list(40, BuildingCatalog.EXTRACTOR):
-		if buildings.mode_of(slot) == Buildings.ExtractorMode.CLEAR:
-			miners += 1
-			var at: Vector2 = buildings.layout.position_of(slot)
-			assert_lt(at.x, CORE_AT.x + 5.0, "a miner sits away from the east front")
-			assert_gt(at.distance_to(CORE_AT), HOLLOW - 10.0, "against the rim")
-			assert_true(buildings.network.is_planned_linked(slot), "and connected")
-	assert_gt(miners, 0, "at least one Clear all extractor")
+	watch_signals(actions)
+	_think_and_list(40, BuildingCatalog.GUN)
+	var miners: Array[int] = bot._miners()
+	for slot: int in miners:
+		var at: Vector2 = buildings.layout.position_of(slot)
+		assert_true(BuildingCatalog.is_turret(buildings.layout.kind_of(slot)), "miners are turrets")
+		assert_lt(at.x, CORE_AT.x + 5.0, "a miner sits away from the east front")
+		assert_gt(at.distance_to(CORE_AT), HOLLOW - 10.0, "against the rim")
+		assert_true(buildings.network.is_planned_linked(slot), "and connected")
+	assert_gt(miners.size(), 0, "at least one miner")
+	assert_signal_emitted(actions, "stone_marked", "rock marked ahead of it to dig")
+	var cells: Rect2i = get_signal_parameters(actions, "stone_marked")[0]
+	assert_gt(Vector2(cells.get_center()).distance_to(CORE_AT), HOLLOW - 4.0, "the marked square lies at the rim, past the miner")
 
 
 func test_it_rings_the_core_against_flyers_facing_the_nest() -> void:
@@ -386,8 +372,8 @@ func test_the_expedition_never_grows_from_a_miners_pocket() -> void:
 	bot.set_visibility(_picture(0.0, 16.0))
 	bot.fronts = [CORE_AT + Vector2(HOLLOW, 0)] as Array[Vector2]
 	# A miner cutting south, with a relay out in its pocket right next to the nest's direction.
-	var miner: int = buildings.place(CORE_AT + Vector2(0, HOLLOW - 4.0), BuildingCatalog.EXTRACTOR)
-	buildings.set_mode(miner, Buildings.ExtractorMode.CLEAR)
+	var miner: int = buildings.place(CORE_AT + Vector2(0, HOLLOW - 4.0), BuildingCatalog.GUN)
+	bot._miner_since[miner] = 0.0
 	var pocket: Vector2 = CORE_AT + Vector2(0, HOLLOW + 10.0)
 	buildings.place(pocket, BuildingCatalog.TRANSMITTER)
 	var tunnel: Vector2 = CORE_AT + Vector2(HOLLOW + 8.0, 0)

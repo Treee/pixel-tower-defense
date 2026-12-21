@@ -20,7 +20,6 @@ func test_cost_grows_per_level() -> void:
 func test_scale_adds_a_step_per_level() -> void:
 	assert_eq(UpgradeCatalog.scale(UpgradeCatalog.PACKET_SIZE, 0), 1.0)
 	assert_almost_eq(UpgradeCatalog.scale(UpgradeCatalog.PACKET_SIZE, 3), 1.45, 0.0001)
-	assert_almost_eq(UpgradeCatalog.bonus(UpgradeCatalog.ORE_YIELD, 2), 0.04, 0.0001)
 
 
 func test_a_run_starts_at_level_zero() -> void:
@@ -70,7 +69,7 @@ func test_combat_and_unlock_tracks_map_to_turret_kinds() -> void:
 	assert_eq(UpgradeCatalog.kind_of(rail_range), BuildingCatalog.RAIL)
 	assert_eq(UpgradeCatalog.NAMES[UpgradeCatalog.unlock_track(BuildingCatalog.PULSE)], "Unlock emitter")
 	assert_eq(UpgradeCatalog.unlock_track(BuildingCatalog.GUN), -1, "the gun needs no unlock")
-	assert_eq(UpgradeCatalog.unlock_track(BuildingCatalog.EXTRACTOR), -1)
+	assert_eq(UpgradeCatalog.unlock_track(BuildingCatalog.TRANSMITTER), -1)
 	assert_eq(UpgradeCatalog.kind_of(UpgradeCatalog.unlock_track(BuildingCatalog.MORTAR)), BuildingCatalog.MORTAR)
 
 
@@ -157,7 +156,7 @@ func test_a_level_above_the_cap_needs_storage_first() -> void:
 
 func test_every_track_is_on_one_of_three_tabs() -> void:
 	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.LINK_CAPACITY), UpgradeCatalog.Tab.UTILITY, "the network")
-	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.GRIND_SPEED), UpgradeCatalog.Tab.ECONOMY, "income")
+	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.PICKUP_SPEED), UpgradeCatalog.Tab.ECONOMY, "income")
 	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.RUBBLE_STORAGE), UpgradeCatalog.Tab.ECONOMY, "storage")
 	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.unlock_track(BuildingCatalog.FLAME)), UpgradeCatalog.Tab.COMBAT)
 	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.combat_track(BuildingCatalog.GUN, UpgradeCatalog.Stat.RANGE)),
@@ -198,5 +197,5 @@ func test_flame_is_a_turret_with_its_own_tracks_and_unlock() -> void:
 	assert_eq(UpgradeCatalog.NAMES[unlock], "Unlock sprayer")
 	assert_eq(UpgradeCatalog.kind_of(UpgradeCatalog.combat_track(BuildingCatalog.FLAME, UpgradeCatalog.Stat.RANGE)), BuildingCatalog.FLAME)
 	assert_eq(UpgradeCatalog.required_unlock(UpgradeCatalog.combat_track(BuildingCatalog.FLAME, UpgradeCatalog.Stat.DAMAGE)), unlock)
-	assert_eq(BuildController.TOOL_ORDER.size(), BuildController.TOOL_ACTIONS.size())
-	assert_eq(BuildController.key_of(BuildController.TOOL_ORDER.find(BuildingCatalog.FLAME)), 0)
+	assert_lte(BuildController.TOOL_ORDER.size(), BuildController.TOOL_ACTIONS.size(), "a number key for every tool")
+	assert_eq(BuildController.key_of(BuildController.TOOL_ORDER.find(BuildingCatalog.FLAME)), 9)

@@ -3,7 +3,7 @@ extends RefCounted
 ## Global upgrades for the current run: economy tracks are bought with rubble, combat tracks and
 ## unlocks with ore (see currency). Each track has levels; one purchase
 ## raises the level by one and applies to every building it concerns. Costs grow per level.
-## Economy tracks come first (most add +15% per level, ore yield adds chance points), then
+## Economy tracks come first (most add +15% per level), then
 ## three combat tracks per turret kind (damage, fire rate, range), then one-level unlocks
 ## for the turrets a run doesn't start with.
 
@@ -13,33 +13,35 @@ const PACKET_RATE: int = 2
 const LINK_RANGE: int = 3
 ## Packets per second each link lets through, per direction.
 const LINK_CAPACITY: int = 4
-const EXTRACTOR_REACH: int = 5
-const GRIND_SPEED: int = 6
-const ORE_YIELD: int = 7
-const STORE_SIZE: int = 8
-# (Collect radius, track 9, was removed on 2026-12-15: the core picks up the whole hollow.)
-const CORE_OUTPUT: int = 9
+## How fast transmitters siphon the piles in their reach (was Grind speed, for extractors).
+## Extractor reach and Ore yield went with the extractors (user, 2026-12-21): a transmitter's
+## reach is its link range, and broken stone yields no ore.
+const PICKUP_SPEED: int = 5
+## How much a transmitter's store holds before it must ship.
+const STORE_SIZE: int = 6
+# (Collect radius was removed on 2026-12-15: the core picks up the whole hollow.)
+const CORE_OUTPUT: int = 7
 ## Share of a kill's rubble that drops: BASE_DEBRIS_EFFICIENCY plus its steps.
-const DEBRIS_EFFICIENCY: int = 10
+const DEBRIS_EFFICIENCY: int = 8
 ## Shots per build power of ammo, for every turret.
-const AMMO_EFFICIENCY: int = 11
+const AMMO_EFFICIENCY: int = 9
 ## Shots every turret's magazine holds (user, 2026-12-15: mortars ran dry after a shot or two).
-const MAGAZINE_SIZE: int = 12
+const MAGAZINE_SIZE: int = 10
 ## Lowers how much each generator's price rises per generator owned (see generator_rise).
-const GENERATOR_DESIGN: int = 13
+const GENERATOR_DESIGN: int = 11
 ## How far buildings and the core see (fog of war; turrets only shoot what is seen).
-const SIGHT_RANGE: int = 14
+const SIGHT_RANGE: int = 12
 ## How high buildings and the core look out from, in levels (see over hills, not rock).
-const MAST_HEIGHT: int = 15
+const MAST_HEIGHT: int = 13
 ## Storage tracks: STORAGE_START + ResourceCatalog id (the core's cap for that resource).
-const STORAGE_START: int = 16
-const RUBBLE_STORAGE: int = 16
-const ORE_STORAGE: int = 17
-const POWER_STORAGE: int = 18
+const STORAGE_START: int = 14
+const RUBBLE_STORAGE: int = 14
+const ORE_STORAGE: int = 15
+const POWER_STORAGE: int = 16
 ## Combat tracks: COMBAT_START + turret kind * 3 + stat (see combat_track).
-const COMBAT_START: int = 19
+const COMBAT_START: int = 17
 ## Unlock tracks: UNLOCK_START + turret kind - 1 (railgun, mortar, pulse, flame; see unlock_track).
-const UNLOCK_START: int = 34
+const UNLOCK_START: int = 32
 
 ## Debris efficiency before upgrades: half of a kill's rubble drops.
 const BASE_DEBRIS_EFFICIENCY: float = 0.5
@@ -59,7 +61,7 @@ const UTILITY_GROUPS: Array[String] = ["Logistics", "Sight"]
 
 const NAMES: Array[String] = [
 	"Packet speed", "Packet size", "Packet rate", "Link range", "Link capacity",
-	"Extractor reach", "Grind speed", "Ore yield", "Store size",
+	"Pickup speed", "Store size",
 	"Core output",
 	"Debris efficiency", "Ammo efficiency", "Magazine size", "Generator design",
 	"Sight range", "Mast height",
@@ -74,7 +76,7 @@ const NAMES: Array[String] = [
 ## Economy tracks: the heading they're listed under. Combat tracks: the turret's name.
 const GROUPS: Array[String] = [
 	"Logistics", "Logistics", "Logistics", "Logistics", "Logistics",
-	"Extraction", "Extraction", "Extraction", "Extraction",
+	"Pickup", "Pickup",
 	"Core",
 	"Drops", "Power", "Power", "Power",
 	"Sight", "Sight",
@@ -89,13 +91,11 @@ const GROUPS: Array[String] = [
 const DESCRIPTIONS: Array[String] = [
 	"Packets travel faster along links",
 	"Each packet carries more (build power, ammo, shipments); helps through full links",
-	"Generators and extractors send packets more often (links still carry only their capacity)",
+	"Generators and transmitters send packets more often (links still carry only their capacity)",
 	"Transmitters and the core link farther",
 	"Every link carries more packets per second (backbones jam last)",
-	"Extractors gather and cut a wider square",
-	"Extractors siphon loose debris, grind stone and mine ore faster",
-	"Ground stone yields ore more often",
-	"Extractors hold more before they must ship",
+	"Transmitters pick up loose rubble and ore faster",
+	"Transmitters hold more before they must ship",
 	"The core makes more build power and sends more packets per second",
 	"More of each kill's rubble drops (starts at half)",
 	"Each build power of ammo gives turrets more shots",
@@ -128,7 +128,7 @@ const DESCRIPTIONS: Array[String] = [
 ]
 ## The first level's cost (in its currency); each further level costs COST_GROWTH times more.
 const BASE_COSTS: Array[int] = [
-	100, 120, 120, 150, 150, 100, 120, 150, 80, 150,
+	100, 120, 120, 150, 150, 120, 80, 150,
 	80, 120, 120, 200,
 	120, 200,
 	150, 100, 100,
@@ -142,11 +142,11 @@ const BASE_COSTS: Array[int] = [
 const COST_GROWTH: float = 1.6
 ## How much each storage level multiplies the core's cap for that resource.
 const STORAGE_GROWTH: float = 2.0
-## What one level adds: a share for most tracks, chance for ore yield, nothing for unlocks.
+## What one level adds: a share for most tracks, nothing for unlocks.
 ## Storage tracks multiply instead: each level multiplies the cap by STORAGE_GROWTH, which
 ## outgrows COST_GROWTH, so saving up for any upgrade never hits a wall.
 const STEPS: Array[float] = [
-	0.15, 0.15, 0.15, 0.15, 0.25, 0.15, 0.15, 0.02, 0.15, 0.15,
+	0.15, 0.15, 0.15, 0.15, 0.25, 0.15, 0.15, 0.15,
 	0.10, 0.15, 0.25, 0.025,
 	0.15, 1.0,
 	0.0, 0.0, 0.0,
@@ -159,7 +159,7 @@ const STEPS: Array[float] = [
 ]
 ## Range is capped lower: it widens every turret's search, the costliest part of the GPU pass.
 const MAX_LEVELS: Array[int] = [
-	10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+	10, 10, 10, 10, 10, 10, 10, 10,
 	5, 10, 10, 3,
 	5, 3,
 	10, 10, 10,
@@ -210,7 +210,7 @@ static func is_maxed(track: int, level: int) -> bool:
 	return level >= MAX_LEVELS[track]
 
 
-## What [param level] levels add in total (0.45 = +45%; for ore yield, +0.06 chance).
+## What [param level] levels add in total (0.45 = +45%).
 static func bonus(track: int, level: int) -> float:
 	if is_storage(track):
 		return pow(STORAGE_GROWTH, level) - 1.0
@@ -261,7 +261,7 @@ static func required_unlock(track: int) -> int:
 	return unlock_track(kind_of(track))
 
 
-## The total effect at [param level] as text, e.g. "+45%" or "+6% chance".
+## The total effect at [param level] as text, e.g. "+45%".
 static func effect_text(track: int, level: int) -> String:
 	if is_unlock(track):
 		return "Unlocked" if level > 0 else "Locked"
@@ -274,5 +274,4 @@ static func effect_text(track: int, level: int) -> String:
 			return "+%d levels" % roundi(bonus(track, level))
 		GENERATOR_DESIGN:
 			return "+%s%% per generator" % String.num(generator_rise(level) * 100.0, 1).trim_suffix(".0")
-	var percent: int = roundi(bonus(track, level) * 100.0)
-	return "+%d%% chance" % percent if track == ORE_YIELD else "+%d%%" % percent
+	return "+%d%%" % roundi(bonus(track, level) * 100.0)

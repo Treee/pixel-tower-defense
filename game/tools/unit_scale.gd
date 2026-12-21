@@ -114,12 +114,7 @@ func _draw_buildings() -> void:
 		var color: Color = BuildingCatalog.COLORS[kind]
 		var reach: float = BuildingCatalog.RANGES[kind]
 		var notes: PackedStringArray = []
-		if kind == BuildingCatalog.EXTRACTOR:
-			var square: Rect2 = _buildings.extractor_square(at)
-			draw_rect(square, Color(color, 0.12))
-			draw_rect(square, color, false, -1.0)
-			notes.append("square %d×%d" % [square.size.x, square.size.y])
-		elif kind == BuildingCatalog.TRANSMITTER:
+		if kind == BuildingCatalog.TRANSMITTER:
 			draw_arc(at, _buildings.link_range, 0.0, TAU, 96, color, -1.0)
 			notes.append("link %d" % _buildings.link_range)
 		elif reach > 0.0:
@@ -181,12 +176,6 @@ func _draw_fill_examples(origin: Vector2) -> void:
 		_body(origin + Vector2(i * fill_step, 14.0), BuildingCatalog.GUN)
 	_text(origin + Vector2(34.0, 4.0), "every %d px" % _buildings.spacing, NOTE_COLOR)
 	_text(origin + Vector2(34.0, 14.0), "every %d px" % fill_step, NOTE_COLOR)
-	var tile: Rect2 = _buildings.extractor_square(Vector2.ZERO)
-	for i: int in 3:
-		var at: Vector2 = origin + Vector2(10.0 + i * tile.size.x, 50.0)
-		draw_rect(_buildings.extractor_square(at), Color(BuildingCatalog.COLORS[BuildingCatalog.EXTRACTOR], 0.6), false, -1.0)
-		_body(at, BuildingCatalog.EXTRACTOR)
-	_text(origin + Vector2(0.0, 26.0), "extractors filled: squares tile every %d px" % tile.size.x, NOTE_COLOR)
 
 
 # The whole map at scale, with the default view and the hollow inside it.

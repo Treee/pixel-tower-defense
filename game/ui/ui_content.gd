@@ -50,7 +50,7 @@ static func tool_category(tool_id: int) -> String:
 	match tool_id:
 		BuildingCatalog.TRANSMITTER:
 			return "Network"
-		BuildingCatalog.GENERATOR, BuildingCatalog.EXTRACTOR:
+		BuildingCatalog.GENERATOR:
 			return "Economy"
 	return "Tools"
 
@@ -88,7 +88,6 @@ static func tool_description(tool_id: int, price: int, locked: bool) -> String:
 		BuildController.TOOL_MARK:
 			lines.append("Drag to mark stone and ore to dig; right drag clears marks.")
 			lines.append("Turrets with no enemy to shoot dig the marked rock in their sight (a shot of ammo each); transmitters pick up what drops.")
-			lines.append("Extractors in Cut marked mine only marked cells (Clear all ignores marks).")
 		_:
 			lines.append(BuildingCatalog.DESCRIPTIONS[tool_id] + ".")
 			lines.append("Costs %d rubble to place, then %d build power to build." % [price, BuildingCatalog.COSTS[tool_id]])

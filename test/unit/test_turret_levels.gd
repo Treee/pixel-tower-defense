@@ -34,5 +34,5 @@ func test_a_moved_turret_keeps_its_xp() -> void:
 	var slots: Array[int] = [slot]
 	buildings.move(slots, Vector2(0, 6))
 	var params: Array = get_signal_parameters(buildings, "building_built")
-	assert_eq(params[6], 160.0, "XP is re-uploaded")
+	assert_eq(params[5], 160.0, "XP is re-uploaded")
 	assert_eq(buildings.level_of(slot), 2)

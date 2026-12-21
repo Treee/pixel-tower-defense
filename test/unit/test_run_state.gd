@@ -38,7 +38,7 @@ func test_income_past_the_cap_is_lost() -> void:
 	state.reset()
 	var cap: int = state.capacity_of(ResourceCatalog.ORE)
 	watch_signals(state)
-	assert_eq(state.add(ResourceCatalog.ORE, cap + 5, "Extractors"), cap)
+	assert_eq(state.add(ResourceCatalog.ORE, cap + 5, "Transmitters"), cap)
 	assert_eq(state.amount_of(ResourceCatalog.ORE), cap)
 	assert_signal_emitted_with_parameters(state, "resource_flowed", [ResourceCatalog.ORE, RunState.LOST, -5])
 

@@ -2,14 +2,11 @@ class_name Inspector
 extends PanelContainer
 ## The selection inspector above the management grid. One building (or the core): icon, name,
 ## status, meters (health when damaged, ammo, build progress, stores, XP), stats, and the
-## controls the building has (extractor mode, a relay's supply order, the core's overdrive),
-## then Relocate and Sell. Several buildings: a button per kind with its count (click to keep
-## only that kind), the trouble among them, the extractor mode for all selected extractors
-## (none lit when mixed), Relocate, and Sell with a second click to confirm. Everything is
+## controls the building has (a relay's supply order, the core's overdrive), then Relocate and
+## Sell. Several buildings: a button per kind with its count (click to keep only that kind), the
+## trouble among them, Relocate, and Sell with a second click to confirm. Everything is
 ## composed from BuildingInfo's capability flags; nothing here knows building kinds.
 
-## The player picked [param mode] for the extractors in [param slots].
-signal mode_set(slots: Array[int], mode: int)
 signal supply_mode_toggled(relay: int)
 ## Connection [param id] of [param relay] moved [param step] places in the serving order.
 signal connection_moved(relay: int, id: int, step: int)
@@ -32,8 +29,6 @@ var _buildings: Buildings
 var _slots: Array[int] = []
 var _refund: int = 0
 var _meters: Array[MeterRow] = []
-var _mode_targets: Array[int] = []
-var _mode_buttons: Array[Button] = []
 # What the connection rows and group buttons show now: they are rebuilt only when it changes
 # (rebuilding every frame would swallow clicks).
 var _connections_shown: String = ""
@@ -49,9 +44,6 @@ var _sell_armed_until: int = 0
 @onready var description_label: Label = %DescriptionLabel
 @onready var meters: VBoxContainer = %Meters
 @onready var stats: StatList = %Stats
-@onready var mode_row: HBoxContainer = %ModeRow
-@onready var mode_label: Label = %ModeLabel
-@onready var mode_buttons: HBoxContainer = %ModeButtons
 @onready var relay_section: VBoxContainer = %RelaySection
 @onready var supply_button: Button = %SupplyButton
 @onready var connections_scroll: ScrollContainer = %ConnectionsScroll
@@ -122,11 +114,6 @@ func _show_one(info: BuildingInfo) -> void:
 	var rows: Array[Array] = InspectorText.meters(info)
 	_show_meters(rows)
 	stats.show_rows(InspectorText.stats(info))
-	mode_row.visible = info.has_mode
-	if info.has_mode:
-		_mode_targets = [info.slot]
-		mode_label.text = "Mode"
-		_show_modes(info.mode_names, info.mode)
 	relay_section.visible = info.is_relay
 	if info.is_relay:
 		supply_button.text = "Supply: %s" % info.supply_mode
@@ -161,16 +148,6 @@ func _show_group(infos: Array[BuildingInfo]) -> void:
 	group_section.show()
 	_show_kinds(summary)
 	group_label.text = "\n".join(InspectorText.group_lines(summary))
-	_mode_targets = []
-	var names: PackedStringArray = PackedStringArray()
-	for info: BuildingInfo in infos:
-		if info.has_mode:
-			_mode_targets.append(info.slot)
-			names = info.mode_names
-	mode_row.visible = not _mode_targets.is_empty()
-	if mode_row.visible:
-		mode_label.text = "Mode (%d)" % _mode_targets.size() if summary.shared_mode() >= 0 else "Mixed (%d)" % _mode_targets.size()
-		_show_modes(names, summary.shared_mode())
 	commands.show()
 	relocate_button.text = "Relocate all"
 	_show_sell(summary.total)
@@ -193,28 +170,6 @@ func _show_meters(rows: Array[Array]) -> void:
 			var row: Array = rows[i]
 			_meters[i].show_meter(row[0], row[1], row[2], row[3])
 	meters.visible = not rows.is_empty()
-
-
-# One toggle per mode, the current one lit (none when [param current] is -1: mixed).
-func _show_modes(names: PackedStringArray, current: int) -> void:
-	if _mode_buttons.size() != names.size():
-		for button: Button in _mode_buttons:
-			button.queue_free()
-		_mode_buttons.clear()
-		for i: int in names.size():
-			var button: Button = Button.new()
-			button.toggle_mode = true
-			button.focus_mode = Control.FOCUS_NONE
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.add_theme_font_size_override(&"font_size", 12)
-			button.tooltip_text = "%s (T cycles the modes)" % Buildings.EXTRACTOR_MODE_DESCRIPTIONS[i] \
-				if i < Buildings.EXTRACTOR_MODE_DESCRIPTIONS.size() else ""
-			button.pressed.connect(func() -> void: mode_set.emit(_mode_targets.duplicate(), i))
-			mode_buttons.add_child(button)
-			_mode_buttons.append(button)
-	for i: int in names.size():
-		_mode_buttons[i].text = names[i]
-		_mode_buttons[i].set_pressed_no_signal(i == current)
 
 
 # One row per connection, in serving order: name and state, a load bar, buttons to serve it

@@ -348,8 +348,8 @@ func standing_dens() -> Array[Vector2]:
 
 
 ## A building was built at [param at] (Buildings.building_built): dens near it wake.
-func on_building_built(slot: int, at: Vector2, _kind: int, _ammo: float = 0.0, _ore: float = 0.0, _mode: int = 0,
-		_xp: float = 0.0, _wear: float = 0.0) -> void:
+func on_building_built(slot: int, at: Vector2, _kind: int, _ammo: float = 0.0, _ore: float = 0.0, _xp: float = 0.0,
+		_wear: float = 0.0) -> void:
 	_buildings[slot] = at
 	for index: int in _dens:
 		_check_wake(index, at)

@@ -18,7 +18,7 @@ const SIZES: Array[int] = [1, 2, 3, 2]
 const SPEEDS: Array[float] = [40.0, 28.0, 14.0, 32.0]
 ## Damage to the core when one gets there.
 const CORE_DAMAGE: Array[int] = [1, 2, 5, 2]
-## Rubble a kill is worth at wave 1 (thrown onto the ground for extractors to pick up); it grows
+## Rubble a kill is worth at wave 1 (thrown onto the ground for transmitters to pick up); it grows
 ## with the wave's HP scale (see WavePlan.salvage_of).
 const SALVAGE: Array[float] = [1.0, 3.0, 8.0, 2.0]
 ## Chance that a kill also drops one ore bit on the ground (mirrored in agents.glsl

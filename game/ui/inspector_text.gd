@@ -76,9 +76,7 @@ static func hover_lines(info: BuildingInfo) -> PackedStringArray:
 		lines.append("%s damage/s · range %s px" % [num(info.dps), num(info.reach)])
 	if info.has_level:
 		lines.append("Level %d%s" % [info.level, " (max)" if info.next_xp <= 0.0 else ""])
-	if info.has_mode:
-		lines.append("%s · %d rubble, %d ore held" % [info.mode_names[info.mode], floori(info.store_rubble), floori(info.store_ore)])
-	elif info.has_store:
+	if info.has_store:
 		lines.append("%d rubble, %d ore held" % [floori(info.store_rubble), floori(info.store_ore)])
 	if info.has_output:
 		lines.append("%s build power/s" % num(info.power_rate))
@@ -132,7 +130,7 @@ static func _move_placement(preview: Dictionary) -> Array:
 	var title: String = "Move %s" % what if count == 1 else "Move %d %ss" % [count, what.to_lower()]
 	var lines: PackedStringArray = PackedStringArray()
 	if preview["valid"]:
-		lines.append("Free · keeps level, mode and settings")
+		lines.append("Free · keeps level and settings")
 		if preview.get("wakes_den", false):
 			lines.append(WAKES_DEN)
 			return [title, lines, BuildingInfo.Severity.WARNING, 1]

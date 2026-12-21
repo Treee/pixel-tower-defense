@@ -165,7 +165,7 @@ func description() -> String:
 	if has(BOSS):
 		lines.append("Boss: crushes walls and buildings in its way (not rock); a huge drop when it dies")
 	if essence > 0:
-		lines.append("Den boss: spills %d essence when it dies, for an extractor to pick up" % essence)
+		lines.append("Den boss: spills %d essence when it dies, for a transmitter to pick up" % essence)
 	if size != EnemyCatalog.SIZES[kind]:
 		lines.append("Grown to %d px: more HP and rubble, slower" % size)
 	return "\n".join(lines)

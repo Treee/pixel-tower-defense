@@ -142,9 +142,9 @@ const float IDLE_RETRY = 0.1;
 
 // Building icons, 5x5: bit (y * 5 + x) set = glyph pixel in the kind color; the rest of the
 // body is a dim fill of that color. Gun: plus barrel; railgun: three rails; mortar: ring and
-// dot; pulse: diamond rings; transmitter: X mast; generator: bolt; extractor: corner teeth.
+// dot; pulse: diamond rings; transmitter: X mast; generator: bolt.
 // Mirrored from BuildingCatalog.GLYPHS (the UI's icons use the same masks): keep both in sync.
-const uint GLYPHS[8] = uint[8](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u, 28869179u);
+const uint GLYPHS[7] = uint[7](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u);
 
 // [param tag] says what drew the pixel (TAG_* in common.glslinc): beams and rings glow.
 void plot(ivec2 q, vec3 col, float tag) {
@@ -551,7 +551,7 @@ void main() {
 	bool dark = building_status[idx * 2u + STATUS_DARK] > p.frame;
 	t.timer -= p.dt * (chilled ? CHILL_RATE : 1.0);
 	// Ammo delivered by the network arrives here (the CPU wrote it before this tick).
-	// Extractors and transmitters only ever get shipments taken out, and their store can be upgraded past the
+	// Transmitters only ever get shipments taken out, and their store can be upgraded past the
 	// magazine field (extract.glsl caps it), so only turrets clamp to the magazine.
 	float cap = t.kind >= T_UTILITY ? 1e9 : t.magazine * p.magazine_scale;
 	t.ammo = clamp(t.ammo + t.ammo_add, 0.0, cap);
@@ -559,7 +559,7 @@ void main() {
 	if (p.frozen == 0u && t.kind < T_UTILITY) {
 		t.xp += float(atomicExchange(xp_gain[idx], 0u)) / 100.0;
 	}
-	// The second store: an extractor's ore.
+	// The second store: a transmitter's ore (a turret's dig direction, never added to).
 	t.ore = max(t.ore + t.ore_add, 0.0);
 	t.ammo_add = 0.0;
 	t.ore_add = 0.0;

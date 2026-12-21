@@ -551,7 +551,7 @@ cancel={
 "script": null
 )]
 }
-tool_gun={
+quickbar_1={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -572,7 +572,7 @@ tool_gun={
 "script": null
 )]
 }
-tool_rail={
+quickbar_2={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -593,7 +593,7 @@ tool_rail={
 "script": null
 )]
 }
-tool_mortar={
+quickbar_3={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -614,7 +614,7 @@ tool_mortar={
 "script": null
 )]
 }
-tool_pulse={
+quickbar_4={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -635,7 +635,7 @@ tool_pulse={
 "script": null
 )]
 }
-tool_wall={
+quickbar_5={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -778,7 +778,7 @@ select_add={
 "script": null
 )]
 }
-tool_transmitter={
+quickbar_6={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -799,7 +799,7 @@ tool_transmitter={
 "script": null
 )]
 }
-tool_generator={
+quickbar_7={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -820,7 +820,7 @@ tool_generator={
 "script": null
 )]
 }
-tool_extractor={
+quickbar_8={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -834,27 +834,6 @@ tool_extractor={
 "pressed": false,
 "keycode": 0,
 "physical_keycode": 56,
-"key_label": 0,
-"unicode": 0,
-"location": 0,
-"echo": false,
-"script": null
-)]
-}
-toggle_building_mode={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,
-"resource_local_to_scene": false,
-"resource_name": "",
-"device": -1,
-"window_id": 0,
-"alt_pressed": false,
-"shift_pressed": false,
-"ctrl_pressed": false,
-"meta_pressed": false,
-"pressed": false,
-"keycode": 0,
-"physical_keycode": 84,
 "key_label": 0,
 "unicode": 0,
 "location": 0,
@@ -980,7 +959,7 @@ toggle_upgrades={
 "script": null
 )]
 }
-tool_mark={
+quickbar_9={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,
@@ -1085,7 +1064,7 @@ toggle_bot={
 "script": null
 )]
 }
-tool_flame={
+quickbar_10={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,
 "resource_local_to_scene": false,

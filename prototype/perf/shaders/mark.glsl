@@ -1,6 +1,6 @@
 #[compute]
 #version 450
-// Marks stone and ore in a rectangle for mining (cutting extractors only mine marked cells),
+// Marks stone and ore in a rectangle for digging (turrets only dig marked cells),
 // or clears the marks in it. The mark is a bit in the cell (MARK_BIT), so it goes away by
 // itself once the cell is mined or broken.
 #include "common.glslinc"

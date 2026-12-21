@@ -1,13 +1,13 @@
 class_name PlayerActions
 extends Node
 ## Everything a player can change in a run, with the player's rules: build, sell, move,
-## extractor modes, walls, stone marks, upgrades, overdrive and supply order. The build
+## walls, stone marks, upgrades, overdrive and supply order. The build
 ## controller (mouse and keys), the bot and scenario tests all act through here, so a test
 ## checks the same rules the player plays by (2026-12-16). Handles no input and draws nothing.
 ##
 ## Every action that changes something emits [signal acted], a readable log of the run.
 
-## An action changed the run: [param action] names it (build, sell, move, mode, wall, mark,
+## An action changed the run: [param action] names it (build, sell, move, wall, mark,
 ## upgrade, overdrive, supply_mode, connection), [param details] says what and where.
 signal acted(action: StringName, details: Dictionary)
 ## A wall pixel was bought at [param cell] (main paints it into the world).
@@ -103,9 +103,9 @@ func refund_of(slot: int) -> int:
 # --- Actions -----------------------------------------------------------------------------
 
 ## Buys a [param kind] blueprint at [param at] (snapped to its cell's center) if the kind is
-## unlocked, the spot allows it and the rubble is there; an extractor starts in
-## [param mode]. Returns its slot, or BuildingLayout.NO_BUILDING.
-func build(at: Vector2, kind: int, mode: Buildings.ExtractorMode = Buildings.ExtractorMode.GATHER) -> int:
+## unlocked, the spot allows it and the rubble is there. Returns its slot, or
+## BuildingLayout.NO_BUILDING.
+func build(at: Vector2, kind: int) -> int:
 	at = at.floor() + Vector2(0.5, 0.5)
 	if kind < 0 or kind >= BuildingCatalog.COSTS.size() or not _run_state.is_unlocked(kind) or not can_place(at):
 		return BuildingLayout.NO_BUILDING
@@ -113,8 +113,6 @@ func build(at: Vector2, kind: int, mode: Buildings.ExtractorMode = Buildings.Ext
 	var slot: int = _buildings.buy(at, kind)
 	if slot == BuildingLayout.NO_BUILDING:
 		return slot
-	if kind == BuildingCatalog.EXTRACTOR:
-		_buildings.set_mode(slot, mode)
 	acted.emit(&"build", {"slot": slot, "kind": kind, "at": at, "cost": cost})
 	return slot
 
@@ -141,20 +139,6 @@ func move(slots: Array[int], offset: Vector2) -> bool:
 	_buildings.move(slots, offset)
 	acted.emit(&"move", {"slots": slots.duplicate(), "offset": offset})
 	return true
-
-
-## Sets an extractor's mode (other buildings ignore it).
-func set_mode(slot: int, mode: Buildings.ExtractorMode) -> void:
-	if _buildings.mode_of(slot) == mode:
-		return
-	_buildings.set_mode(slot, mode)
-	acted.emit(&"mode", {"slot": slot, "mode": mode})
-
-
-## Cycles an extractor's mode: Gather, Cut marked, Clear all.
-func toggle_mode(slot: int) -> void:
-	if _buildings.layout.has(slot) and _buildings.layout.kind_of(slot) == BuildingCatalog.EXTRACTOR:
-		set_mode(slot, ((_buildings.mode_of(slot) + 1) % Buildings.ExtractorMode.size()) as Buildings.ExtractorMode)
 
 
 ## Buys a wall pixel at [param cell] if it is in sight and the rubble is there.

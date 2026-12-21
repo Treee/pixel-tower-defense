@@ -7,14 +7,14 @@ struct Turret {
 	float range;
 	float timer;
 	uint kind;
-	uint mode; // Targeting rule: 0 closest, 1 strongest. Extractors: 0 gather, 1 extract.
+	uint mode; // Targeting rule: 0 closest, 1 strongest.
 	uint whitelist; // Bit per agent kind that this turret may target.
 	float sight; // Sight radius for fog of war (before high-ground changes).
-	float ammo; // Shots left; the turret idles at 0. Extractors: rubble in store.
-	float ore; // Extractors: ore in store.
+	float ammo; // Shots left; the turret idles at 0. Transmitters: rubble in store.
+	float ore; // Transmitters: ore in store. Turrets: the last dig direction (turrets.glsl).
 	float ammo_add; // Delivered by the CPU this tick (added, then zeroed, by the turrets pass);
-	float ore_add; // negative when an extractor ships from its store.
-	float magazine; // Most shots it can hold; for an extractor, the size of each store.
+	float ore_add; // negative when a transmitter ships from its store.
+	float magazine; // Most shots it can hold; for a transmitter, the size of each store.
 	float wear; // Damage taken from enemies (the CPU's repairs take it back off).
 	float max_hp; // Wear at which the building is wrecked; 0 = indestructible (perf spiral).
 	float xp; // Turrets: damage dealt so far (capped at what each target had left).
@@ -40,12 +40,11 @@ bool is_wrecked(Turret t) {
 #define T_MORTAR 2u
 #define T_PULSE 3u
 #define T_FLAME 4u
-// Utility buildings (transmitter, generator, extractor) share the buffer: drawn and used as fog
-// viewers, never fire. Kinds from T_UTILITY up. An extractor's ammo field is its rubble store.
+// Utility buildings (transmitter, generator) share the buffer: drawn and used as fog viewers,
+// never fire. Kinds from T_UTILITY up.
 #define T_UTILITY 5u
-// A transmitter's ammo and ore fields are its pickup store (rubble, ore), like an extractor's.
+// A transmitter's ammo and ore fields are its pickup store (rubble, ore).
 #define T_TRANSMITTER 5u
-#define T_EXTRACTOR 7u
 const float T_RANGE[5] = float[5](48.0, 40.0, 120.0, 20.0, 24.0);
 // Perf-test sight radii (the slice sets sight per kind from TurretCatalog.SIGHTS).
 const float T_SIGHT[5] = float[5](64.0, 56.0, 48.0, 28.0, 40.0);

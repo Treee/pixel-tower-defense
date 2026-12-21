@@ -172,18 +172,6 @@ func test_overdrive_doubles_output_and_costs_rubble() -> void:
 	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), rubble - 12)
 
 
-func test_extractor_mode_cycles_gather_cut_marked_clear_all() -> void:
-	var slot: int = buildings.place(CORE_AT + Vector2(10, 0), BuildingCatalog.EXTRACTOR)
-	var seen: Array[Buildings.ExtractorMode] = [buildings.mode_of(slot)]
-	for i: int in 3:
-		buildings.toggle_mode(slot)
-		seen.append(buildings.mode_of(slot))
-	assert_eq(seen, [Buildings.ExtractorMode.GATHER, Buildings.ExtractorMode.EXTRACT,
-		Buildings.ExtractorMode.CLEAR, Buildings.ExtractorMode.GATHER] as Array[Buildings.ExtractorMode])
-	assert_false(Buildings.is_cutting(Buildings.ExtractorMode.GATHER))
-	assert_true(Buildings.is_cutting(Buildings.ExtractorMode.CLEAR))
-
-
 func test_packets_through_a_transmitter_level_it_and_widen_its_links() -> void:
 	var relay: int = _built_transmitter(CORE_AT + Vector2(20, 0))
 	var gun: int = buildings.place(CORE_AT + Vector2(38, 0), BuildingCatalog.GUN)
@@ -203,14 +191,14 @@ func test_packets_through_a_transmitter_level_it_and_widen_its_links() -> void:
 	assert_eq(buildings.info(relay).level, 2)
 
 
-func test_extractors_ship_full_loads_at_once_and_part_loads_after_a_wait() -> void:
-	var slot: int = buildings.place(CORE_AT + Vector2(12, 0), BuildingCatalog.EXTRACTOR)
-	buildings._deliver_power(slot, BuildingCatalog.COSTS[BuildingCatalog.EXTRACTOR])
-	var full: float = BuildingCatalog.AMMO_PER_PACKET[BuildingCatalog.EXTRACTOR]
+func test_transmitters_ship_full_loads_at_once_and_part_loads_after_a_wait() -> void:
+	var slot: int = buildings.place(CORE_AT + Vector2(12, 0), BuildingCatalog.TRANSMITTER)
+	buildings._deliver_power(slot, BuildingCatalog.COSTS[BuildingCatalog.TRANSMITTER])
+	var full: float = BuildingCatalog.AMMO_PER_PACKET[BuildingCatalog.TRANSMITTER]
 	buildings._store[slot] = Vector2(full - 2.0, 0.0)
-	_run(buildings.extractor_ship_wait * 0.5)
+	_run(buildings.store_ship_wait * 0.5)
 	assert_eq(buildings._store[slot].x, full - 2.0, "a part load waits")
-	_run(buildings.extractor_ship_wait)
+	_run(buildings.store_ship_wait)
 	assert_eq(buildings._store[slot].x, 0.0, "after the wait it goes anyway")
 	buildings._store[slot] = Vector2(full * 2.0 + 1.0, 0.0)
 	_run(1.1) # Two packets at the base 2 packets/s.

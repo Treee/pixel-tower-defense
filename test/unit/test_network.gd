@@ -34,8 +34,8 @@ func test_transmitter_chain_extends_reach() -> void:
 
 
 func test_only_transmitters_relay() -> void:
-	# A built gun, generator and extractor in a chain toward the far gun: none of them relay.
-	for kind: int in [BuildingCatalog.GUN, BuildingCatalog.GENERATOR, BuildingCatalog.EXTRACTOR]:
+	# A built gun or generator in a chain toward the far gun: none of them relay.
+	for kind: int in [BuildingCatalog.GUN, BuildingCatalog.GENERATOR]:
 		layout = BuildingLayout.new(CORE_AT, 0.0)
 		var middle: int = _built(Vector2(84, 64), kind)
 		var far: int = _built(Vector2(104, 64), BuildingCatalog.GUN)

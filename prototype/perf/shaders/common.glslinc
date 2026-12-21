@@ -15,7 +15,7 @@
 #define M_SMOKE 12u
 #define M_ORE 13u
 // Loose ore on the ground (dropped by kills no turret salvaged): settles like rubble, picked up
-// by extractors (into the ore store) and the core.
+// by transmitters (into the ore store) and the core.
 #define M_ORE_BITS 14u
 // Acid (left by acid enemies): a liquid that eats stone and walls and corrodes buildings; its
 // life byte runs down until it evaporates.
@@ -24,7 +24,7 @@
 // it blocks sight, ground enemies and flyers (lines the cocoon's tunnels; map builder paint).
 #define M_BEDROCK 16u
 // Essence shards (user, 2026-12-17): spilled by a den boss's death, settle like rubble; any
-// extractor in reach (and the core) siphons them and the player is credited at once
+// transmitter in reach (and the core) siphons them and the player is credited at once
 // (stats[STAT_ESSENCE]). Acid doesn't eat them.
 #define M_ESSENCE 17u
 // Paint flag (bit 30 of the paint pass's material): may overwrite bedrock (map builder only).
@@ -206,8 +206,8 @@ struct Particle {
 uint heat_side(ivec2 size) { return (uint(size.x) + HEAT_CELL - 1u) / HEAT_CELL; }
 uint drops_base(ivec2 size) { return HEAT_BASE + heat_side(size) * heat_side(size); }
 // Rock broken (user, 2026-12-17: hitting rock and mining make noise): per HEAT_CELL cell, after
-// the drops cells and their flag, the rock pixels the player's turrets, blasts and extractors
-// broke, weighted by hardness (ROCK_NOISE_*). Unlike the other counters it is not cleared every
+// the drops cells and their flag, the rock pixels the player's turrets and blasts broke,
+// weighted by hardness (ROCK_NOISE_*). Unlike the other counters it is not cleared every
 // tick: it adds up until GpuWorld reads it (ROCK_READ_TICKS) and clears it then (rock_broken).
 const uint ROCK_NOISE_STONE = 1u;
 const uint ROCK_NOISE_ORE = 2u;

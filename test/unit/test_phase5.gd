@@ -1,6 +1,6 @@
 extends GutTest
 ## Phase 5 of the UI: the quickbar's rows and layout, number keys by slot, the pipette, the
-## minimap's mapping, the statistics tables and idle extractors.
+## minimap's mapping, and the statistics tables.
 
 const AT: Vector2 = Vector2(76, 64)
 
@@ -32,7 +32,10 @@ func _key(action: StringName) -> InputEventAction:
 
 func test_default_layout_row_one_has_every_tool() -> void:
 	var layout: QuickbarLayout = QuickbarLayout.new()
-	assert_eq(layout.active_tools(), BuildController.TOOL_ORDER)
+	var count: int = BuildController.TOOL_ORDER.size()
+	assert_eq(layout.active_tools().slice(0, count), BuildController.TOOL_ORDER)
+	for index: int in range(count, QuickbarLayout.ROW_SIZE):
+		assert_eq(layout.tool_at(0, index), QuickbarLayout.EMPTY, "slots past the tools start empty")
 	assert_eq(layout.tool_at(1, 3), QuickbarLayout.EMPTY)
 
 
@@ -98,19 +101,19 @@ func test_number_keys_pick_the_active_rows_slots() -> void:
 	tools.fill(BuildController.TOOL_NONE)
 	tools[0] = BuildingCatalog.TRANSMITTER
 	controller.set_slot_tools(tools)
-	controller._unhandled_input(_key(&"tool_gun")) # The first number key.
+	controller._unhandled_input(_key(&"quickbar_1")) # The first number key.
 	assert_eq(controller.tool, BuildingCatalog.TRANSMITTER)
-	controller._unhandled_input(_key(&"tool_rail"))
+	controller._unhandled_input(_key(&"quickbar_2"))
 	assert_eq(controller.tool, BuildingCatalog.TRANSMITTER, "an empty slot changes nothing")
 
 
 func test_pipette_picks_the_hovered_building() -> void:
 	var controller: BuildController = add_child_autofree(BuildController.new())
 	controller.setup(_state, _buildings, _actions(), 128)
-	_built(BuildingCatalog.EXTRACTOR)
+	_built(BuildingCatalog.GENERATOR)
 	controller._mouse_screen = AT # No camera in tests: screen = world.
 	controller.pipette()
-	assert_eq(controller.tool, BuildingCatalog.EXTRACTOR)
+	assert_eq(controller.tool, BuildingCatalog.GENERATOR)
 	controller._mouse_screen = AT + Vector2(30, 30)
 	controller.pipette()
 	assert_eq(controller.tool, BuildController.TOOL_NONE, "nothing under the mouse drops the tool")
@@ -147,10 +150,10 @@ func test_wave_rows_newest_first() -> void:
 
 func test_economy_rows_list_sources_by_size() -> void:
 	var rows: Array[PackedStringArray] = StatisticsText.economy_rows("Rubble", 120, 500, true,
-		{"Extractors": 4.0, "Placing": -2.5, "Tiny": 0.01}, 1.5)
+		{"Transmitters": 4.0, "Placing": -2.5, "Tiny": 0.01}, 1.5)
 	assert_eq(rows[0], PackedStringArray(["Rubble", "120 / 500", "net +1.5/s"]))
 	assert_eq(rows.size(), 3, "rates under 0.05 are left out")
-	assert_eq(rows[1][1], "Extractors")
+	assert_eq(rows[1][1], "Transmitters")
 	assert_eq(rows[2][2], "-2.5/s")
 
 
@@ -166,28 +169,6 @@ func test_network_stats_and_rows() -> void:
 	var rows: Array[PackedStringArray] = StatisticsText.network_rows(stats)
 	assert_eq(rows[0], PackedStringArray(["Riveter", "1"]))
 	assert_true(rows.any(func(row: PackedStringArray) -> bool: return row[0] == "Busiest links"))
-
-
-# --- Idle extractors ---
-
-func _store_levels(slot: int, rubble: float) -> PackedVector4Array:
-	var levels: PackedVector4Array = PackedVector4Array()
-	levels.resize(slot + 1)
-	levels[slot] = Vector4(rubble, 0.0, 0.0, 0.0)
-	return levels
-
-
-func test_an_extractor_that_stops_gathering_is_idle() -> void:
-	var slot: int = _built(BuildingCatalog.EXTRACTOR)
-	assert_eq(_buildings.problem_of(slot), -1)
-	_buildings._clock += Buildings.IDLE_SECONDS - 1.0
-	_buildings.set_ammo_levels(_store_levels(slot, 3.0))
-	_buildings._clock += Buildings.IDLE_SECONDS - 1.0
-	assert_eq(_buildings.problem_of(slot), -1, "it gathered a while ago")
-	_buildings._clock += 2.0
-	assert_eq(_buildings.problem_of(slot), Buildings.Problem.IDLE)
-	_buildings.set_mode(slot, Buildings.ExtractorMode.CLEAR)
-	assert_eq(_buildings.problem_of(slot), -1, "a new mode gets time to find work")
 
 
 # The player's actions over this test's state and buildings (the controller acts through them).

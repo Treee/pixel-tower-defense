@@ -21,9 +21,7 @@ extends Resource
 @export var mix: PackedFloat32Array = PackedFloat32Array([0.5, 0.2, 0.15, 0.0, 0.15])
 
 @export_group("Economy")
-## One extractor at the kill zone per this many turrets.
-@export var turrets_per_extractor: int = 6
-## Ore miners (Clear all extractors at the rim): base + one per waves_per_miner waves.
+## Ore miners (turrets digging marked rock at the rim): base + one per waves_per_miner waves.
 @export var miners_base: int = 1
 @export var waves_per_miner: int = 3
 @export var max_miners: int = 5

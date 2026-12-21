@@ -22,9 +22,9 @@ func test_rates_per_source_and_net() -> void:
 
 func test_trend_is_the_change_of_the_net_rate() -> void:
 	var flow: ResourceFlow = _flow()
-	flow.record(ResourceCatalog.ORE, "Extractors", 2)
+	flow.record(ResourceCatalog.ORE, "Transmitters", 2)
 	flow.advance(1.0)
-	flow.record(ResourceCatalog.ORE, "Extractors", 5)
+	flow.record(ResourceCatalog.ORE, "Transmitters", 5)
 	flow.advance(1.0)
 	assert_almost_eq(flow.trend(ResourceCatalog.ORE), 3.0, 0.001)
 	flow.advance(1.0) # Nothing came in: the rate fell to 0.

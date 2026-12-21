@@ -23,7 +23,7 @@ layout(push_constant, std430) uniform Params {
 	uint show_contours;
 	vec2 preview_pos; // Placement preview: where the turret would stand.
 	float preview_range; // Its base range.
-	uint preview_mode; // 0 none, 1 needs line of sight, 2 ignores it (lobbed), 3 flat range, 4 square (extractor).
+	uint preview_mode; // 0 none, 1 needs line of sight, 2 ignores it (lobbed), 3 flat range.
 	uint lit; // 1 = the lighting pass shades the terrain, so skip the simple hill shading here.
 	uint hide_unexplored; // 1 = never-seen ground is black; 0 = the map is known (shown dim).
 	float time; // Real seconds (wraps every hour): ore twinkles run on it.
@@ -42,17 +42,6 @@ bool blocks_sight(ivec2 q) {
 // tier), darken what is within reach but hidden behind a hill.
 vec3 preview_tint(vec3 col, ivec2 g) {
 	vec2 q = vec2(g) + 0.5;
-	if (p.preview_mode == 4u) {
-		// The extractor's square: the same cells extract.glsl works.
-		ivec2 off = abs(g - ivec2(p.preview_pos));
-		int cells = max(off.x, off.y);
-		int r = int(ceil(p.preview_range));
-		if (cells > r) {
-			return col;
-		}
-		vec3 lit_square = mix(col, vec3(1.0, 0.95, 0.7), 0.18);
-		return cells == r ? mix(lit_square, vec3(1.0), 0.5) : lit_square;
-	}
 	float d = distance(q, p.preview_pos);
 	float factor = p.preview_mode == 3u ? 1.0 : high_ground_factor(height_at(ivec2(p.preview_pos)), height_at(g));
 	float range = p.preview_range * factor;

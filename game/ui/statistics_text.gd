@@ -6,8 +6,7 @@ extends RefCounted
 const WAVE_HEADERS: PackedStringArray = ["Wave", "Enemies", "HP", "Kills", "Core", "Ruins", "Rubble", "Ore", "Ammo",
 	"Repair", "Acid", "Time", "Turrets"]
 const NETWORK_KIND_ORDER: Array[int] = [BuildingCatalog.GUN, BuildingCatalog.RAIL, BuildingCatalog.MORTAR,
-	BuildingCatalog.PULSE, BuildingCatalog.FLAME, BuildingCatalog.TRANSMITTER, BuildingCatalog.GENERATOR,
-	BuildingCatalog.EXTRACTOR]
+	BuildingCatalog.PULSE, BuildingCatalog.FLAME, BuildingCatalog.TRANSMITTER, BuildingCatalog.GENERATOR]
 
 
 ## One row per wave, newest first, at most [param limit]: what came, what it cost and earned.

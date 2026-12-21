@@ -147,8 +147,8 @@ func test_picking_a_tile_selects_the_tool_and_closes() -> void:
 	add_child_autofree(catalog)
 	catalog.open()
 	watch_signals(catalog)
-	(catalog.tiles.get_node("ExtractorTile") as Button).pressed.emit()
-	assert_signal_emitted_with_parameters(catalog, "tool_selected", [BuildingCatalog.EXTRACTOR])
+	(catalog.tiles.get_node("GeneratorTile") as Button).pressed.emit()
+	assert_signal_emitted_with_parameters(catalog, "tool_selected", [BuildingCatalog.GENERATOR])
 	assert_false(catalog.visible)
 
 

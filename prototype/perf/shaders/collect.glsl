@@ -4,7 +4,7 @@
 // per tick and counts as its units of rubble (or ore, or essence) for the player.
 #include "common.glslinc"
 
-// Essence shards count this many times their units on the drops map, so the bot's extractors
+// Essence shards count this many times their units on the drops map, so the bot's transmitters
 // go for a den boss's essence before rubble piles.
 #define ESSENCE_DROP_WEIGHT 20u
 
@@ -39,7 +39,7 @@ void main() {
 		return;
 	}
 	if (distance(vec2(g) + 0.5, vec2(p.size) * 0.5) > p.radius) {
-		if (counting) { // Out of the core's reach: on the drops map for the extractors.
+		if (counting) { // Out of the core's reach: on the drops map for the transmitters.
 			uvec2 cell = uvec2(g) / HEAT_CELL;
 			uint weight = mat_of(c) == M_ESSENCE ? ESSENCE_DROP_WEIGHT : 1u;
 			atomicAdd(stats[drops_base(p.size) + cell.y * heat_side(p.size) + cell.x], pile_of(c) * weight);

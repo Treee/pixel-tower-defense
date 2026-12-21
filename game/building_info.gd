@@ -55,11 +55,7 @@ var level_bonus: String = ""
 ## What XP counts, e.g. "damage dealt" or "packets relayed".
 var xp_unit: String = ""
 
-## Extractors: mode.
-var has_mode: bool = false
-var mode: int = 0
-var mode_names: PackedStringArray = PackedStringArray()
-## Extractors and transmitters: what they picked up and hold until it ships to the core.
+## Transmitters: what they picked up and hold until it ships to the core.
 var has_store: bool = false
 var store_rubble: float = 0.0
 var store_ore: float = 0.0

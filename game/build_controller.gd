@@ -7,7 +7,7 @@ extends Node2D
 ## building to move the whole selection (or Relocate it: it follows the mouse until a click
 ## puts it down); with one building selected, a drag from open ground fills the area with
 ## copies of it; Sell refunds them. With the Mark tool, a drag marks the
-## stone and ore in a rectangle for cutting extractors to mine, and a right drag clears marks.
+## stone and ore in a rectangle for turrets to dig, and a right drag clears marks.
 ## Draws ghosts (with the link each would get), selection outlines and the drag box; the reach
 ## preview (what a turret could hit from here) is drawn by the world. The changes themselves
 ## (and the placement rules) go through PlayerActions.
@@ -33,17 +33,17 @@ signal ground_clicked(at: Vector2)
 const TOOL_NONE: int = -1
 const TOOL_WALL: int = 100
 const TOOL_MARK: int = 101
-## Tools in key and tool-bar order (keys 1–9, then 0).
+## Every tool, in key and tool-bar order (keys 1–9; 0 starts empty since the extractor went,
+## 2026-12-21).
 const TOOL_ORDER: Array[int] = [
 	BuildingCatalog.GUN, BuildingCatalog.RAIL, BuildingCatalog.MORTAR, BuildingCatalog.PULSE,
-	TOOL_WALL, BuildingCatalog.TRANSMITTER, BuildingCatalog.GENERATOR, BuildingCatalog.EXTRACTOR,
-	TOOL_MARK, BuildingCatalog.FLAME,
+	TOOL_WALL, BuildingCatalog.TRANSMITTER, BuildingCatalog.GENERATOR, TOOL_MARK, BuildingCatalog.FLAME,
 ]
 ## The number-key actions 1-9, 0: each picks the tool in that slot of the quickbar's active row
-## (slot_tools; by default TOOL_ORDER, so the names fit row 1's default).
+## (slot_tools; by default TOOL_ORDER).
 const TOOL_ACTIONS: Array[StringName] = [
-	&"tool_gun", &"tool_rail", &"tool_mortar", &"tool_pulse", &"tool_wall", &"tool_transmitter",
-	&"tool_generator", &"tool_extractor", &"tool_mark", &"tool_flame",
+	&"quickbar_1", &"quickbar_2", &"quickbar_3", &"quickbar_4", &"quickbar_5", &"quickbar_6",
+	&"quickbar_7", &"quickbar_8", &"quickbar_9", &"quickbar_10",
 ]
 
 
@@ -59,7 +59,6 @@ const LINK_NOW_COLOR: Color = Color(0.55, 1.0, 0.6, 0.85)
 const LINK_LATER_COLOR: Color = Color(0.55, 1.0, 0.6, 0.6)
 const NO_LINK_COLOR: Color = Color(1.0, 0.3, 0.25, 0.7)
 const PICKUP_COLOR: Color = Color(0.7, 0.9, 1.0, 0.6)
-const CUT_SQUARE_COLOR: Color = Color(0.95, 0.55, 0.3, 0.6)
 ## Drags shorter than this (world pixels) from open ground count as a click (deselect), not a fill.
 const MIN_FILL_DRAG: float = 2.0
 ## A sleeping den's wake circle near a ghost (violet, like the den's twinkle), and the same
@@ -72,7 +71,7 @@ const UNMARK_COLOR: Color = Color(0.8, 0.85, 0.9)
 enum Drag { NONE, BOX, MOVE, FILL, MARK }
 enum Link { NOW, LATER, NONE }
 
-## Distance between copies in a fill drag (an extractor's copies tile its square instead).
+## Distance between copies in a fill drag.
 @export var fill_step: float = 6.0
 ## A fill drag places at most this many blueprints.
 @export var max_fill: int = 200
@@ -96,9 +95,8 @@ var _actions: PlayerActions
 var _selected: Array[int] = []
 var _drag: Drag = Drag.NONE
 var _drag_start: Vector2 = Vector2.ZERO
-# What a fill drag places: a building kind and, for an extractor, its mode.
+# What a fill drag places: a building kind.
 var _fill_kind: int = -1
-var _fill_mode: Buildings.ExtractorMode = Buildings.ExtractorMode.GATHER
 var _wall_cooldown: float = 0.0
 # A Mark drag marks (true, left button) or clears marks (false, right button).
 var _mark_on: bool = true
@@ -201,9 +199,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_selection([])
 	elif event.is_action_pressed("sell") and tool == TOOL_NONE:
 		sell_selected()
-	elif event.is_action_pressed("toggle_building_mode") and tool == TOOL_NONE:
-		for slot: int in _selected:
-			_actions.toggle_mode(slot)
 	elif event.is_action_pressed("place"):
 		if _relocating:
 			_end_drag(_mouse_world()) # Puts the picked-up selection down.
@@ -212,7 +207,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif tool == TOOL_MARK:
 			_begin_mark(true)
 		elif tool != TOOL_WALL and tool < BuildingCatalog.COSTS.size():
-			_begin_fill(tool, Buildings.ExtractorMode.GATHER)
+			_begin_fill(tool)
 	elif event.is_action_released("place") and _drag != Drag.NONE and not (_drag == Drag.MARK and not _mark_on):
 		_end_drag(_mouse_world())
 
@@ -243,7 +238,7 @@ func _draw() -> void:
 	if _drag == Drag.FILL:
 		if tool == TOOL_NONE:
 			_draw_selection()
-		_draw_placements(_fill_cells(_mouse_cell_center()), _fill_kind, _fill_mode)
+		_draw_placements(_fill_cells(_mouse_cell_center()), _fill_kind)
 	elif _drag == Drag.MARK:
 		var rect: Rect2 = Rect2(mark_cells(_drag_start, _mouse_world(), _world_size))
 		var color: Color = MARK_COLOR if _mark_on else UNMARK_COLOR
@@ -254,12 +249,11 @@ func _draw() -> void:
 	elif tool == TOOL_MARK:
 		draw_rect(Rect2(_mouse_world().floor(), Vector2.ONE), Color(MARK_COLOR, 0.8), false, 0.2)
 	elif tool != TOOL_WALL:
-		_draw_placements(PackedVector2Array([_mouse_cell_center()]), tool, Buildings.ExtractorMode.GATHER)
+		_draw_placements(PackedVector2Array([_mouse_cell_center()]), tool)
 
 
-# Ghosts of [param kind] at [param cells], each with the link it would get; a cutting
-# extractor's ghosts show their square.
-func _draw_placements(cells: PackedVector2Array, kind: int, mode: Buildings.ExtractorMode) -> void:
+# Ghosts of [param kind] at [param cells], each with the link it would get.
+func _draw_placements(cells: PackedVector2Array, kind: int) -> void:
 	var placeable: Array[bool] = _placeable(cells, kind)
 	var wakers: PackedVector2Array = PackedVector2Array()
 	for i: int in cells.size():
@@ -278,8 +272,6 @@ func _draw_placements(cells: PackedVector2Array, kind: int, mode: Buildings.Extr
 			_:
 				if link.has("to"):
 					draw_dashed_line(at, link["to"], NO_LINK_COLOR, 0.3, 1.0)
-		if kind == BuildingCatalog.EXTRACTOR and Buildings.is_cutting(mode):
-			draw_rect(_buildings.extractor_square(at), CUT_SQUARE_COLOR, false, 0.25)
 	if kind == BuildingCatalog.TRANSMITTER:
 		_draw_pickups(cells)
 	for i: int in cells.size():
@@ -409,7 +401,7 @@ func _begin_drag(at: Vector2) -> void:
 		# One building selected: dragging from open ground fills the area with copies of it
 		# (a short drag is a plain click and deselects, see _end_drag).
 		var template: int = _selected[0]
-		_begin_fill(_buildings.layout.kind_of(template), _buildings.mode_of(template))
+		_begin_fill(_buildings.layout.kind_of(template))
 		return
 	if clicked == BuildingLayout.NO_BUILDING:
 		_drag = Drag.BOX
@@ -471,12 +463,11 @@ func _begin_mark(on: bool) -> void:
 	_mark_on = on
 
 
-# Starts a fill drag of [param kind] (in [param mode], for an extractor) at the mouse's cell.
-func _begin_fill(kind: int, mode: Buildings.ExtractorMode) -> void:
+# Starts a fill drag of [param kind] at the mouse's cell.
+func _begin_fill(kind: int) -> void:
 	_drag = Drag.FILL
 	_drag_start = _mouse_cell_center()
 	_fill_kind = kind
-	_fill_mode = mode
 
 
 # Buys a blueprint at each cell that allows it, until the rubble runs out.
@@ -484,7 +475,7 @@ func _place_fill(cells: PackedVector2Array) -> void:
 	for at: Vector2 in cells:
 		if not _actions.can_place(at):
 			continue
-		if _actions.build(at, _fill_kind, _fill_mode) == BuildingLayout.NO_BUILDING:
+		if _actions.build(at, _fill_kind) == BuildingLayout.NO_BUILDING:
 			return # Out of rubble.
 
 
@@ -507,7 +498,7 @@ func _placeable(cells: PackedVector2Array, kind: int) -> Array[bool]:
 # Cells a fill drag from the drag start to [param end] covers: a grid of fill steps from the
 # start toward the end, at most max_fill of them.
 func _fill_cells(end: Vector2) -> PackedVector2Array:
-	var step: float = _fill_step(_fill_kind)
+	var step: float = maxf(fill_step, _buildings.layout.spacing)
 	var span: Vector2 = end - _drag_start
 	var counts: Vector2i = Vector2i(floori(absf(span.x) / step) + 1, floori(absf(span.y) / step) + 1)
 	var direction: Vector2 = Vector2(signf(span.x) if span.x != 0.0 else 1.0, signf(span.y) if span.y != 0.0 else 1.0)
@@ -518,13 +509,6 @@ func _fill_cells(end: Vector2) -> PackedVector2Array:
 				return cells
 			cells.append(_drag_start + Vector2(i, j) * step * direction)
 	return cells
-
-
-# Distance between copies: extractors tile their squares edge to edge, the rest use fill_step.
-func _fill_step(kind: int) -> float:
-	if kind == BuildingCatalog.EXTRACTOR:
-		return _buildings.extractor_square(Vector2.ZERO).size.x
-	return maxf(fill_step, _buildings.layout.spacing)
 
 
 ## Picks which building's reach to preview and announces it when that changes: the ghost of

@@ -143,7 +143,7 @@ func test_log_measures_ammo_burn_and_rubble_sources() -> void:
 	wave_log.observe_flow(ResourceCatalog.RUBBLE, "Salvage", 12)
 	wave_log.observe_flow(ResourceCatalog.RUBBLE, "Salvage", 3)
 	wave_log.observe_flow(ResourceCatalog.RUBBLE, "Walls", -5) # Spending isn't income.
-	wave_log.observe_flow(ResourceCatalog.ORE, "Extractors", 4) # Only rubble is split by source.
+	wave_log.observe_flow(ResourceCatalog.ORE, "Transmitters", 4) # Only rubble is split by source.
 	var mix: Array[int] = [2, 0, 1, 0]
 	var record: WaveLog.Record = wave_log.finish(30.0, 3, mix)
 	assert_eq(record.ammo_power[BuildingCatalog.GUN], 5)

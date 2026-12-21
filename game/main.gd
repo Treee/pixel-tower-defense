@@ -24,7 +24,7 @@ const RESOURCES_REFRESH: float = 0.25
 @export var den_alert_seconds: float = 30.0
 @export_group("Noise")
 ## Noise (DESIGN.md "Stream, surges and noise"; revised 2026-12-17: rock loud, shots quiet):
-## per rock pixel the player's turrets, blasts and extractors break (ore counts double, see
+## per rock pixel the player's turrets and blasts break (ore counts double, see
 ## ROCK_NOISE_* in common.glslinc); per shot a turret is loaded with, by kind (gun, railgun,
 ## mortar, pulse, flame); per build power of a finished building.
 @export var noise_per_rock: float = 1.0
@@ -62,7 +62,6 @@ var _paused: bool = true
 var _speed_index: int = 1
 var _last_frame_usec: int = 0
 # GPU world values before upgrades (upgrades scale these).
-var _base_stone_ore_chance: float = 0.0
 ## Per-wave tuning readout (shown in the debug overlay, printed to the log as waves end).
 var _wave_log: WaveLog = WaveLog.new()
 # The world probe (GpuWorld.probe_read): the last result, and the enemy the card follows
@@ -154,7 +153,6 @@ func _ready() -> void:
 	buildings.building_built.connect(gpu_world.set_turret)
 	buildings.building_removed.connect(gpu_world.clear_turret)
 	buildings.ammo_delivered.connect(gpu_world.add_ammo)
-	buildings.mode_changed.connect(gpu_world.set_mode)
 	hud.set_buildings(buildings)
 	hud.set_core_position(core_at)
 	hud.setup_waves(_wave_log, wave_director.plan_for)
@@ -168,7 +166,6 @@ func _ready() -> void:
 	# The core picks up every pile in the hollow, the safe zone (user 2026-12-15; the Collect
 	# radius upgrade is gone).
 	gpu_world.collect_radius = maxf(gpu_world.collect_radius, gpu_world.clear_radius)
-	_base_stone_ore_chance = gpu_world.stone_ore_chance
 	gpu_world.ammo_read.connect(buildings.set_ammo_levels)
 	gpu_world.dark_read.connect(buildings.set_dark)
 	build_controller.selection_changed.connect(hud.show_selection)
@@ -192,7 +189,6 @@ func _ready() -> void:
 	hud.tool_selected.connect(build_controller.select_tool)
 	run_state.resource_flowed.connect(_flow.record)
 	var inspector: Inspector = hud.inspector
-	inspector.mode_set.connect(_on_mode_set)
 	inspector.supply_mode_toggled.connect(player_actions.toggle_supply_mode)
 	inspector.connection_moved.connect(player_actions.move_connection)
 	inspector.overdrive_toggled.connect(player_actions.toggle_overdrive)
@@ -681,7 +677,7 @@ func _on_buy_pressed(track: int) -> void:
 
 
 # Hands an upgrade's new level to whoever it concerns: Buildings (packets, links, stores),
-# the GPU world (extractor reach and pace, ore yield, collect radius, turret damage, fire
+# the GPU world (pickup pace and stores, turret damage, fire
 # rate and range) and the HUD (locked turret buttons).
 func _on_upgrade_changed(track: int, level: int) -> void:
 	buildings.apply_upgrade(track, level)
@@ -689,20 +685,16 @@ func _on_upgrade_changed(track: int, level: int) -> void:
 	match track:
 		UpgradeCatalog.LINK_RANGE:
 			gpu_world.link_range = buildings.network.link_range
-		UpgradeCatalog.EXTRACTOR_REACH:
-			gpu_world.extractor_reach_scale = value
 		UpgradeCatalog.SIGHT_RANGE:
 			gpu_world.sight_scale = value
 		UpgradeCatalog.MAST_HEIGHT:
 			gpu_world.eye_bonus = UpgradeCatalog.bonus(track, level)
 		UpgradeCatalog.STORE_SIZE:
-			gpu_world.extractor_store_scale = value
+			gpu_world.store_scale = value
 		UpgradeCatalog.MAGAZINE_SIZE:
 			gpu_world.magazine_scale = value
-		UpgradeCatalog.GRIND_SPEED:
-			gpu_world.extract_speed_scale = value
-		UpgradeCatalog.ORE_YIELD:
-			gpu_world.stone_ore_chance = _base_stone_ore_chance + UpgradeCatalog.bonus(track, level)
+		UpgradeCatalog.PICKUP_SPEED:
+			gpu_world.pickup_speed_scale = value
 		UpgradeCatalog.DEBRIS_EFFICIENCY:
 			gpu_world.salvage_scale = UpgradeCatalog.debris_efficiency(level)
 			if _forecast != null:
@@ -718,11 +710,6 @@ func _on_upgrade_changed(track: int, level: int) -> void:
 				gpu_world.turret_rate_scale[kind] = value
 			UpgradeCatalog.Stat.RANGE:
 				gpu_world.turret_range_scale[kind] = value
-
-
-func _on_mode_set(slots: Array[int], mode: int) -> void:
-	for slot: int in slots:
-		player_actions.set_mode(slot, mode as Buildings.ExtractorMode)
 
 
 func _on_wall_painted(cell: Vector2i) -> void:
@@ -772,14 +759,14 @@ func _draw_noise() -> void:
 
 
 # A turret loaded with shots makes noise for the shots it will fire (it is refilled as it
-# fires). Extractors make theirs where they break rock (_on_rock_broken); gathering is quiet.
+# fires). Rock makes its own where it breaks (_on_rock_broken); picking up is quiet.
 func _on_ammo_delivered(slot: int, shots: float, _ore: float) -> void:
 	var kind: int = buildings.layout.kind_of(slot)
 	if shots > 0.0 and kind < noise_per_shot.size():
 		_make_noise(&"shots", buildings.layout.position_of(slot), shots * noise_per_shot[kind])
 
 
-# Rock the player broke (turrets boring, blasts, extractors cutting) is the loudest noise.
+# Rock the player broke (turrets digging and boring, blasts) is the loudest noise.
 func _on_rock_broken(cells: Dictionary[Vector2, float]) -> void:
 	for at: Vector2 in cells:
 		_make_noise(&"rock", at, cells[at] * noise_per_rock)
@@ -790,8 +777,8 @@ func _make_noise(source: StringName, at: Vector2, amount: float) -> void:
 	_noise_made[source] = _noise_made.get(source, 0.0) + amount
 
 
-func _on_building_built_noise(_slot: int, at: Vector2, kind: int, _ammo: float, _ore: float, _mode: int,
-		_xp: float, _wear: float) -> void:
+func _on_building_built_noise(_slot: int, at: Vector2, kind: int, _ammo: float, _ore: float, _xp: float,
+		_wear: float) -> void:
 	_make_noise(&"building", at, BuildingCatalog.COSTS[kind] * noise_per_build_power)
 
 
@@ -838,7 +825,7 @@ func _on_den_boss_released(index: int, boss: EnemyVariant, hp_scale: float) -> v
 		roundi(boss.max_hp(hp_scale)), boss.essence])
 
 
-# Extractors (or the core) picked up essence shards a den boss spilled.
+# Transmitters (or the core) picked up essence shards a den boss spilled.
 func _on_essence_collected(units: int) -> void:
 	run_state.add(ResourceCatalog.ESSENCE, units, "Den bosses")
 

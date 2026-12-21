@@ -11,13 +11,15 @@ extends Node2D
 ## enemies take, where they take it, fading with time; the hot spots are its fronts. Before any fighting it rings the core with a few guns, so the
 ## first wave shows where the action is. Each front gets a transmitter chain from the core,
 ## turrets packed round the hot spot (the most on its far side from the core, toward the
-## enemy, so the front creeps out to meet them), and extractors just past them to gather what
-## the kills drop. Generators go on the core's cold side when build power runs low. It still
+## enemy, so the front creeps out to meet them), and a transmitter out to any pile of drops
+## its network doesn't reach yet (transmitters pick up what lies within their link range).
+## Generators go on the core's cold side when build power runs low. It still
 ## builds only where it can see (the fog picture, set_visibility).
 ##
 ## Goals added after its first long run (lost in W10: no ore, flyers over the rock; user,
-## 2026-12-15): **ore miners**, extractors in Clear all mode against the hollow's rim away from
-## the fronts, each moving out along its ray as it cuts its square clear; **air defense**, a
+## 2026-12-15): **ore miners**, turrets against the hollow's rim away from the fronts digging a
+## square of rock the bot marks ahead of them (2026-12-21: extractors are gone, turrets are the
+## only miners), each moving out along its ray as the rock opens; **air defense**, a
 ## ring of guns (and pulses) round the core on the side the nests are, since flyers come
 ## straight over the rock; and **expeditions**: once home holds, a transmitter chain grows from
 ## the relay nearest the closest nest toward it (out through the tunnel; along the cocoon when
@@ -54,7 +56,7 @@ signal status_changed(text: String)
 ## little off its spot.
 @export var relay_margin: float = 6.0
 ## A building the bot moved stays put at least this long (game s), so fronts that flicker
-## don't send relays and extractors back and forth.
+## don't send relays and generators back and forth.
 @export var move_cooldown: float = 60.0
 ## No new buildings while the blueprints still need more build power than the network makes
 ## in this many seconds (only generators, which make more of it).
@@ -64,7 +66,7 @@ signal status_changed(text: String)
 @export var home_generators: int = 3
 ## A front this far from the core or more gets its own generators.
 @export var generator_front_distance: float = 40.0
-## Units of loose rubble and ore a cell must hold before an extractor goes for it.
+## Units of loose rubble and ore a cell must hold before a transmitter goes out to it.
 @export var drop_min_units: float = 10.0
 ## Kept between a sleeping den's wake radius and the nearest new building (a den woken by
 ## accident poured 2,018 enemies onto run 15's base).
@@ -86,9 +88,12 @@ signal status_changed(text: String)
 @export var miner_pocket_degrees: float = 20.0
 ## Miners keep this far (degrees) from fronts and from each other.
 @export var miner_spacing_degrees: float = 45.0
-## After this long (game s) a miner has cut most of its square: it moves out by miner_step.
+## After this long (game s) a miner has dug most of its square: it moves out by miner_step.
 @export var miner_seconds: float = 90.0
 @export var miner_step: float = 12.0
+## The square of rock marked for a miner: this wide (px), its middle this far out past the miner.
+@export var miner_square: int = 13
+@export var miner_reach: float = 9.0
 ## Miners go no deeper than this past the rim (px), so they don't cut through to the outside.
 @export var miner_depth: float = 48.0
 @export_group("Air")
@@ -106,7 +111,8 @@ signal status_changed(text: String)
 @export var strike_distance: float = 24.0
 @export_group("Dig out")
 ## In the closed cave world, while every nest is sealed, the bot marks a corridor this wide (px)
-## from the hollow to the nearest nest and walks one Cut marked extractor (the digger) down it.
+## from the hollow to the nearest nest and walks one turret (the digger) down it; turrets dig
+## marked rock in their range whenever nothing else needs shooting.
 @export var dig_width: int = 7
 ## The digger moves this far along the corridor once the ground there is open.
 @export var dig_step: float = 8.0
@@ -121,7 +127,7 @@ signal status_changed(text: String)
 ## The corridor halts this far short of a burrow while the camp is built (a den: outside its
 ## wake circle).
 @export var burrow_gap: float = 30.0
-## Breaking in, the digger stops this far short of the target: its square cuts into the pocket.
+## Breaking in, the digger stops this far short of the target: its range reaches into the pocket.
 @export var break_in_gap: float = 16.0
 ## Strike turrets against an awake den stand about this far from it (railgun and mortar range).
 @export var strike_gap: float = 24.0
@@ -162,7 +168,7 @@ var activity: ActivityMap
 const HEAT_COOL: Color = Color(1.0, 0.75, 0.35)
 const HEAT_HOT: Color = Color(0.55, 0.0, 0.02)
 ## Rubble and ore bits lying out past the core's pickup, units per cell (main refreshes it
-## from GpuWorld.drops_seen); extractors are placed and moved to cover it.
+## from GpuWorld.drops_seen); transmitters are placed to reach it.
 var drops: ActivityMap
 
 var _run_state: RunState
@@ -182,12 +188,11 @@ var _flash: float = 0.0
 var _clock: float = 0.0
 var _miners_cache: Array[int] = []
 var _miners_valid: bool = false
-# The buildings counted once per decision (_census): slots per kind, turret positions and
-# extractor squares. Many rules ask "how many near here"; each used to walk every building.
+# The buildings counted once per decision (_census): slots per kind and turret positions. Many
+# rules ask "how many near here"; each used to walk every building.
 var _census_valid: bool = false
 var _kind_slots: Array[Array] = []
 var _turret_at: PackedVector2Array = PackedVector2Array()
-var _extractor_squares: Array[Rect2] = []
 # Searches that found no room: key -> Vector3(when, layout.freed, transmitters then).
 var _no_room: Dictionary[String, Vector3] = {}
 # Grid offsets (SPOT_STEP apart) out to SPOT_REACH, nearest first, and their lengths: a
@@ -197,7 +202,7 @@ const SPOT_REACH: float = 100.0
 static var _offsets: PackedVector2Array = PackedVector2Array()
 static var _offset_lengths: PackedFloat32Array = PackedFloat32Array()
 var _turn: int = 0
-## Miner slot -> when it was placed or last moved.
+## Miner slot (a turret digging the rim) -> when it was placed or last moved.
 var _miner_since: Dictionary[int, float] = {}
 var _masks: WorldMasks = null
 # Slot -> when the bot last moved it (see move_cooldown).
@@ -417,39 +422,30 @@ func _build() -> String:
 		return moved
 	if swamped:
 		return "Waiting for construction (%d build power queued)" % backlog
-	# Each front: its transmitter chain first, then turrets, then extractors.
+	# Each front: its transmitter chain first, then turrets, then pickup relays.
 	var want: int = profile.turrets_base + roundi(profile.turrets_per_wave * wave)
 	for index: int in fronts.size():
 		var chain: String = _extend_chain(index)
 		if not chain.is_empty():
 			return chain
 	var front: int = _neediest_front()
-	# Income: the core picks up the hollow itself; out past it, the richest pile on the drops
-	# map that no extractor's square covers gets one: first one standing idle (moving is free),
-	# else a new one, at most one per turrets_per_extractor turrets.
-	# Anywhere its square still covers the spot (a pixel short of its reach, to be sure).
-	var drop_reach: float = (_buildings.extractor_square(Vector2.ZERO).size.x - 1.0) * 0.5 - 1.0
-	var idle: int = _idle_extractor()
-	var may_buy: bool = _count_gatherers() < maxi(1, turrets / profile.turrets_per_extractor) and turrets >= 4
-	if idle != BuildingLayout.NO_BUILDING or may_buy:
-		for target: Vector2 in _drop_targets(drop_reach):
+	# Income: the core picks up the hollow itself and every transmitter what lies within its link
+	# range; the richest pile on the drops map out of reach of them all gets a transmitter (it
+	# then also reaches the piles round it). Only once a few turrets stand.
+	if turrets >= 4:
+		var pickup: float = _buildings.network.link_range - 1.0 # A pixel short, to be sure.
+		for target: Vector2 in _drop_targets():
 			var lane: Vector2 = _front_dir(_nearest_front(target))
-			if idle != BuildingLayout.NO_BUILDING:
-				var spot: Vector2 = _find_spot(target, drop_reach, target, INF, lane, [idle])
-				if spot != Vector2.INF:
-					_move_to(idle, spot)
-					return "Extractor moved to the drops at (%d, %d)" % [target.x, target.y]
-			if may_buy and _place_near(target, drop_reach, BuildingCatalog.EXTRACTOR, target, INF, lane) != Vector2.INF:
-				return "Extractor for the drops at (%d, %d)" % [target.x, target.y]
+			if _place_near(target, pickup, BuildingCatalog.TRANSMITTER, target, INF, lane) != Vector2.INF:
+				return "Transmitter for the drops at (%d, %d)" % [target.x, target.y]
 			# Short of rubble isn't the pile's fault: only no room or no link skips it.
-			if idle != BuildingLayout.NO_BUILDING \
-					or _run_state.can_afford(_buildings.placement_cost(BuildingCatalog.EXTRACTOR)):
+			if _run_state.can_afford(_buildings.placement_cost(BuildingCatalog.TRANSMITTER)):
 				_drop_failed[target] = _clock # No room or no link there: try other piles for a while.
 	# Flyers come straight over the rock: a ring round the core, facing the nests.
 	var air: String = _air_defense()
 	if not air.is_empty():
 		return air
-	var front_turrets: int = turrets - _air_turrets() - _away_turrets()
+	var front_turrets: int = turrets - _air_turrets() - _away_turrets() - _diggers_home()
 	# Once the front is mostly manned, every other think goes to the expedition first, so the
 	# turret quota (which grows every wave) doesn't starve it of rubble forever.
 	_turn += 1
@@ -511,8 +507,9 @@ func _chain_along(dir: Vector2, length: float) -> bool:
 	return _place_near(point, 6.0, BuildingCatalog.TRANSMITTER, target) != Vector2.INF
 
 
-# Ore miners: Clear all extractors against the rim, away from the fronts. One that has cut its
-# square for miner_seconds moves out along its ray. "" when nothing to do.
+# Ore miners: turrets against the rim, away from the fronts, each digging the square of rock
+# marked ahead of it. One that has dug for miner_seconds moves out along its ray and marks the
+# next square. "" when nothing to do.
 func _mine() -> String:
 	for slot: int in _miners():
 		if _clock - _miner_since.get(slot, _clock) < miner_seconds:
@@ -532,10 +529,12 @@ func _mine() -> String:
 		if not _actions.move([slot], to - at):
 			continue
 		_changed()
+		_mark_ahead(to, dir)
 		return "Miner moved out to the %s" % WavePlan.direction_name(dir.angle())
 	if _miners().size() >= mini(profile.max_miners, profile.miners_base + wave / maxi(profile.waves_per_miner, 1)):
 		return ""
-	if not _run_state.can_afford(_buildings.placement_cost(BuildingCatalog.EXTRACTOR)):
+	var kind: int = _dig_kind()
+	if not _run_state.can_afford(_buildings.placement_cost(kind)):
 		return ""
 	var avoid: Array[float] = []
 	for index: int in fronts.size():
@@ -559,25 +558,53 @@ func _mine() -> String:
 			if _chain_along(dir, _hollow - 4.0):
 				return "Transmitter for a miner"
 			continue
-		if _place_near(point, 6.0, BuildingCatalog.EXTRACTOR, _center + dir * (_hollow + 10.0)) != Vector2.INF:
-			_actions.set_mode(_last_slot, Buildings.ExtractorMode.CLEAR)
-			_changed()
+		var placed: Vector2 = _place_near(point, 6.0, kind, _center + dir * (_hollow + 10.0))
+		if placed != Vector2.INF:
 			_miner_since[_last_slot] = _clock
-			return "Ore miner at the %s rim" % WavePlan.direction_name(angle)
+			_changed()
+			_mark_ahead(placed, dir)
+			return "Ore miner (%s) at the %s rim" % [BuildingCatalog.NAMES[kind], WavePlan.direction_name(angle)]
 	return ""
 
 
-# Extractors in Clear all mode (cached for one decision: it is asked for in many loops).
+# Marks the miner_square of rock miner_reach past [param at] along [param dir], for the miner
+# there to dig (only stone and ore take a mark; open ground ignores it).
+func _mark_ahead(at: Vector2, dir: Vector2) -> void:
+	var middle: Vector2i = Vector2i((at + dir * miner_reach).floor())
+	var half: int = floori(miner_square / 2.0)
+	_actions.mark_stone(Rect2i(middle - Vector2i(half, half), Vector2i(miner_square, miner_square)), true)
+
+
+# The turret kind that digs for the bot (miners, the digger): the Drill, the best digger, once
+# unlocked, else the Riveter.
+func _dig_kind() -> int:
+	return BuildingCatalog.RAIL if _run_state.is_unlocked(BuildingCatalog.RAIL) else BuildingCatalog.GUN
+
+
+# The miners still standing (cached for one decision: it is asked for in many loops).
 func _miners() -> Array[int]:
 	if _miners_valid:
 		return _miners_cache
 	var list: Array[int] = []
-	for slot: int in _slots_of(BuildingCatalog.EXTRACTOR):
-		if _buildings.mode_of(slot) == Buildings.ExtractorMode.CLEAR:
+	for slot: int in _miner_since.keys():
+		if _buildings.layout.has(slot) and BuildingCatalog.is_turret(_buildings.layout.kind_of(slot)):
 			list.append(slot)
+		else:
+			_miner_since.erase(slot) # Sold or gone (a slot may be reused by another building).
 	_miners_cache = list
 	_miners_valid = true
 	return list
+
+
+# Miners and a digger still inside the hollow: they dig, they don't man a front.
+func _diggers_home() -> int:
+	var total: int = 0
+	for slot: int in _miners():
+		total += 1 if _buildings.layout.position_of(slot).distance_to(_center) <= _hollow + front_radius else 0
+	if _buildings.layout.has(_digger) and not _miners().has(_digger) \
+			and _buildings.layout.position_of(_digger).distance_to(_center) <= _hollow + front_radius:
+		total += 1
+	return total
 
 
 # The closed cave world before any nest has a path to the core: nothing will come until the bot
@@ -597,7 +624,8 @@ func _reach_out() -> String:
 
 
 # Digging out to a burrow or den: mark a corridor of stone from the hollow toward it, then walk
-# a Cut marked extractor (the digger) down it as the rock opens, transmitters following behind.
+# a turret (the digger: it digs marked rock in range) down it as the rock opens, transmitters
+# following behind with its ammo and picking up the rubble.
 # [param sealed] (dig out, user 2026-12-17: the bot must open the closed world itself): straight
 # to a burrow, nothing is coming yet. Otherwise (prospecting, user 2026-12-17: dens and burrows
 # hold the special resources) the corridor halts short of the target, outside a den's wake
@@ -612,7 +640,7 @@ func _dig_to(sealed: bool) -> String:
 	var target_name: String = "%s %s" % [WavePlan.direction_name(dir.angle()), "den" if _dig_den else "burrow"]
 	if target != _dig_target:
 		_dig_target = target
-		_digger = BuildingLayout.NO_BUILDING # A digger left on an old corridor works on as an extractor.
+		_digger = BuildingLayout.NO_BUILDING # A digger left on an old corridor stays as a turret.
 		_breaking_in = sealed
 		_wake_ok = Vector2.INF
 		_dig_since = _clock
@@ -628,7 +656,7 @@ func _dig_to(sealed: bool) -> String:
 		return walked
 	var want: int = profile.strike_base + roundi(profile.strike_per_wave * wave)
 	if not _breaking_in:
-		if _slots_of(BuildingCatalog.EXTRACTOR).has(_digger) \
+		if _is_digger(_digger) \
 				and (_buildings.layout.position_of(_digger) - _center).dot(dir) < _dig_stop - dig_step:
 			return "" # Not at the corridor's end yet.
 		# A camp at the corridor's end before breaking in.
@@ -658,20 +686,24 @@ func _dig_to(sealed: bool) -> String:
 	return ""
 
 
+# Whether [param slot] is still the digger: a turret standing.
+func _is_digger(slot: int) -> bool:
+	return _buildings.layout.has(slot) and BuildingCatalog.is_turret(_buildings.layout.kind_of(slot))
+
+
 # Moves the digger on down the corridor along [param dir], up to _dig_stop: places it at the rim
 # first, keeps the chain behind it. "" when waiting on the rock, rubble, or there already.
 func _walk_digger(dir: Vector2, target_name: String) -> String:
-	if not _slots_of(BuildingCatalog.EXTRACTOR).has(_digger):
+	if not _is_digger(_digger):
 		_digger = BuildingLayout.NO_BUILDING
 		var start: Vector2 = _center + dir * (_hollow - 4.0)
 		if _buildings.network.planned_anchor_at(start) == Network.NONE:
 			return "Transmitter for the digger" if _chain_along(dir, _hollow - 4.0) else ""
-		if _place_near(start, 6.0, BuildingCatalog.EXTRACTOR, start + dir * 10.0) == Vector2.INF:
+		var kind: int = _dig_kind()
+		if _place_near(start, 6.0, kind, start + dir * 10.0) == Vector2.INF:
 			return ""
 		_digger = _last_slot
-		_actions.set_mode(_digger, Buildings.ExtractorMode.EXTRACT)
-		_changed()
-		return "Digger at the rim toward the %s" % target_name
+		return "Digger (%s) at the rim toward the %s" % [BuildingCatalog.NAMES[kind], target_name]
 	var at: Vector2 = _buildings.layout.position_of(_digger)
 	var along: float = (at - _center).dot(dir)
 	if along >= _dig_stop - 0.5:
@@ -1124,11 +1156,11 @@ func _spare_relay(keep: int) -> int:
 
 
 # The richest drops cells (loose rubble and ore on the ground) the bot could cover now, at
-# most drop_tries, richest first: out past the core's pickup, in no extractor's square, near
-# enough to a (planned) relay for an extractor there to link, and not failed in the last
-# drop_retry seconds. (Run 15: the richest pile sat in a map corner far off the network, the
-# bot tried it every think and never covered anything else.)
-func _drop_targets(reach: float) -> Array[Vector2]:
+# most drop_tries, richest first: out past the core's pickup, out of every (planned)
+# transmitter's pickup (its link range), near enough for a new transmitter to link and still
+# reach them, and not failed in the last drop_retry seconds. (Run 15: the richest pile sat in a
+# map corner far off the network, the bot tried it every think and never covered anything else.)
+func _drop_targets() -> Array[Vector2]:
 	var cost_start: int = Time.get_ticks_usec()
 	var targets: Array[Vector2] = []
 	if drops == null:
@@ -1140,8 +1172,9 @@ func _drop_targets(reach: float) -> Array[Vector2]:
 		var middle: Vector2 = cell.get_center()
 		if middle.distance_to(_center) <= _hollow or _clock - _drop_failed.get(middle, -INF) < drop_retry:
 			continue
+		# The nearest relay already picks it up, or is too far for one more to link and reach it.
 		var relay: Vector2 = network.position_of(network.nearest_planned_relay(middle))
-		if relay.distance_to(middle) > network.link_range + reach or _drops_covered(middle):
+		if relay.distance_to(middle) <= network.link_range or relay.distance_to(middle) > network.link_range * 2.0 - 2.0:
 			continue
 		units[middle] = cells[cell]
 		targets.append(middle)
@@ -1150,35 +1183,12 @@ func _drop_targets(reach: float) -> Array[Vector2]:
 	return targets.slice(0, drop_tries)
 
 
-func _drops_covered(at: Vector2) -> bool:
-	_census()
-	for square: Rect2 in _extractor_squares:
-		if square.has_point(at):
-			return true
-	return false
-
-
-func _count_gatherers() -> int:
-	return _count(BuildingCatalog.EXTRACTOR) - _miners().size()
-
-
 func _nearest_front(at: Vector2) -> int:
 	var best: int = 0
 	for index: int in fronts.size():
 		if _front_point(index).distance_to(at) < _front_point(best).distance_to(at):
 			best = index
 	return best
-
-
-# A gathering extractor (not a miner) that may move and is idle: its store hasn't grown for
-# Buildings.IDLE_SECONDS, the same rule as the alert strip's (user, 2026-12-16; it used to
-# check every drop cell against every extractor's square each think). NO_BUILDING if none.
-func _idle_extractor() -> int:
-	for slot: int in _slots_of(BuildingCatalog.EXTRACTOR):
-		if slot != _digger and _can_move(slot) and _buildings.mode_of(slot) != Buildings.ExtractorMode.CLEAR \
-				and _buildings.problem_of(slot) == Buildings.Problem.IDLE:
-			return slot
-	return BuildingLayout.NO_BUILDING
 
 
 # Whether [param at] is past the rim inside the open lane down the middle of the front going
@@ -1335,15 +1345,12 @@ func _census() -> void:
 	for kind: int in BuildingCatalog.NAMES.size():
 		_kind_slots.append([])
 	_turret_at.clear()
-	_extractor_squares.clear()
 	var layout: BuildingLayout = _buildings.layout
 	for slot: int in layout.slots():
 		var kind: int = layout.kind_of(slot)
 		_kind_slots[kind].append(slot)
 		if BuildingCatalog.is_turret(kind):
 			_turret_at.append(layout.position_of(slot))
-		elif kind == BuildingCatalog.EXTRACTOR:
-			_extractor_squares.append(_buildings.extractor_square(layout.position_of(slot)))
 
 
 # The bot placed, moved or switched a building: count again when next asked.
