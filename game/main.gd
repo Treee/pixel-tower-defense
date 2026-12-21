@@ -97,6 +97,8 @@ var _fade_pending: float = 0.0
 var noise: NoiseMap
 ## Noise made this run by source (shots, rock, building), for calibrating (debug_noise).
 var _noise_made: Dictionary[StringName, float] = {}
+## The element the debug panel's picker gives every turret (ElementCatalog id; NONE = plain).
+var _debug_turret_element: int = ElementCatalog.NONE
 
 
 func _ready() -> void:
@@ -151,6 +153,8 @@ func _ready() -> void:
 	sandbox_input.painted.connect(gpu_world.paint)
 	sandbox_input.spawn_clicked.connect(_on_spawn_clicked)
 	buildings.building_built.connect(gpu_world.set_turret)
+	# After set_turret: it would drop an element written before it.
+	buildings.building_built.connect(_on_building_built_element)
 	buildings.building_removed.connect(gpu_world.clear_turret)
 	buildings.ammo_delivered.connect(gpu_world.add_ammo)
 	hud.set_buildings(buildings)
@@ -492,6 +496,7 @@ func _debug_settings() -> Dictionary[StringName, Variant]:
 		&"bot": bot_player.active,
 		&"bot_profile": BotPlayer.chosen_profile,
 		&"time_of_day": day_cycle.time_of_day,
+		&"turret_element": _debug_turret_element,
 	}
 
 
@@ -519,6 +524,11 @@ func _on_debug_setting(setting: StringName, value: Variant) -> void:
 			bot_player.use_profile(value)
 		&"stats_overlay":
 			debug_overlay.visible = value
+		&"turret_element":
+			_debug_turret_element = value
+			for slot: int in buildings.layout.slots():
+				if BuildingCatalog.is_turret(buildings.layout.kind_of(slot)):
+					gpu_world.set_turret_element(slot, value)
 		&"time_of_day":
 			day_cycle.time_of_day = value
 			# Show the new light at once, even while paused or with the cycle stopped.
@@ -781,6 +791,13 @@ func _make_noise(source: StringName, at: Vector2, amount: float) -> void:
 func _on_building_built_noise(_slot: int, at: Vector2, kind: int, _ammo: float, _ore: float, _xp: float,
 		_wear: float) -> void:
 	_make_noise(&"building", at, BuildingCatalog.COSTS[kind] * noise_per_build_power)
+
+
+# The debug panel's turret element reaches turrets built after it was picked.
+func _on_building_built_element(slot: int, _at: Vector2, kind: int, _ammo: float, _ore: float,
+		_xp: float, _wear: float) -> void:
+	if _debug_turret_element != ElementCatalog.NONE and BuildingCatalog.is_turret(kind):
+		gpu_world.set_turret_element(slot, _debug_turret_element)
 
 
 # Stream mode: the next spawns come out of one nest (WaveDirector picks it by its share).

@@ -6,8 +6,9 @@ extends CanvasLayer
 ## signals what the player picks; main applies it and hands the current values back through
 ## [method show_settings].
 
-## A switch or the time slider changed: [param setting] is one of the TOGGLES ids or
-## &"time_of_day"; [param value] a bool or a float (0-1).
+## A switch or the time slider changed: [param setting] is one of the TOGGLES ids,
+## &"time_of_day" ([param value] a float, 0-1), &"bot_profile" (an index) or
+## &"turret_element" (an ElementCatalog id); switches send a bool.
 signal setting_changed(setting: StringName, value: Variant)
 ## A cheat button was pressed: one of the CHEATS ids.
 signal cheat_pressed(cheat: StringName)
@@ -44,6 +45,16 @@ const TOGGLES: Array[Array] = [
 const KEY_SYMBOLS: Dictionary[String, String] = {
 	"QuoteLeft": "~", "Minus": "-", "Equal": "=", "Kp Add": "Num +", "Kp Subtract": "Num -",
 }
+## Elements the turret element picker offers: [ElementCatalog id, label]. Until refineries
+## (roster step 3) nothing else gives turrets an element.
+const TURRET_ELEMENTS: Array[Array] = [
+	[ElementCatalog.NONE, "Plain"],
+	[ElementCatalog.FIRE, "Fire (burns; not wet enemies)"],
+	[ElementCatalog.FROST, "Frost (chills; freezes wet)"],
+	[ElementCatalog.ELECTRIC, "Lightning (more damage to wet)"],
+	[ElementCatalog.ACID, "Acid (corrodes)"],
+	[ElementCatalog.POISON, "Poison (damage over time)"],
+]
 ## Cheat buttons: [id, label].
 const CHEATS: Array[Array] = [
 	[&"add_rubble", "+1,000 rubble"],
@@ -64,6 +75,7 @@ const CHEATS: Array[Array] = [
 
 var _switches: Dictionary[StringName, CheckButton] = {}
 var _bot_profile: OptionButton
+var _turret_element: OptionButton
 
 
 func _ready() -> void:
@@ -80,6 +92,7 @@ func _ready() -> void:
 		_toggles.add_child(switch)
 		_switches[id] = switch
 	_add_bot_profiles()
+	_add_turret_elements()
 	_time_slider.value_changed.connect(_on_time_changed)
 	for row: Array in CHEATS:
 		var id: StringName = row[0]
@@ -104,6 +117,21 @@ func _add_bot_profiles() -> void:
 	_toggles.add_child(row)
 
 
+# A dropdown setting the element every turret fires, new ones too (setting &"turret_element").
+func _add_turret_elements() -> void:
+	var row: HBoxContainer = HBoxContainer.new()
+	_add_label(row, "Turret element")
+	_turret_element = OptionButton.new()
+	_turret_element.focus_mode = Control.FOCUS_NONE
+	_turret_element.tooltip_text = "Every turret's shots carry this element, turrets built later too"
+	for row_data: Array in TURRET_ELEMENTS:
+		_turret_element.add_item(row_data[1], row_data[0])
+	_turret_element.item_selected.connect(func(index: int) -> void:
+		setting_changed.emit(&"turret_element", _turret_element.get_item_id(index)))
+	row.add_child(_turret_element)
+	_toggles.add_child(row)
+
+
 func toggle() -> void:
 	visible = not visible
 	if not visible:
@@ -112,15 +140,17 @@ func toggle() -> void:
 		spawn_tools.stop_tools()
 
 
-## Shows the current values (setting id → bool, plus &"time_of_day" → float and
-## &"bot_profile" → index) without
-## emitting [signal setting_changed].
+## Shows the current values (setting id → bool, plus &"time_of_day" → float,
+## &"bot_profile" → index and &"turret_element" → ElementCatalog id) without emitting
+## [signal setting_changed].
 func show_settings(values: Dictionary[StringName, Variant]) -> void:
 	for id: StringName in values:
 		if _switches.has(id):
 			_switches[id].set_pressed_no_signal(values[id])
 	if values.has(&"bot_profile"):
 		_bot_profile.select(values[&"bot_profile"])
+	if values.has(&"turret_element"):
+		_turret_element.select(_turret_element.get_item_index(values[&"turret_element"]))
 	if values.has(&"time_of_day"):
 		_time_slider.set_value_no_signal(values[&"time_of_day"])
 		_time_label.text = time_text(values[&"time_of_day"])

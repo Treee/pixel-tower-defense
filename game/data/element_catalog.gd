@@ -10,6 +10,8 @@ const FIRE: int = 1
 const FROST: int = 2
 const ELECTRIC: int = 3
 const ACID: int = 4
+## Turret ammo only (EL_POISON in common.glslinc): enemies don't roll it, so it has no NAMES entry.
+const POISON: int = 5
 
 ## Damage types, in the order of RESIST's columns (and the GPU variant's resist vec4).
 const BLUDGEON: int = 0
