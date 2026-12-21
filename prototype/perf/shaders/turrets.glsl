@@ -149,7 +149,7 @@ const float IDLE_RETRY = 0.1;
 // body is a dim fill of that color. Gun: plus barrel; railgun: three rails; mortar: ring and
 // dot; pulse: diamond rings; transmitter: X mast; generator: bolt.
 // Mirrored from BuildingCatalog.GLYPHS (the UI's icons use the same masks): keep both in sync.
-const uint GLYPHS[7] = uint[7](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u);
+const uint GLYPHS[8] = uint[8](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u, 33226062u);
 
 // [param tag] says what drew the pixel (TAG_* in common.glslinc): beams and rings glow.
 void plot(ivec2 q, vec3 col, float tag) {
@@ -170,8 +170,8 @@ void draw_line(vec2 a, vec2 b, vec3 col) {
 
 // --- Status and elements (user, 2026-12-21; build order step 2) ---------------------------
 // The element of the turret firing now (its record's element field; 0 = plain shots). Each
-// element's hit leaves a status (refinery ammo sets elements in step 3; until then only tests
-// and the debug panel do): fire burns a dry enemy, frost chills and freezes a wet one, acid
+// element's hit leaves a status (a refinery's aura gives Fire charges, step 3; the debug
+// panel gives any element): fire burns a dry enemy, frost chills and freezes a wet one, acid
 // corrodes, poison poisons; lightning hits a wet enemy LIGHTNING_WET times as hard.
 uint shot_element = 0u;
 const float FIRE_BURN_SECONDS = 2.0;
@@ -180,6 +180,15 @@ const float FROST_FREEZE_SECONDS = 1.5;
 const float ACID_CORRODE_SECONDS = 3.0;
 const float POISON_SECONDS = 3.0;
 const float LIGHTNING_WET = 1.5;
+// The tint of a turret's center pixel while its shots carry an element (EL_* order).
+const vec3 ELEMENT_TINT[6] = vec3[6](vec3(1.0), vec3(1.0, 0.4, 0.1), vec3(0.6, 0.85, 1.0),
+	vec3(1.0, 1.0, 0.6), vec3(0.4, 1.0, 0.3), vec3(0.6, 0.9, 0.2));
+// A combat shot spends one element charge with its ammo (the shot carried the element).
+void spend_element(inout Turret t) {
+	if (shot_element != 0u) {
+		t.element_shots = max(t.element_shots - 1.0, 0.0);
+	}
+}
 
 bool agent_has(uint ai, uint k) {
 	return agent_status[ai * AGENT_STATUS_WORDS + k] > 0u;
@@ -619,6 +628,9 @@ void main() {
 	t.ore = max(t.ore + t.ore_add, 0.0);
 	t.ammo_add = 0.0;
 	t.ore_add = 0.0;
+	// Element charges a refinery sent (the CPU wrote them before this tick).
+	t.element_shots = max(t.element_shots + t.element_add, 0.0);
+	t.element_add = 0.0;
 	// Bites from enemies and repairs from the CPU.
 	if (p.frozen == 0u) {
 		int bitten = atomicExchange(building_damage[idx], 0);
@@ -631,7 +643,8 @@ void main() {
 	}
 	bool wrecked = is_wrecked(t);
 	bool empty = t.kind < T_UTILITY && t.ammo < 1.0;
-	shot_element = t.element;
+	// Shots carry the element only while charges last; then they are plain.
+	shot_element = t.element_shots > 0.0 && t.kind < T_UTILITY ? t.element : 0u;
 
 	// Body: the kind's 5x5 icon (see GLYPHS); the center turns red when out of ammo. A wrecked
 	// building goes dark until the CPU turns it into a ruin.
@@ -650,6 +663,8 @@ void main() {
 			}
 			if (x == 2 && y == 2 && empty) {
 				col = vec3(0.9, 0.15, 0.1);
+			} else if (x == 2 && y == 2 && shot_element != 0u && !wrecked) {
+				col = ELEMENT_TINT[min(shot_element, 5u)];
 			}
 			plot(c + ivec2(x - 2, y - 2), col, TAG_BUILDING);
 		}
@@ -702,6 +717,9 @@ void main() {
 		// (idle scans dominate the cost).
 		bool dug = hits == 0u && p.dig != 0u && pulse_dig(t, T_DAMAGE[T_PULSE] * damage_scale);
 		t.timer = hits > 0u || dug ? cooldown : IDLE_RETRY * (0.75 + 0.5 * rand01(h));
+		if (hits > 0u) {
+			spend_element(t);
+		}
 		if (hits > 0u || dug) {
 			t.ammo -= 1.0;
 			for (int k = 0; k < 16; k++) {
@@ -764,6 +782,7 @@ void main() {
 	vec2 target = agents[best].pos;
 	t.timer = cooldown * (0.9 + 0.2 * rand01(h));
 	t.ammo -= 1.0;
+	spend_element(t);
 
 	if (t.kind == T_GUN) {
 		t.xp += hit(best, T_DAMAGE[T_GUN] * damage_scale * best_factor, DT_BLUDGEON, best_hp);
@@ -807,6 +826,9 @@ void main() {
 	} else if (t.kind == T_FLAME) {
 		// Sprayer: a cone of water toward the target. Every ground enemy in it takes a little
 		// damage, and the ground under some of them, plus a few spots in the cone, gets wet.
+		// With Fire charges it is a flamethrower: enemies burn (element_hit) and the ground
+		// under them and in the cone catches fire; no wetting, no push.
+		bool flames = shot_element == EL_FIRE;
 		vec2 aim = normalize(target - t.pos + vec2(1e-5));
 		float cone = t.range * best_factor;
 		float damage = T_DAMAGE[T_FLAME] * damage_scale;
@@ -824,9 +846,13 @@ void main() {
 						continue;
 					}
 					t.xp += hit(ai, damage, DT_AREA, a.hp);
-					wet(a.pos, t.pos, hash3(idx, p.frame, ai), SPRAY_WET);
-					give_status(ai, ST_WET, SPRAY_WET_SECONDS);
-					push_agent(ai, d / max(dist, 1e-3) * SPRAY_PUSH * 2.0 / (1.0 + float(body_size(variants[a.variant]))));
+					if (flames) {
+						ignite(a.pos, t.pos, hash3(idx, p.frame, ai));
+					} else {
+						wet(a.pos, t.pos, hash3(idx, p.frame, ai), SPRAY_WET);
+						give_status(ai, ST_WET, SPRAY_WET_SECONDS);
+						push_agent(ai, d / max(dist, 1e-3) * SPRAY_PUSH * 2.0 / (1.0 + float(body_size(variants[a.variant]))));
+					}
 					n_hit++;
 				}
 			}
@@ -838,14 +864,21 @@ void main() {
 			float dist = max(length(d) - body_reach(a), 0.0);
 			if (dist <= cone && targetable(a, t) && dot(normalize(d + vec2(1e-5)), aim) >= FLAME_CONE_COS - 0.1) {
 				t.xp += hit(ai, damage, DT_AREA, a.hp);
-				give_status(ai, ST_WET, SPRAY_WET_SECONDS); // Wet, but too big to push.
+				if (!flames) {
+					give_status(ai, ST_WET, SPRAY_WET_SECONDS); // Wet, but too big to push.
+				}
 			}
 		}
 		for (int k = 0; k < SPRAY_SPOTS; k++) {
 			uint hk = hash3(idx, p.frame, uint(k) + 313u);
 			float along = rand01(hk) * cone;
 			float side = (rand01(hash(hk)) - 0.5) * 2.0 * along * 0.34;
-			wet(t.pos + aim * along + vec2(-aim.y, aim.x) * side, t.pos, hash(hk + 7u), 1.0);
+			vec2 spot = t.pos + aim * along + vec2(-aim.y, aim.x) * side;
+			if (flames) {
+				ignite(spot, t.pos, hash(hk + 7u));
+			} else {
+				wet(spot, t.pos, hash(hk + 7u), 1.0);
+			}
 		}
 		// Draw the spray: droplets filling the cone, pale near the nozzle.
 		for (int k = 0; k < 14; k++) {
@@ -853,7 +886,8 @@ void main() {
 			float along = 2.5 + rand01(hk) * (cone - 2.5);
 			float side = (rand01(hash(hk)) - 0.5) * 2.0 * along * 0.34;
 			vec2 q = t.pos + aim * along + vec2(-aim.y, aim.x) * side;
-			plot(ivec2(q), mix(vec3(0.85, 0.95, 1.0), vec3(0.25, 0.5, 0.95), along / cone));
+			plot(ivec2(q), flames ? mix(vec3(1.0, 0.9, 0.5), vec3(0.9, 0.2, 0.05), along / cone)
+				: mix(vec3(0.85, 0.95, 1.0), vec3(0.25, 0.5, 0.95), along / cone));
 		}
 	} else {
 		// Mortar: a small blast; the material sim spreads it, damages agents and breaks terrain.
@@ -872,6 +906,28 @@ void main() {
 				uint cell = imageLoad(world, g).r;
 				if (mat_of(cell) != M_CORE && mat_of(cell) != M_BEDROCK) { // Bedrock never breaks.
 					imageStore(world, g, uvec4(make_cell(M_BLAST, 5u, shade_of(cell))));
+				}
+			}
+		}
+		// A firebomb (Fire charges): the open ground round the crater catches fire.
+		if (shot_element == EL_FIRE) {
+			int fr = br + 2;
+			for (int y = -fr; y <= fr; y++) {
+				for (int x = -fr; x <= fr; x++) {
+					float d2 = float(x * x + y * y);
+					if (d2 <= blast_r * blast_r || d2 > float(fr * fr)) {
+						continue;
+					}
+					ivec2 g = g0 + ivec2(x, y);
+					if (any(lessThan(g, ivec2(0))) || any(greaterThanEqual(g, p.world_size))
+							|| rand01(hash3(idx, p.frame, uint((y + 8) * 17 + x + 8) + 5151u)) > 0.6) {
+						continue;
+					}
+					uint cell = imageLoad(world, g).r;
+					uint m = mat_of(cell);
+					if (m == M_EMPTY || m == M_SMOKE || m == M_GRASS) { // Piles never burn away.
+						imageStore(world, g, uvec4(make_cell(M_FIRE, FLAME_FIRE_LIFE, shade_of(cell))));
+					}
 				}
 			}
 		}

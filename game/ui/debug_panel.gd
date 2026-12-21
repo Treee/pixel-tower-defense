@@ -45,8 +45,8 @@ const TOGGLES: Array[Array] = [
 const KEY_SYMBOLS: Dictionary[String, String] = {
 	"QuoteLeft": "~", "Minus": "-", "Equal": "=", "Kp Add": "Num +", "Kp Subtract": "Num -",
 }
-## Elements the turret element picker offers: [ElementCatalog id, label]. Until refineries
-## (roster step 3) nothing else gives turrets an element.
+## Elements the turret element picker offers: [ElementCatalog id, label], with charges that
+## never run out; in play only a refinery's aura gives an element (roster step 3).
 const TURRET_ELEMENTS: Array[Array] = [
 	[ElementCatalog.NONE, "Plain"],
 	[ElementCatalog.FIRE, "Fire (burns; not wet enemies)"],

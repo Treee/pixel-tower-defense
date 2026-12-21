@@ -179,3 +179,9 @@ func toggle_supply_mode(relay: int) -> void:
 func move_connection(relay: int, id: int, step: int) -> void:
 	_buildings.move_connection(relay, id, step)
 	acted.emit(&"connection", {"relay": relay, "id": id, "step": step})
+
+
+## Sets the element the refinery in [param slot] makes (one of ElementCatalog.AMMO).
+func set_refinery_element(slot: int, element: int) -> void:
+	if _buildings.set_refinery_element(slot, element):
+		acted.emit(&"refinery_element", {"slot": slot, "element": element})

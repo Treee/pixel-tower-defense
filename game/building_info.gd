@@ -74,6 +74,10 @@ var connections: Array[Dictionary] = []
 ## Packets per second its links carry.
 var link_rate: float = 0.0
 
+## A refinery: the element it makes (ElementCatalog id), which the player can change.
+var has_element: bool = false
+var element: int = 0
+
 ## The core: overdrive and the three request queues' lengths.
 var has_overdrive: bool = false
 var overdrive: bool = false

@@ -13,6 +13,20 @@ const ACID: int = 4
 ## Turret ammo only (EL_POISON in common.glslinc): enemies don't roll it, so it has no NAMES entry.
 const POISON: int = 5
 
+## Elements a refinery can make into ammo (user, 2026-12-21: the player picks one per refinery).
+const AMMO: Array[int] = [FIRE, FROST, ELECTRIC, ACID, POISON]
+## Ammo names and colors by element id (Electric is "Lightning" as ammo; Poison is ammo only).
+const AMMO_NAMES: Array[String] = ["Plain", "Fire", "Frost", "Lightning", "Acid", "Poison"]
+const AMMO_COLORS: Array[Color] = [
+	Color(1, 1, 1), Color(1.0, 0.35, 0.1), Color(0.6, 0.85, 1.0), Color(1.0, 1.0, 0.6), Color(0.4, 1.0, 0.3),
+	Color(0.7, 0.35, 0.9),
+]
+## What each ammo does to an enemy it hits, by element id.
+const AMMO_EFFECTS: Array[String] = [
+	"", "burns (not wet enemies)", "chills; freezes wet enemies", "more damage to wet enemies", "corrodes",
+	"damage over time",
+]
+
 ## Damage types, in the order of RESIST's columns (and the GPU variant's resist vec4).
 const BLUDGEON: int = 0
 const PIERCE: int = 1

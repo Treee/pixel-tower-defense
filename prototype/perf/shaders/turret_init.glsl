@@ -48,6 +48,10 @@ void main() {
 	t.target = 0u;
 	t.ramp = 0.0;
 	t.element = 0u;
-	t.spare = 0.0;
+	t.element_shots = 0.0;
+	t.element_add = 0.0;
+	t.pad0 = 0.0;
+	t.pad1 = 0.0;
+	t.pad2 = 0.0;
 	turrets[idx] = t;
 }

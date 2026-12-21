@@ -35,6 +35,12 @@ signal repaired(slot: int, hp: float)
 signal repair_sent(power: int)
 ## Enemies wrecked the building in [param slot]: it is a ruin (a blueprint) now.
 signal building_ruined(slot: int)
+## A refinery's aura gave the turret in [param slot] [param shots] element charges (the GPU
+## world adds them).
+signal element_delivered(slot: int, shots: float)
+## The turret in [param slot] came into a refinery's aura: its shots carry [param element]
+## (an ElementCatalog id) while its charges last.
+signal element_changed(slot: int, element: int)
 
 
 ## Build power per second the core makes (3 until 2026-12-15, user: 10).
@@ -56,6 +62,9 @@ signal building_ruined(slot: int)
 @export var store_ship_rate: float = 2.0
 ## Seconds a transmitter holds a part load before shipping it anyway (full loads go at once).
 @export var store_ship_wait: float = 2.0
+## Element charges a turret in a refinery's aura keeps on hand, in build power's worth of
+## its shots; it is topped up once it falls below half of that.
+@export var element_reserve_power: float = 2.0
 ## How fast packets travel along links, in world pixels per second.
 @export var packet_speed: float = 30.0
 ## Network link range in world pixels (relays to relays, relays to buildings).
@@ -116,6 +125,13 @@ var _ammo: Dictionary[int, float] = {}
 var _ammo_in_flight: Dictionary[int, float] = {}
 # Turret slot -> since when it has wanted ammo.
 var _ammo_since: Dictionary[int, float] = {}
+# Turret slot -> its element charges, as last read from the GPU plus charges sent since.
+var _element_shots: Dictionary[int, float] = {}
+# Turret slot -> the element a refinery's aura gave it (sent once per change).
+var _aura_element: Dictionary[int, int] = {}
+# Refinery slot -> the element the player set on it (absent = BuildingCatalog.REFINERY_ELEMENT).
+# Kept through moves and ruins, dropped on sale.
+var _refinery_element: Dictionary[int, int] = {}
 # Transmitter slot -> (rubble, ore) in its stores, as last read from the GPU minus shipments since.
 var _store: Dictionary[int, Vector2] = {}
 ## Turrets' XP (damage dealt), read from the GPU; see TurretLevels.
@@ -273,8 +289,11 @@ func apply_upgrade(track: int, level: int) -> void:
 
 
 
-## Shots a turret of [param kind] holds, with the Magazine size upgrade (0 for other buildings).
+## Shots a turret of [param kind] holds, with the Magazine size upgrade; a refinery's fuel tank
+## (0 for other buildings).
 func magazine_of(kind: int) -> float:
+	if kind == BuildingCatalog.REFINERY:
+		return BuildingCatalog.MAGAZINES[kind]
 	return BuildingCatalog.MAGAZINES[kind] * _magazine_scale if BuildingCatalog.is_turret(kind) else 0.0
 
 
@@ -283,8 +302,11 @@ func store_size() -> float:
 	return BuildingCatalog.MAGAZINES[BuildingCatalog.TRANSMITTER] * _store_scale
 
 
-## Shots one build power of ammo gives a turret of [param kind] (with the Ammo efficiency upgrade).
+## Shots one build power of ammo gives a turret of [param kind] (with the Ammo efficiency upgrade);
+## a refinery stores build power as it comes (one fuel each).
 func shots_per_power(kind: int) -> float:
+	if kind == BuildingCatalog.REFINERY:
+		return BuildingCatalog.AMMO_PER_PACKET[kind]
 	return BuildingCatalog.AMMO_PER_PACKET[kind] * _ammo_scale
 
 
@@ -349,7 +371,8 @@ func sell(slot: int) -> int:
 		building_removed.emit(slot)
 	layout.remove(slot)
 	for record: Dictionary in [_build_since, _power_in_flight, _ammo, _ammo_in_flight, _ammo_since, _store,
-			_xp, _charge, _ship_wait, _paid, _wear, _repair_in_flight, _repair_since, _ruined, _unpaid, _queue_turn]:
+			_xp, _charge, _ship_wait, _paid, _wear, _repair_in_flight, _repair_since, _ruined, _unpaid, _queue_turn,
+			_element_shots, _aura_element, _refinery_element]:
 		record.erase(slot)
 	scheduler.forget(slot)
 	_rebuild_network()
@@ -484,7 +507,7 @@ func problem_of(slot: int) -> int:
 	if is_dark(slot):
 		return Problem.DARK
 	var kind: int = layout.kind_of(slot)
-	if BuildingCatalog.is_turret(kind) and _ammo.get(slot, 0.0) < 1.0 and _ammo_in_flight.get(slot, 0.0) <= 0.0 \
+	if BuildingCatalog.uses_ammo(kind) and _ammo.get(slot, 0.0) < 1.0 and _ammo_in_flight.get(slot, 0.0) <= 0.0 \
 			and _clock - _ammo_since.get(slot, _clock) >= AMMO_ALERT_SECONDS:
 		return Problem.NO_AMMO
 	if BuildingCatalog.has_store(kind):
@@ -542,6 +565,13 @@ func _info(slot: int, queues: Array[Dictionary]) -> BuildingInfo:
 			result.waiting.append(QUEUE_NAMES[queue])
 	if BuildingCatalog.is_turret(kind):
 		_turret_info(slot, kind, result)
+	elif kind == BuildingCatalog.REFINERY:
+		result.has_element = true
+		result.element = element_of(slot)
+		result.title = "%s Refinery #%d" % [ElementCatalog.AMMO_NAMES[result.element], slot]
+		result.has_ammo = true
+		result.ammo = _ammo.get(slot, 0.0)
+		result.magazine = magazine_of(kind)
 	if BuildingCatalog.has_store(kind):
 		result.has_store = true
 		var held: Vector2 = _store.get(slot, Vector2.ZERO)
@@ -663,6 +693,89 @@ func set_ammo_levels(levels: PackedVector4Array) -> void:
 		ruin(slot)
 
 
+## Takes each slot's element charges as read from the GPU (see
+## [signal GpuWorld.element_shots_read]), then lets the refineries' auras top turrets up.
+func set_element_shots(shots: PackedFloat32Array) -> void:
+	for slot: int in _ammo:
+		if slot < shots.size() and BuildingCatalog.is_turret(layout.kind_of(slot)):
+			_element_shots[slot] = shots[slot]
+	_feed_auras()
+
+
+## The element the refinery in [param slot] makes (ElementCatalog id).
+func element_of(slot: int) -> int:
+	return _refinery_element.get(slot, BuildingCatalog.REFINERY_ELEMENT)
+
+
+## Sets the element the refinery in [param slot] makes (one of ElementCatalog.AMMO); returns
+## whether it changed. Turrets in its aura switch at the next feed (their charges carry over).
+func set_refinery_element(slot: int, element: int) -> bool:
+	if not layout.has(slot) or layout.kind_of(slot) != BuildingCatalog.REFINERY \
+			or not ElementCatalog.AMMO.has(element) or element_of(slot) == element:
+		return false
+	_refinery_element[slot] = element
+	return true
+
+
+## Refinery auras (user, 2026-12-21; DESIGN.md "Step 3"): every built turret within
+## BuildingCatalog.REFINERY_AURA of a working refinery (built, connected, not dark) fires the
+## element of the nearest one (each refinery's own, see element_of); below half its reserve
+## (element_reserve_power) it gets charges from the nearest such refinery of that element with
+## fuel, which pays one fuel (one build power) per build power's worth of the turret's shots. A
+## turret out of every aura keeps what charges it has; then it fires plain.
+func _feed_auras() -> void:
+	var refineries: Array[int] = []
+	for slot: int in _ammo:
+		if layout.kind_of(slot) == BuildingCatalog.REFINERY and layout.is_built(slot) \
+				and network.is_linked(slot) and not is_dark(slot):
+			refineries.append(slot)
+	if refineries.is_empty():
+		return
+	var reach_sq: float = BuildingCatalog.REFINERY_AURA * BuildingCatalog.REFINERY_AURA
+	for slot: int in _ammo:
+		var kind: int = layout.kind_of(slot)
+		if not BuildingCatalog.is_turret(kind) or not layout.is_built(slot):
+			continue
+		var at: Vector2 = layout.position_of(slot)
+		var element: int = ElementCatalog.NONE
+		var nearest_sq: float = INF
+		for refinery: int in refineries:
+			var d_sq: float = at.distance_squared_to(layout.position_of(refinery))
+			if d_sq <= reach_sq and d_sq < nearest_sq:
+				nearest_sq = d_sq
+				element = element_of(refinery)
+		if element == ElementCatalog.NONE:
+			continue
+		if _aura_element.get(slot, ElementCatalog.NONE) != element:
+			_aura_element[slot] = element
+			element_changed.emit(slot, element)
+		var source: int = BuildingLayout.NO_BUILDING
+		var best_sq: float = INF
+		for refinery: int in refineries:
+			var d_sq: float = at.distance_squared_to(layout.position_of(refinery))
+			if d_sq <= reach_sq and d_sq < best_sq and _ammo[refinery] > 0.0 \
+					and element_of(refinery) == element:
+				best_sq = d_sq
+				source = refinery
+		if source == BuildingLayout.NO_BUILDING:
+			continue
+		var per_power: float = shots_per_power(kind)
+		var reserve: float = element_reserve_power * per_power
+		var held: float = _element_shots.get(slot, 0.0)
+		if held >= reserve * 0.5:
+			continue
+		var fuel: float = minf((reserve - held) / per_power, _ammo[source])
+		_ammo[source] -= fuel
+		ammo_delivered.emit(source, -fuel, 0.0)
+		_element_shots[slot] = held + fuel * per_power
+		element_delivered.emit(slot, fuel * per_power)
+
+
+## The element charges the turret in [param slot] holds (as last read, plus charges sent since).
+func element_shots_of(slot: int) -> float:
+	return _element_shots.get(slot, 0.0)
+
+
 ## Takes the GPU's dark seconds per slot (an electric enemy's EMP), read with the ammo.
 func set_dark(seconds: PackedFloat32Array) -> void:
 	for slot: int in _dark_until.keys():
@@ -698,7 +811,7 @@ func ruin(slot: int) -> void:
 	building_removed.emit(slot)
 	layout.ruin(slot)
 	for record: Dictionary in [_ammo, _ammo_in_flight, _ammo_since, _store, _charge, _ship_wait, _wear,
-			_repair_in_flight, _repair_since, _dark_until]:
+			_repair_in_flight, _repair_since, _dark_until, _element_shots, _aura_element]:
 		record.erase(slot)
 	_ruined[slot] = true
 	_build_since[slot] = _clock
@@ -1246,9 +1359,9 @@ func _deliver_power(slot: int, amount: int) -> void:
 		_power_in_flight.erase(slot)
 		_ruined.erase(slot)
 		_wear[slot] = 0.0
-		if BuildingCatalog.is_turret(layout.kind_of(slot)):
-			_ammo[slot] = 0.0 # Built empty: it asks for ammo next.
-			if not _xp.has(slot):
+		if BuildingCatalog.uses_ammo(layout.kind_of(slot)):
+			_ammo[slot] = 0.0 # Built empty: it asks for ammo (a refinery: fuel) next.
+			if BuildingCatalog.is_turret(layout.kind_of(slot)) and not _xp.has(slot):
 				_xp[slot] = 0.0 # A rebuilt ruin keeps its XP.
 		elif BuildingCatalog.has_store(layout.kind_of(slot)):
 			_store[slot] = Vector2.ZERO

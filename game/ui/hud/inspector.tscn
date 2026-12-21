@@ -103,6 +103,11 @@ layout_mode = 2
 focus_mode = 0
 toggle_mode = true
 
+[node name="ElementRow" type="HBoxContainer" parent="Rows" unique_id=1066101349]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 1
+
 [node name="GroupSection" type="VBoxContainer" parent="Rows" unique_id=1602015341]
 unique_name_in_owner = true
 layout_mode = 2

@@ -43,6 +43,9 @@ signal ammo_read(levels: PackedVector4Array)
 ## Emitted (on the main thread) with the ammo read: for each slot, the seconds it stays dark
 ## after an electric enemy's EMP (0 = working).
 signal dark_read(seconds: PackedFloat32Array)
+## Emitted (on the main thread) with the ammo read: each slot's element charges (a refinery's
+## aura; see [method add_element_shots]), including charges sent that the GPU hadn't seen yet.
+signal element_shots_read(shots: PackedFloat32Array)
 ## A map file was written by [method save_map] ([param ok] false if it failed).
 signal map_saved(path: String, ok: bool)
 ## Enemy buildings changed on the GPU this tick: [param destroyed] has a bit per structure slot
@@ -90,7 +93,7 @@ const AGENT_BYTES: int = 32
 ## Enemy status words per agent (AGENT_STATUS_WORDS in common.glslinc): a tick count per
 ## StatusCatalog status, then this tick's push (x, y).
 const AGENT_STATUS_WORDS: int = 8
-const TURRET_BYTES: int = 80
+const TURRET_BYTES: int = 96
 ## Byte offsets in a turret record (see turret_common.glslinc): the two stores (ammo, ore)
 ## side by side, then their pending deliveries side by side.
 const MODE_OFFSET: int = 20
@@ -101,9 +104,12 @@ const MAGAZINE_OFFSET: int = 48
 const WEAR_OFFSET: int = 52
 const MAX_HP_OFFSET: int = 56
 ## A turret's XP (damage dealt). After it (64-79): the Drill's held target and ramp, the
-## element its shots carry and a spare; set_turret leaves target and ramp zero.
+## element its shots carry, its element charges and the charges delivered this tick (then
+## padding to 96); set_turret leaves target and ramp zero.
 const XP_OFFSET: int = 60
 const ELEMENT_OFFSET: int = 72
+const ELEMENT_SHOTS_OFFSET: int = 76
+const ELEMENT_ADD_OFFSET: int = 80
 ## Entries in the mortar blast ring (BLAST_SLOTS in common.glslinc).
 const BLAST_SLOTS: int = 128
 ## Bosses' own target list after the bin counts: a count plus this many agent indexes
@@ -332,6 +338,10 @@ var _repairs: Dictionary[int, float] = {}
 var _turret_elements: Dictionary[int, int] = {}
 # Element changes waiting for the next tick's upload: slot -> element.
 var _element_writes: Dictionary[int, int] = {}
+# Element charges waiting for the next tick's upload: slot -> charges.
+var _element_adds: Dictionary[int, float] = {}
+# Uploaded element charges the last readback may not include yet: [tick id, slot, charges].
+var _element_pending: Array[Array] = []
 # Status timers to set on the next tick (tests, debug): Vector3(agent, status, seconds).
 var _status_writes: Array[Vector3] = []
 # Buildings were placed, moved or removed: the occupancy image is restamped on the next tick.
@@ -556,6 +566,7 @@ class TickInput:
 	var probe_follow: int
 	var world_load: Array[PackedByteArray]
 	var element_writes: Dictionary[int, int]
+	var element_adds: Dictionary[int, float]
 	var status_writes: Array[Vector3]
 
 
@@ -661,6 +672,7 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		# Deliveries and mode changes wait for the next real tick (they belong to the sim).
 		tick.id = _tick_id
 		tick.ammo_adds = {}
+		tick.element_adds = {}
 		tick.repairs = {}
 		tick.read_ammo = false
 		_pending_spawns = tick.spawn_budget # Spawns wait too.
@@ -673,6 +685,10 @@ func _run_tick(delta: float, view_only: bool) -> void:
 			var adds: Vector2 = _ammo_adds[slot]
 			_ammo_pending.append([_tick_id, slot, Vector4(adds.x, adds.y, 0.0, 0.0)])
 		_ammo_adds = {}
+		tick.element_adds = _element_adds
+		for slot: int in _element_adds:
+			_element_pending.append([_tick_id, slot, _element_adds[slot]])
+		_element_adds = {}
 		tick.repairs = _repairs
 		for slot: int in _repairs:
 			_ammo_pending.append([_tick_id, slot, Vector4(0.0, 0.0, 0.0, -_repairs[slot])])
@@ -1046,6 +1062,7 @@ func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float
 	bytes.encode_float(XP_OFFSET, xp)
 	bytes.encode_u32(ELEMENT_OFFSET, _turret_elements.get(slot, ElementCatalog.NONE))
 	_element_writes.erase(slot)
+	_element_adds.erase(slot) # The new record starts with no charges.
 	_ammo_adds.erase(slot)
 	_repairs.erase(slot)
 	_turret_updates[slot] = bytes
@@ -1055,8 +1072,9 @@ func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float
 
 
 ## Makes the shots of the turret in GPU slot [param slot] carry [param element] (an
-## ElementCatalog id; NONE = plain) from the next tick on; it stays through moves until the slot
-## is cleared. Refinery ammo will set it (build order step 3); tests and the debug panel now.
+## ElementCatalog id; NONE = plain) from the next tick on, while it has element charges (see
+## [method add_element_shots]); it stays through moves until the slot is cleared. A refinery's
+## aura sets it (Buildings), and the debug panel.
 func set_turret_element(slot: int, element: int) -> void:
 	if slot < 0 or slot >= max_turrets:
 		return
@@ -1070,6 +1088,13 @@ func set_turret_element(slot: int, element: int) -> void:
 ## The element the turret in [param slot] fires (ElementCatalog id).
 func turret_element(slot: int) -> int:
 	return _turret_elements.get(slot, ElementCatalog.NONE)
+
+
+## Gives the turret in [param slot] [param shots] element charges on the next tick: each combat
+## shot spends one, carrying its element (a refinery's aura; the debug panel gives plenty).
+func add_element_shots(slot: int, shots: float) -> void:
+	if slot >= 0 and slot < max_turrets:
+		_element_adds[slot] = _element_adds.get(slot, 0.0) + shots
 
 
 ## Gives enemy [param agent] (an agent index) [param status] (a StatusCatalog id) for
@@ -1100,6 +1125,7 @@ func clear_turret(slot: int) -> void:
 	_turret_updates[slot] = bytes
 	_turret_elements.erase(slot)
 	_element_writes.erase(slot)
+	_element_adds.erase(slot)
 	_ammo_adds.erase(slot)
 	_repairs.erase(slot)
 	_occupancy_dirty = true
@@ -1360,6 +1386,11 @@ func _gpu_frame(tick: TickInput) -> void:
 		add_bytes.encode_float(0, tick.ammo_adds[slot].x)
 		add_bytes.encode_float(4, tick.ammo_adds[slot].y)
 		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES + ADDS_OFFSET, 8, add_bytes)
+	for slot: int in tick.element_adds:
+		var charge_bytes: PackedByteArray = PackedByteArray()
+		charge_bytes.resize(4)
+		charge_bytes.encode_float(0, tick.element_adds[slot])
+		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES + ELEMENT_ADD_OFFSET, 4, charge_bytes)
 	# Repairs go into the building damage buffer as negative bites (the turrets pass zeroed it
 	# last tick); the turrets pass takes them off the wear this tick.
 	for slot: int in tick.repairs:
@@ -1591,16 +1622,19 @@ func _on_sight_read(data: PackedByteArray) -> void:
 func _on_ammo_read(data: PackedByteArray, tick_id: int) -> void:
 	var levels: PackedVector4Array = PackedVector4Array()
 	levels.resize(floori(data.size() / float(TURRET_BYTES)))
+	var charges: PackedFloat32Array = PackedFloat32Array()
+	charges.resize(levels.size())
 	for slot: int in levels.size():
 		var at: int = slot * TURRET_BYTES
 		levels[slot] = Vector4(data.decode_float(at + STORES_OFFSET), data.decode_float(at + STORES_OFFSET + 4),
 			data.decode_float(at + XP_OFFSET), data.decode_float(at + WEAR_OFFSET))
-	_finish_ammo_read.call_deferred(levels, tick_id)
+		charges[slot] = data.decode_float(at + ELEMENT_SHOTS_OFFSET)
+	_finish_ammo_read.call_deferred(levels, charges, tick_id)
 
 
 # Main thread: the read happened after tick [param tick_id], so deliveries and repairs uploaded
 # later aren't in it yet; add them so the levels are current.
-func _finish_ammo_read(levels: PackedVector4Array, tick_id: int) -> void:
+func _finish_ammo_read(levels: PackedVector4Array, charges: PackedFloat32Array, tick_id: int) -> void:
 	var still_pending: Array[Array] = []
 	for entry: Array in _ammo_pending:
 		if entry[0] > tick_id:
@@ -1618,6 +1652,19 @@ func _finish_ammo_read(levels: PackedVector4Array, tick_id: int) -> void:
 		if slot < levels.size():
 			levels[slot].w -= _repairs[slot]
 	ammo_read.emit(levels)
+	var still_charging: Array[Array] = []
+	for entry: Array in _element_pending:
+		if entry[0] > tick_id:
+			still_charging.append(entry)
+			var slot: int = entry[1]
+			if slot < charges.size():
+				var sent: float = entry[2]
+				charges[slot] += sent
+	_element_pending = still_charging
+	for slot: int in _element_adds:
+		if slot < charges.size():
+			charges[slot] += _element_adds[slot]
+	element_shots_read.emit(charges)
 
 
 # Dark seconds left per slot, from the status buffer read after frame [param frame].

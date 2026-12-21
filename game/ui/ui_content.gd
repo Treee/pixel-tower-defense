@@ -45,7 +45,7 @@ const TOOL_CATEGORIES: PackedStringArray = ["Defense", "Network", "Economy", "To
 
 ## The catalog category of [param tool_id] (one of TOOL_CATEGORIES).
 static func tool_category(tool_id: int) -> String:
-	if BuildingCatalog.is_turret(tool_id):
+	if BuildingCatalog.is_turret(tool_id) or tool_id == BuildingCatalog.REFINERY:
 		return "Defense"
 	match tool_id:
 		BuildingCatalog.TRANSMITTER:

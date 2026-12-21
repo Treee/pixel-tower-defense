@@ -2,7 +2,7 @@ class_name Inspector
 extends PanelContainer
 ## The selection inspector above the management grid. One building (or the core): icon, name,
 ## status, meters (health when damaged, ammo, build progress, stores, XP), stats, and the
-## controls the building has (a relay's supply order, the core's overdrive), then Relocate and
+## controls the building has (a relay's supply order, the core's overdrive, a refinery's element), then Relocate and
 ## Sell. Several buildings: a button per kind with its count (click to keep only that kind), the
 ## trouble among them, Relocate, and Sell with a second click to confirm. Everything is
 ## composed from BuildingInfo's capability flags; nothing here knows building kinds.
@@ -11,6 +11,8 @@ signal supply_mode_toggled(relay: int)
 ## Connection [param id] of [param relay] moved [param step] places in the serving order.
 signal connection_moved(relay: int, id: int, step: int)
 signal overdrive_toggled
+## The player picked [param element] (ElementCatalog id) for the refinery in [param slot].
+signal element_chosen(slot: int, element: int)
 signal relocate_pressed
 signal sell_pressed
 ## Keep only the selected buildings of [param kind].
@@ -36,6 +38,8 @@ var _load_bars: Array[ProgressBar] = []
 var _group_shown: String = ""
 var _next_group_refresh: int = 0
 var _sell_armed_until: int = 0
+# Element id -> its button in the element row (made once in _ready).
+var _element_buttons: Dictionary[int, Button] = {}
 
 @onready var icon: TextureRect = %Icon
 @onready var title_label: Label = %TitleLabel
@@ -49,6 +53,7 @@ var _sell_armed_until: int = 0
 @onready var connections_scroll: ScrollContainer = %ConnectionsScroll
 @onready var connections: VBoxContainer = %Connections
 @onready var overdrive_button: Button = %OverdriveButton
+@onready var element_row: HBoxContainer = %ElementRow
 @onready var group_section: VBoxContainer = %GroupSection
 @onready var group_grid: GridContainer = %GroupGrid
 @onready var group_label: Label = %GroupLabel
@@ -65,6 +70,26 @@ func _ready() -> void:
 	overdrive_button.pressed.connect(overdrive_toggled.emit)
 	relocate_button.pressed.connect(relocate_pressed.emit)
 	sell_button.pressed.connect(_on_sell)
+	_build_element_buttons()
+
+
+# One toggle button per element a refinery can make; a ButtonGroup keeps one pressed.
+func _build_element_buttons() -> void:
+	var group: ButtonGroup = ButtonGroup.new()
+	for element: int in ElementCatalog.AMMO:
+		var button: Button = Button.new()
+		button.toggle_mode = true
+		button.button_group = group
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.text = ElementCatalog.AMMO_NAMES[element]
+		button.tooltip_text = "%s ammo: %s" % [ElementCatalog.AMMO_NAMES[element],
+			ElementCatalog.AMMO_EFFECTS[element]]
+		button.add_theme_color_override(&"font_color", ElementCatalog.AMMO_COLORS[element])
+		button.add_theme_color_override(&"font_pressed_color", ElementCatalog.AMMO_COLORS[element])
+		button.pressed.connect(func() -> void: element_chosen.emit(_slots[0], element))
+		element_row.add_child(button)
+		_element_buttons[element] = button
 
 
 ## Hands down where building state is read from.
@@ -123,6 +148,10 @@ func _show_one(info: BuildingInfo) -> void:
 		overdrive_button.set_pressed_no_signal(info.overdrive)
 		overdrive_button.text = "Overdrive: %s" % ("on" if info.overdrive else "off")
 		overdrive_button.tooltip_text = info.overdrive_note
+	element_row.visible = info.has_element
+	if info.has_element:
+		for element: int in _element_buttons:
+			_element_buttons[element].set_pressed_no_signal(element == info.element)
 	group_section.hide()
 	commands.visible = not info.is_core
 	relocate_button.text = "Relocate"
@@ -145,6 +174,7 @@ func _show_group(infos: Array[BuildingInfo]) -> void:
 	stats.show_rows([])
 	relay_section.hide()
 	overdrive_button.hide()
+	element_row.hide()
 	group_section.show()
 	_show_kinds(summary)
 	group_label.text = "\n".join(InspectorText.group_lines(summary))

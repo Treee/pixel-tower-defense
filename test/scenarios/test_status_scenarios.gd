@@ -1,8 +1,9 @@
 extends ScenarioTest
 ## Enemy status (user, 2026-12-21; build order step 2): the per-enemy status buffer, the
 ## Sprayer's wet and push-back, and what a turret's element field does to the enemies it hits.
-## Elements come from refinery ammo in step 3; here they are set on the turret directly
-## (GpuWorld.set_turret_element), and statuses with no source yet by GpuWorld.debug_set_status.
+## Here elements are set on the turret directly with plenty of charges
+## (GpuWorld.set_turret_element + add_element_shots; refinery auras are in
+## test_refinery_scenarios.gd), and statuses with no source yet by GpuWorld.debug_set_status.
 
 const TURRET_SPOT: Vector2 = Vector2(20, 0)
 ## 8 px east of the turret: in every turret's reach, inside the Sprayer's cone.
@@ -15,6 +16,8 @@ func _armed(kind: int, element: int = ElementCatalog.NONE) -> int:
 	var slot: int = place_built(TURRET_SPOT, kind)
 	assert_ne(slot, BuildingLayout.NO_BUILDING, "the turret fits")
 	world.set_turret_element(slot, element)
+	if element != ElementCatalog.NONE:
+		world.add_element_shots(slot, 1.0e9)
 	var armed: bool = await run_until(func() -> bool: return buildings.info(slot).ammo > 0.0, 20.0)
 	assert_true(armed, "the network brought the turret ammo")
 	return slot

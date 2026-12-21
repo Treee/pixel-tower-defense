@@ -97,6 +97,9 @@ var _fade_pending: float = 0.0
 var noise: NoiseMap
 ## Noise made this run by source (shots, rock, building), for calibrating (debug_noise).
 var _noise_made: Dictionary[StringName, float] = {}
+## Element charges the debug panel's picker gives each turret: enough never to run out.
+const DEBUG_ELEMENT_SHOTS: float = 1.0e9
+
 ## The element the debug panel's picker gives every turret (ElementCatalog id; NONE = plain).
 var _debug_turret_element: int = ElementCatalog.NONE
 
@@ -157,6 +160,8 @@ func _ready() -> void:
 	buildings.building_built.connect(_on_building_built_element)
 	buildings.building_removed.connect(gpu_world.clear_turret)
 	buildings.ammo_delivered.connect(gpu_world.add_ammo)
+	buildings.element_delivered.connect(gpu_world.add_element_shots)
+	buildings.element_changed.connect(gpu_world.set_turret_element)
 	hud.set_buildings(buildings)
 	hud.set_core_position(core_at)
 	hud.setup_waves(_wave_log, wave_director.plan_for)
@@ -172,6 +177,7 @@ func _ready() -> void:
 	gpu_world.collect_radius = maxf(gpu_world.collect_radius, gpu_world.clear_radius)
 	gpu_world.ammo_read.connect(buildings.set_ammo_levels)
 	gpu_world.dark_read.connect(buildings.set_dark)
+	gpu_world.element_shots_read.connect(buildings.set_element_shots)
 	build_controller.selection_changed.connect(hud.show_selection)
 	build_controller.hover_changed.connect(hud.show_hover)
 	build_controller.placement_changed.connect(hud.show_placement)
@@ -196,6 +202,7 @@ func _ready() -> void:
 	inspector.supply_mode_toggled.connect(player_actions.toggle_supply_mode)
 	inspector.connection_moved.connect(player_actions.move_connection)
 	inspector.overdrive_toggled.connect(player_actions.toggle_overdrive)
+	inspector.element_chosen.connect(player_actions.set_refinery_element)
 	inspector.relocate_pressed.connect(build_controller.start_relocate)
 	inspector.sell_pressed.connect(build_controller.sell_selected)
 	inspector.narrow_pressed.connect(build_controller.narrow_selection)
@@ -529,6 +536,8 @@ func _on_debug_setting(setting: StringName, value: Variant) -> void:
 			for slot: int in buildings.layout.slots():
 				if BuildingCatalog.is_turret(buildings.layout.kind_of(slot)):
 					gpu_world.set_turret_element(slot, value)
+					if value != ElementCatalog.NONE:
+						gpu_world.add_element_shots(slot, DEBUG_ELEMENT_SHOTS)
 		&"time_of_day":
 			day_cycle.time_of_day = value
 			# Show the new light at once, even while paused or with the cycle stopped.
@@ -798,6 +807,7 @@ func _on_building_built_element(slot: int, _at: Vector2, kind: int, _ammo: float
 		_xp: float, _wear: float) -> void:
 	if _debug_turret_element != ElementCatalog.NONE and BuildingCatalog.is_turret(kind):
 		gpu_world.set_turret_element(slot, _debug_turret_element)
+		gpu_world.add_element_shots(slot, DEBUG_ELEMENT_SHOTS)
 
 
 # Stream mode: the next spawns come out of one nest (WaveDirector picks it by its share).

@@ -33,11 +33,12 @@ signal ground_clicked(at: Vector2)
 const TOOL_NONE: int = -1
 const TOOL_WALL: int = 100
 const TOOL_MARK: int = 101
-## Every tool, in key and tool-bar order (keys 1–9; 0 starts empty since the extractor went,
+## Every tool, in key and tool-bar order (keys 1–9, 0; 0 is the refinery since
 ## 2026-12-21).
 const TOOL_ORDER: Array[int] = [
 	BuildingCatalog.GUN, BuildingCatalog.RAIL, BuildingCatalog.MORTAR, BuildingCatalog.PULSE,
 	TOOL_WALL, BuildingCatalog.TRANSMITTER, BuildingCatalog.GENERATOR, TOOL_MARK, BuildingCatalog.FLAME,
+	BuildingCatalog.REFINERY,
 ]
 ## The number-key actions 1-9, 0: each picks the tool in that slot of the quickbar's active row
 ## (slot_tools; by default TOOL_ORDER).
@@ -274,8 +275,18 @@ func _draw_placements(cells: PackedVector2Array, kind: int) -> void:
 					draw_dashed_line(at, link["to"], NO_LINK_COLOR, 0.3, 1.0)
 	if kind == BuildingCatalog.TRANSMITTER:
 		_draw_pickups(cells)
+	if kind == BuildingCatalog.REFINERY:
+		for at: Vector2 in cells:
+			_draw_aura(at, BuildingCatalog.REFINERY_ELEMENT)
 	for i: int in cells.size():
 		_draw_ghost(cells[i], BuildingCatalog.COLORS[kind] if placeable[i] else INVALID_COLOR)
+
+
+# A refinery's aura around [param at], in [param element]'s color: the turrets inside it fire it.
+func _draw_aura(at: Vector2, element: int) -> void:
+	var color: Color = ElementCatalog.AMMO_COLORS[element]
+	draw_circle(at, BuildingCatalog.REFINERY_AURA, Color(color, 0.08))
+	draw_arc(at, BuildingCatalog.REFINERY_AURA, 0.0, TAU, 48, Color(color, 0.6), 0.3)
 
 
 # Dashed lines from ghost transmitters to the buildings that aren't connected yet (not even
@@ -329,6 +340,12 @@ func _draw_selection() -> void:
 	var hovered: int = layout.slot_at(mouse)
 	if hovered != BuildingLayout.NO_BUILDING and not _selected.has(hovered):
 		_draw_outline(layout.position_of(hovered), Color(SELECT_COLOR, 0.4))
+	var shown: Array[int] = _selected.duplicate()
+	if hovered != BuildingLayout.NO_BUILDING:
+		shown.append(hovered)
+	for slot: int in shown:
+		if layout.has(slot) and layout.kind_of(slot) == BuildingCatalog.REFINERY:
+			_draw_aura(layout.position_of(slot), _buildings.element_of(slot))
 	var offset: Vector2 = _move_offset(mouse)
 	var move_valid: bool = _can_move(offset)
 	if _drag == Drag.MOVE and offset != Vector2.ZERO:
