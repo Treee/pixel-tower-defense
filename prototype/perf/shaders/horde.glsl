@@ -1,6 +1,6 @@
 #[compute]
 #version 450
-// The pixel horde (docs/pixel_horde_plan.md, phase A): every world pixel holds a stack of
+// The pixel horde (docs/pixel_horde_plan.md, phases A-B): every world pixel holds a stack of
 // 0..max_stack enemies of one kind and tier, like a rubble pile. Stacks flow toward the core
 // down the game's flow field, pile up where they are blocked, bite buildings in their way and
 // hit the core. Moves are resolved in three passes so no enemy is lost or doubled when several
@@ -8,8 +8,17 @@
 // (each pixel takes what fits, same kind and tier only), APPLY (both sides apply the accepted
 // moves; the core takes what reaches it). SPAWN adds enemies in a disk before the moves;
 // RENDER draws the stacks over the world colors. One shader, a pass per mode (HordeLayer).
+// DAMAGE (phase B) runs first each tick: the hits turrets and bullets put in the damage buffer
+// last tick, plus blast, fire and poison on the ground, become kills (the top enemy's wound
+// carries over, so one big hit kills several); kills drop their rubble straight into the ground.
+// APPLY also fills the targeting bins turrets aim with (horde_common.glslinc).
+// Phase C: statuses and pushes live on the ground (horde_common.glslinc). DAMAGE ticks their
+// timers down, wets stacks standing in water and deals burning and poison to every enemy on the
+// pixel; PROPOSE holds frozen stacks still, slows chilled ones and moves pushed ones along the
+// push (a Charge's shockwave: most of the stack, every tick; the Sprayer's water: a share).
 #include "common.glslinc"
 #include "turret_common.glslinc"
+#include "horde_common.glslinc"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 
@@ -18,6 +27,7 @@ const uint MODE_PROPOSE = 1u;
 const uint MODE_ACCEPT = 2u;
 const uint MODE_APPLY = 3u;
 const uint MODE_RENDER = 4u;
+const uint MODE_DAMAGE = 5u;
 
 // Horde kinds (bits 8-11 of a cell): plain now, element kinds in phase E.
 const uint HK_PLAIN = 0u;
@@ -26,7 +36,8 @@ const uint HK_PLAIN = 0u;
 const ivec2 DIRS[8] = ivec2[8](ivec2(1, 0), ivec2(1, 1), ivec2(0, 1), ivec2(-1, 1),
 		ivec2(-1, 0), ivec2(-1, -1), ivec2(0, -1), ivec2(1, -1));
 
-layout(set = 0, binding = 0, r32ui) uniform restrict readonly uimage2D world;
+// The ground: read for moves, written by DAMAGE (kills drop their rubble as piles).
+layout(set = 0, binding = 0, r32ui) uniform restrict uimage2D world;
 layout(set = 0, binding = 1, r32f) uniform restrict readonly image2D dist;
 layout(set = 0, binding = 2, rgba8) uniform restrict writeonly image2D color_out;
 layout(set = 0, binding = 3, rg32f) uniform restrict readonly image2D height;
@@ -37,18 +48,35 @@ layout(set = 0, binding = 4, r32ui) uniform restrict readonly uimage2D vis;
 layout(set = 0, binding = 5, r32ui) uniform restrict readonly uimage2D occupancy;
 layout(set = 0, binding = 6, std430) restrict readonly buffer Turrets { Turret turrets[]; };
 layout(set = 0, binding = 7, std430) restrict buffer BuildingDamage { int building_damage[]; };
-// The world's per-tick counters (agents.glsl): stats[0] is core damage.
+// The world's per-tick counters (agents.glsl): stats[0] core damage, stats[1] kills, and the
+// activity heat cells (HEAT_BASE).
 layout(set = 0, binding = 8, std430) restrict buffer WorldStats { uint stats[]; };
-// A pixel's stack: count bits 0-7, kind 8-11, tier 12-15, wound 16-31 (damage the top enemy
-// has taken, as a share of its HP in 1/65536 steps; phase B).
+// A pixel's stack (horde_common.glslinc).
 layout(set = 0, binding = 9, std430) restrict buffer Cells { uint cells[]; };
 // A stack's move this tick: INTENT_VALID | tier << 15 | kind << 11 | amount << 3 | direction.
 layout(set = 0, binding = 10, std430) restrict buffer Intent { uint intent[]; };
 // Which neighbors' moves a pixel accepted: bit d = the neighbor at DIRS[d].
 layout(set = 0, binding = 11, std430) restrict buffer Accepted { uint accepted[]; };
 // The horde's counters this tick: 0 alive, 1 enemies that reached the core, 2 spawned,
-// 3 killed (phase B).
+// 3 killed.
 layout(set = 0, binding = 12, std430) restrict buffer HordeStats { uint horde_stats[]; };
+// Damage to each pixel's stack since the last DAMAGE pass, thousandths of HP (horde_hit.glslinc).
+layout(set = 0, binding = 13, std430) restrict buffer HordeDamage { uint horde_damage[]; };
+// The kind table (HordeKind, horde_common.glslinc).
+layout(set = 0, binding = 14, std430) restrict readonly buffer HordeKinds { HordeKind horde_kinds[]; };
+// Targeting bins (horde_common.glslinc), cleared before each tick and filled by APPLY.
+layout(set = 0, binding = 15, std430) restrict buffer HordeBins { uint horde_bins[]; };
+// Recent Charge blasts (turrets.glsl): blast and fire damage to stacks earns that turret XP.
+layout(set = 0, binding = 16, std430) restrict readonly buffer Blasts {
+	uint blast_head;
+	uint blast_pad[7];
+	Blast blasts[];
+};
+// XP per turret slot in hundredths; the turrets pass moves it into the record.
+layout(set = 0, binding = 17, std430) restrict buffer XpGain { uint xp_gain[]; };
+// Ground statuses and pushes, HORDE_STATUS_WORDS per pixel (horde_common.glslinc); turrets and
+// bullets raise them (horde_hit.glslinc).
+layout(set = 0, binding = 18, std430) restrict buffer HordeStatus { uint horde_status[]; };
 
 layout(push_constant, std430) uniform Params {
 	ivec2 world_size;
@@ -66,30 +94,48 @@ layout(push_constant, std430) uniform Params {
 
 	float jitter; // Random wander added to each move choice, in flow pixels.
 	uint buildings_block; // 1 = buildings block the horde, which bites them (0 in the perf scene).
-	float bite; // Damage per second one enemy does to a building it presses on.
-	uint core_damage; // Core damage per enemy that reaches it.
+	float salvage_scale; // Debris efficiency: rubble per kill is the kind's worth times this.
+	float ore_drop_scale; // Multiplies the kind's ore drop chance.
 
 	vec2 spawn_at; // SPAWN: the disk's center, radius and how many enemies it holds.
 	float spawn_radius;
 	uint spawn_count;
+
+	uint look; // RENDER: 0 smooth (brightness by count), 1 textured (bodies jostling).
+	uint pad0;
+	uint pad1;
+	uint pad2;
 } p;
 
 const uint INTENT_VALID = 0x80000000u;
 
 shared uint s_alive[64];
 shared uint s_core[64];
+shared uint s_core_damage[64];
+shared uint s_front;
 
-// --- Cells ---------------------------------------------------------------------
+// Damage per second an enemy takes standing in a blast, in fire (times the kind's fire factor)
+// and in poison gas: as for the agents (agents.glsl).
+const float BLAST_DPS = 20.0;
+const float FIRE_DPS = 2.0;
+const float POISON_DPS = 0.8;
+// Ground statuses, as for the agents (agents.glsl): burning (away from fire, times the fire
+// factor) and poisoned take HP each tick, chilled stacks move CHILL_SPEED as often; standing in
+// water wets for WATER_WET_SECONDS.
+const float BURN_DPS = 1.0;
+const float POISONED_DPS = 0.6;
+const float CHILL_SPEED = 0.5;
+const float WATER_WET_SECONDS = 1.0;
+// Pushes: the share of a stack a shockwave moves each tick, and the share the Sprayer's water
+// moves with the chance it does so on a tick (about 4 px/s back against a walk of about 7 px/s
+// forward on the other ticks: a sprayed stream nearly halts, as sprayed agents do).
+const float SHOCK_SHARE = 0.8;
+const float SPRAY_SHARE = 0.25;
+const float SPRAY_PUSH_CHANCE = 0.25;
 
-uint count_of(uint cell) { return cell & 0xFFu; }
-uint hkind_of(uint cell) { return (cell >> 8u) & 0xFu; }
-uint tier_of(uint cell) { return (cell >> 12u) & 0xFu; }
-uint wound_of(uint cell) { return cell >> 16u; }
-// Kind and tier together: only stacks with the same group merge.
-uint group_of(uint cell) { return (cell >> 8u) & 0xFFu; }
-uint make_stack(uint count, uint group, uint wound) {
-	return count == 0u ? 0u : (min(count, 255u) | (group << 8u) | (wound << 16u));
-}
+// --- Cells (layout in horde_common.glslinc) -------------------------------------
+
+HordeKind kind_of(uint cell) { return horde_kinds[min(hkind_of(cell), HORDE_KINDS - 1u)]; }
 
 uint rand_u(ivec2 c, uint salt) {
 	return hash3(uint(c.x) + uint(c.y) * 65536u, p.frame * 16u + salt, 0x9e3779b9u);
@@ -175,6 +221,53 @@ void spawn(ivec2 c) {
 	atomicAdd(horde_stats[2], add);
 }
 
+// Room for [param group] on the neighbor at DIRS[d] of c, by a stack's move rules (in the map, no
+// cliff, walkable, no squeezing between blocked corners, same group or empty); 0 = can't go.
+uint room_toward(ivec2 c, int d, uint group) {
+	ivec2 nb = c + DIRS[d];
+	if (!walkable(nb) || cliff_between(c, nb)) {
+		return 0u;
+	}
+	if ((d & 1) == 1 && !walkable(c + ivec2(DIRS[d].x, 0)) && !walkable(c + ivec2(0, DIRS[d].y))) {
+		return 0u;
+	}
+	uint other = cells[idx(nb)];
+	uint other_n = count_of(other);
+	if (other_n > 0u && group_of(other) != group) {
+		return 0u;
+	}
+	return p.max_stack - min(other_n, p.max_stack);
+}
+
+// A pushed stack moves along the push direction [param dir] (or one of the two next to it, when
+// that way is blocked or full), whatever the flow field says: a strong push (shockwave) moves
+// SHOCK_SHARE of it every tick, a weak one (the Sprayer) SPRAY_SHARE now and then. Movers leave
+// the wounded top behind, as in any move. False when it didn't move.
+bool pushed_move(ivec2 c, int i, uint cell, uint dir, bool strong) {
+	if (!strong && rand_at(c, 12u) >= SPRAY_PUSH_CHANCE) {
+		return false;
+	}
+	uint n = count_of(cell);
+	uint group = group_of(cell);
+	int side = rand_at(c, 13u) < 0.5 ? 1 : 7;
+	int tries[3] = int[3](int(dir), (int(dir) + side) & 7, (int(dir) + 8 - side) & 7);
+	for (int k = 0; k < 3; k++) {
+		int d = tries[k];
+		uint room = room_toward(c, d, group);
+		if (room == 0u) {
+			continue;
+		}
+		uint movable = wound_of(cell) > 0u ? n - 1u : n;
+		uint amount = min(min(uint(ceil(float(n) * (strong ? SHOCK_SHARE : SPRAY_SHARE))), movable), room);
+		if (amount == 0u) {
+			return false;
+		}
+		intent[i] = INTENT_VALID | (group << 11u) | (amount << 3u) | uint(d);
+		return true;
+	}
+	return false;
+}
+
 // Each stack picks one neighbor to send part of itself to: down the flow field, toward emptier
 // pixels, with jitter so the horde seethes instead of marching in lines. A stack whose way
 // down is a building presses on it and bites it instead of moving.
@@ -186,8 +279,23 @@ void propose(ivec2 c) {
 	if (n == 0u) {
 		return;
 	}
+	uint w0 = horde_status[i * HORDE_STATUS_WORDS];
+	uint w1 = horde_status[i * HORDE_STATUS_WORDS + 1u];
+	if (hstatus_ticks(w0, w1, ST_FROZEN) > 0u) {
+		return; // Frozen ground holds its stack still, pushed or not.
+	}
+	if (((w1 >> HPUSH_SHIFT) & 0xFFu) > 0u) {
+		uint push = w1 >> (HPUSH_SHIFT + 8u);
+		bool strong = (push & HPUSH_STRONG) != 0u;
+		if (pushed_move(c, i, cell, push & 7u, strong) || strong) {
+			return; // A stack the shockwave can't move this tick still doesn't walk in.
+		}
+	}
 	float fullness = float(n) / float(p.max_stack);
 	float chance = p.move_chance * (0.6 + 0.4 * fullness);
+	if (hstatus_ticks(w0, w1, ST_CHILLED) > 0u) {
+		chance *= CHILL_SPEED;
+	}
 	if (is_liquid(mat_at(c))) {
 		chance *= 0.5; // Wading.
 	}
@@ -252,7 +360,7 @@ void propose(ivec2 c) {
 	if (press >= 0 && (best < 0 || press_score < best_score - p.jitter)) {
 		// Pressing on a building: every enemy in the stack bites it.
 		uint s = building_on(c + DIRS[press]);
-		atomicAdd(building_damage[s - 1u], int(p.bite * p.dt * 1000.0 * float(n)));
+		atomicAdd(building_damage[s - 1u], int(kind_of(cell).bite * p.dt * 1000.0 * float(n)));
 		return;
 	}
 	if (best < 0) {
@@ -313,10 +421,18 @@ void accept(ivec2 c) {
 	accepted[i] = mask;
 }
 
-// Applies the accepted moves on both sides; enemies that stepped into the core hit it.
+// Applies the accepted moves on both sides; enemies that stepped into the core hit it. Also
+// fills the targeting bins: every 8x8 workgroup lies inside one HORDE_BIN bin, so the group
+// adds its count and its front pixel (closest to the core) once.
 void apply(ivec2 c, bool inside) {
+	uint lane = gl_LocalInvocationIndex;
+	if (lane == 0u) {
+		s_front = 0u;
+	}
+	barrier();
 	uint alive = 0u;
 	uint reached = 0u;
+	uint core_hit = 0u;
 	if (inside) {
 		int i = idx(c);
 		uint cell = cells[i];
@@ -331,16 +447,22 @@ void apply(ivec2 c, bool inside) {
 				n -= (it >> 3u) & 0xFFu;
 			}
 		}
+		bool core_cell = is_core(c);
 		uint arrived = 0u;
 		uint mask = accepted[i];
 		for (uint d = 0u; d < 8u; d++) {
 			if ((mask & (1u << d)) != 0u) {
 				uint their = intent[idx(c + DIRS[d])];
-				arrived += (their >> 3u) & 0xFFu;
+				uint amount = (their >> 3u) & 0xFFu;
+				arrived += amount;
 				group = (their >> 11u) & 0xFFu;
+				if (core_cell) {
+					core_hit += amount * horde_kinds[min(group & 0xFu, HORDE_KINDS - 1u)].core_damage;
+				}
 			}
 		}
-		if (is_core(c)) {
+		if (core_cell) {
+			core_hit += n * kind_of(cell).core_damage;
 			reached = arrived + n;
 			n = 0u;
 		} else {
@@ -353,34 +475,198 @@ void apply(ivec2 c, bool inside) {
 		}
 		cells[i] = make_stack(n, group, wound);
 		alive = n;
+		if (n > 0u) {
+			atomicMax(s_front, horde_front_key(pixel_dist(c), uvec2(c) % HORDE_BIN));
+		}
 	}
-	uint lane = gl_LocalInvocationIndex;
 	s_alive[lane] = alive;
 	s_core[lane] = reached;
+	s_core_damage[lane] = core_hit;
 	barrier();
 	if (lane == 0u) {
 		uint a = 0u;
 		uint e = 0u;
+		uint hurt = 0u;
 		for (int k = 0; k < 64; k++) {
 			a += s_alive[k];
 			e += s_core[k];
+			hurt += s_core_damage[k];
 		}
 		if (a > 0u) {
 			atomicAdd(horde_stats[0], a);
+			uint side = horde_bins_side(p.world_size);
+			uvec2 bin = min(uvec2(gl_WorkGroupID.xy * 8u) / HORDE_BIN, uvec2(side - 1u));
+			uint b = bin.y * side + bin.x;
+			atomicAdd(horde_bins[b], a);
+			atomicMax(horde_bins[side * side + b], s_front);
 		}
 		if (e > 0u) {
 			atomicAdd(horde_stats[1], e);
-			atomicAdd(stats[0], e * p.core_damage);
+			atomicAdd(stats[0], hurt);
 		}
 	}
 }
 
-// Brightness by count on a log scale (one enemy, eight and a full stack all look different),
-// with a faint shimmer so a still crowd stays alive; hidden under fog.
+// --- Damage and kills (phase B) ---------------------------------------------------
+
+// The Charge (slot + 1) whose recent blast covers pixel [param c], newest first; 0 = none.
+uint blast_credit(ivec2 c) {
+	vec2 pos = vec2(c) + 0.5;
+	uint who = 0u;
+	uint newest = 0u;
+	for (uint k = 0u; k < BLAST_SLOTS; k++) {
+		Blast b = blasts[k];
+		if (b.who != 0u && p.frame - b.frame < BLAST_MEMORY && b.frame >= newest
+				&& distance(pos, b.pos) < b.radius + BLAST_REACH) {
+			who = b.who;
+			newest = b.frame;
+		}
+	}
+	return who;
+}
+
+// Damage the horde took at pixel c heats its activity cell (tenths of HP), like the agents'.
+void add_heat(ivec2 c, float amount) {
+	uint side = heat_side(p.world_size);
+	uvec2 h = min(uvec2(c) / HEAT_CELL, uvec2(side - 1u));
+	atomicAdd(stats[HEAT_BASE + h.y * side + h.x], uint(amount * 10.0));
+}
+
+const ivec2 LAND_ORDER[9] = ivec2[9](ivec2(0, 0), ivec2(0, -1), ivec2(-1, 0), ivec2(1, 0), ivec2(0, 1),
+	ivec2(-1, -1), ivec2(1, -1), ivec2(-1, 1), ivec2(1, 1));
+
+// Drops [param units] of pile material [param mat] on pixel c, spilling to its neighbors when
+// it is full (as debris.glsl lands a particle); a pixel that keeps changing is skipped.
+void drop_pile(ivec2 c, uint mat, uint units) {
+	uint left = units;
+	for (int k = 0; k < 9 && left > 0u; k++) {
+		ivec2 g = c + LAND_ORDER[k];
+		if (!in_map(g)) {
+			continue;
+		}
+		for (int attempt = 0; attempt < 4; attempt++) {
+			uint w = imageLoad(world, g).r;
+			uint m = mat_of(w);
+			uint have = m == M_EMPTY ? 0u : (m == mat ? pile_of(w) : PILE_MAX);
+			uint put = min(left, PILE_MAX - have);
+			if (put == 0u) {
+				break;
+			}
+			uint pile = make_cell(mat, have + put, shade_of(w)) | (w & MARK_BIT);
+			if (imageAtomicCompSwap(world, g, w, pile) == w) {
+				left -= put;
+				break;
+			}
+		}
+	}
+}
+
+// Turns the damage on pixel c into kills. The damage is hits from the damage buffer plus the
+// ground the stack stands on (blast, fire, poison: every enemy in the stack takes it). Added to
+// the top enemy's wound it kills one enemy per HP it covers; what is left wounds the next one.
+// Each kill drops its rubble (and maybe an ore bit) into the ground right here.
+// Ticks every timer in a status word down by one (a push's direction goes with its timer).
+uint tick_down(uint w, bool push_word) {
+	uint out_w = 0u;
+	for (uint b = 0u; b < 4u; b++) {
+		uint v = (w >> (b * 8u)) & 0xFFu;
+		if (push_word && b == 3u) {
+			v = ((out_w >> HPUSH_SHIFT) & 0xFFu) > 0u ? v : 0u;
+		} else if (v > 0u) {
+			v -= 1u;
+		}
+		out_w |= v << (b * 8u);
+	}
+	return out_w;
+}
+
+void take_damage(ivec2 c, bool inside) {
+	uint killed = 0u;
+	if (inside) {
+		int i = idx(c);
+		uint raw = horde_damage[i];
+		horde_damage[i] = 0u;
+		uint cell = cells[i];
+		uint n = count_of(cell);
+		uint si = uint(i) * HORDE_STATUS_WORDS;
+		uint w0 = horde_status[si];
+		uint w1 = horde_status[si + 1u];
+		uint m = mat_at(c);
+		if (n > 0u && m == M_WATER) {
+			uint wet = hstatus_ticks_for(WATER_WET_SECONDS, p.dt);
+			w0 = (w0 & ~0xFFu) | max(w0 & 0xFFu, wet);
+		}
+		if ((w0 & 0xFFu) > 0u) {
+			w0 &= ~(0xFFu << hstatus_shift(ST_BURNING)); // Wet puts burning out.
+		}
+		bool burning = hstatus_ticks(w0, w1, ST_BURNING) > 0u;
+		bool poisoned = hstatus_ticks(w0, w1, ST_POISONED) > 0u;
+		if ((w0 | w1) != 0u) {
+			horde_status[si] = tick_down(w0, false);
+			horde_status[si + 1u] = tick_down(w1, true);
+		}
+		if (n > 0u) {
+			HordeKind k = kind_of(cell);
+			float hp = max(k.hp, 1.0e-3);
+			float ground = m == M_BLAST ? BLAST_DPS * k.resist.z
+				: (m == M_FIRE ? FIRE_DPS * k.fire : (m == M_POISON ? POISON_DPS : 0.0));
+			ground *= p.dt * float(n);
+			float dot_loss = (burning && m != M_FIRE ? BURN_DPS * k.fire : 0.0) + (poisoned ? POISONED_DPS : 0.0);
+			float dealt = float(raw) / 1000.0 + ground + dot_loss * p.dt * float(n);
+			if (dealt > 0.0) {
+				float pool = hp * float(n);
+				if (ground > 0.0 && m != M_POISON) {
+					uint charge = blast_credit(c);
+					if (charge > 0u) {
+						atomicAdd(xp_gain[charge - 1u], uint(min(ground, pool) * 100.0));
+					}
+				}
+				add_heat(c, min(dealt, pool));
+				float total = float(wound_of(cell)) / 65536.0 * hp + dealt;
+				killed = uint(min(floor(total / hp), float(n)));
+				uint left = n - killed;
+				uint wound = left > 0u ? uint(clamp((total - float(killed) * hp) / hp, 0.0, 0.99998) * 65536.0) : 0u;
+				cells[i] = make_stack(left, group_of(cell), wound);
+				if (killed > 0u) {
+					uint rubble = stochastic(float(killed) * k.worth * p.salvage_scale, c, 30u);
+					drop_pile(c, M_RUBBLE, rubble);
+					uint bits = stochastic(float(killed) * k.ore_drop * p.ore_drop_scale, c, 31u);
+					drop_pile(c, M_ORE_BITS, bits);
+				}
+			}
+		}
+	}
+	uint lane = gl_LocalInvocationIndex;
+	s_alive[lane] = killed;
+	barrier();
+	if (lane == 0u) {
+		uint total_killed = 0u;
+		for (int k = 0; k < 64; k++) {
+			total_killed += s_alive[k];
+		}
+		if (total_killed > 0u) {
+			atomicAdd(horde_stats[3], total_killed);
+			atomicAdd(stats[1], total_killed);
+		}
+	}
+}
+
+// --- Drawing -----------------------------------------------------------------------
+
+// Tints by status, as for the agents (agents.glsl): frozen, burning, chilled, poisoned, corroded, wet.
+const vec3 ST_TINT[ST_COUNT] = vec3[ST_COUNT](vec3(0.3, 0.55, 1.0), vec3(1.0, 0.45, 0.1),
+	vec3(0.65, 0.85, 1.0), vec3(0.9, 0.97, 1.0), vec3(0.75, 0.9, 0.2), vec3(0.6, 0.25, 0.8));
+const uint ST_DRAW_ORDER[ST_COUNT] = uint[ST_COUNT](ST_FROZEN, ST_BURNING, ST_CHILLED, ST_POISONED, ST_CORRODED, ST_WET);
+
 vec3 kind_color(uint kind) {
 	return vec3(0.86, 0.84, 0.8);
 }
 
+// Smooth look: brightness by count on a log scale (one enemy, eight and a full stack all look
+// different), with a faint shimmer so a still crowd stays alive. Textured look (p.look 1): each
+// pixel shows bodies jostling, a grain that changes a few times a second and gets busier with
+// the count, and dark gaps where a sparse stack shows the ground between bodies; the crowd's
+// edge is outlined dark. Both hidden under fog.
 void render(ivec2 c) {
 	uint cell = cells[idx(c)];
 	uint n = count_of(cell);
@@ -388,16 +674,49 @@ void render(ivec2 c) {
 		return;
 	}
 	float level = log2(1.0 + float(n)) / log2(1.0 + float(p.max_stack));
-	float shimmer = 0.9 + 0.2 * rand_at(c, 20u);
-	vec3 color = kind_color(hkind_of(cell)) * (0.35 + 0.65 * level) * shimmer;
+	vec3 base = kind_color(hkind_of(cell));
+	vec3 color;
+	if (p.look == 1u) {
+		uint beat = (p.frame + rand_u(c, 21u) % 8u) / 8u; // Each pixel shuffles on its own beat.
+		float grain = rand01(hash3(uint(c.x) + uint(c.y) * 65536u, beat, 0x51u));
+		bool gap = grain > 0.35 + 0.65 * level; // Sparse stacks show ground between bodies.
+		if (gap) {
+			return;
+		}
+		bool edge = false;
+		for (int d = 0; d < 8; d += 2) {
+			ivec2 nb = c + DIRS[d];
+			edge = edge || (in_map(nb) && count_of(cells[idx(nb)]) == 0u);
+		}
+		float shade = 0.55 + 0.45 * grain + 0.25 * level;
+		color = base * shade * (edge ? 0.55 : 1.0);
+	} else {
+		float shimmer = 0.9 + 0.2 * rand_at(c, 20u);
+		color = base * (0.35 + 0.65 * level) * shimmer;
+	}
+	// The ground's strongest status tints the stack on it, as agents are tinted.
+	uint w0 = horde_status[uint(idx(c)) * HORDE_STATUS_WORDS];
+	uint w1 = horde_status[uint(idx(c)) * HORDE_STATUS_WORDS + 1u];
+	for (uint s = 0u; s < ST_COUNT; s++) {
+		uint k = ST_DRAW_ORDER[s];
+		if (hstatus_ticks(w0, w1, k) > 0u) {
+			float flicker = k == ST_BURNING ? 0.35 + 0.3 * rand_at(c, 22u) : 0.55;
+			color = mix(color, ST_TINT[k] * max(max(color.r, color.g), color.b), flicker);
+			break;
+		}
+	}
 	imageStore(color_out, c, vec4(color, TAG_UNIT));
 }
 
 void main() {
 	ivec2 c = ivec2(gl_GlobalInvocationID.xy);
 	if (p.mode == MODE_APPLY) {
-		// Every thread reaches the barrier inside apply, so no early return here.
+		// Every thread reaches the barriers inside, so no early return here.
 		apply(c, in_map(c));
+		return;
+	}
+	if (p.mode == MODE_DAMAGE) {
+		take_damage(c, in_map(c));
 		return;
 	}
 	if (p.mode == MODE_SPAWN) {

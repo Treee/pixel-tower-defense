@@ -38,6 +38,7 @@ const TOGGLES: Array[Array] = [
 	[&"contours", "Contour lines"],
 	[&"flow_view", "Enemy path field (flow view)"],
 	[&"line_of_sight", "Line of sight for turrets"],
+	[&"horde_textured", "Pixel horde: textured look"],
 	[&"stats_overlay", "Stats overlay"],
 	[&"bot", "Bot plays the run"],
 ]

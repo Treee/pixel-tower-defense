@@ -1,6 +1,8 @@
 #[compute]
 #version 450
 // Runs every turret: cooldown, targeting through the spatial grid, firing and drawing.
+// The pixel horde (docs/pixel_horde_plan.md, phase B; TF_HORDE): turrets also aim at the horde's
+// bins (the front stack of each) and every kind hits stacks through horde_hit.glslinc.
 // Damage goes into the per-agent damage buffer with atomics (many turrets may hit one agent);
 // the agents pass applies it next tick. Mortars drop BLAST into the world, so the material
 // sim handles their area damage and terrain destruction.
@@ -98,10 +100,11 @@ layout(push_constant, std430) uniform Params {
 	float damage_scale[5];
 	float rate_scale[5];
 	float range_scale[5];
-	uint flags; // TF_DIG: idle turrets dig marked rock (off in the perf spiral); TF_BULLETS: guns fire bullets.
+	uint flags; // TF_DIG: idle turrets dig marked rock (off in the perf spiral); TF_BULLETS: guns fire bullets; TF_HORDE: the pixel horde is out.
 } p;
 #define TF_DIG 1u
 #define TF_BULLETS 2u
+#define TF_HORDE 4u
 
 // Bullets (prototype, 2026-12-21): with TF_BULLETS a gun puts a bullet in this ring instead of
 // hitting at once; bullets.glsl flies it and hits what it meets.
@@ -113,6 +116,8 @@ layout(set = 0, binding = 24, std430) restrict buffer Bullets {
 
 #include "hit.glslinc"
 #include "rock.glslinc"
+#include "horde_common.glslinc"
+#include "horde_hit.glslinc"
 
 float height_at(ivec2 q) {
 	return imageLoad(height, clamp(q, ivec2(0), p.world_size - 1)).r;
@@ -345,13 +350,8 @@ const float BULLET_SPREAD = 0.04;
 // target will be when the bullet arrives if it keeps its heading and speed (statuses and
 // slopes aren't counted, so a slowed or turning enemy may be missed), with a little spread.
 // It flies a bit past [param reach], then drops. Returns the direction it flies.
-vec2 fire_bullet(uint idx, vec2 from, uint target, float amount, float reach, uint h) {
-	Agent a = agents[target];
-	Variant v = variants[a.variant];
-	// Nests and dens keep other things in dir; still enemies don't move.
-	bool moves = !is_nest(v) && !is_den(v) && ((v.size >> 16) & VF_STILL) == 0u;
-	vec2 lead = moves ? a.dir * v.speed * (distance(a.pos, from) / BULLET_SPEED) : vec2(0.0);
-	vec2 d = normalize(a.pos + lead - from + vec2(1e-5));
+vec2 fire_bullet_at(uint idx, vec2 from, vec2 aim, float amount, float reach, uint h) {
+	vec2 d = normalize(aim - from + vec2(1e-5));
 	float ang = (rand01(hash(h + 17u)) * 2.0 - 1.0) * BULLET_SPREAD;
 	d = vec2(d.x * cos(ang) - d.y * sin(ang), d.x * sin(ang) + d.y * cos(ang));
 	// Full power to a little past the reach, then the fade (bullet_power).
@@ -359,6 +359,14 @@ vec2 fire_bullet(uint idx, vec2 from, uint target, float amount, float reach, ui
 	uint slot = atomicAdd(bullet_head, 1u) % BULLET_SLOTS;
 	bullets[slot] = Bullet(from + d * 2.5, d * BULLET_SPEED, amount, life, idx, shot_element);
 	return d;
+}
+vec2 fire_bullet(uint idx, vec2 from, uint target, float amount, float reach, uint h) {
+	Agent a = agents[target];
+	Variant v = variants[a.variant];
+	// Nests and dens keep other things in dir; still enemies don't move.
+	bool moves = !is_nest(v) && !is_den(v) && ((v.size >> 16) & VF_STILL) == 0u;
+	vec2 lead = moves ? a.dir * v.speed * (distance(a.pos, from) / BULLET_SPEED) : vec2(0.0);
+	return fire_bullet_at(idx, from, a.pos + lead, amount, reach, h);
 }
 
 // One candidate for a turret's target: replaces the best so far if it's targetable, in range
@@ -406,6 +414,100 @@ void consider(uint ai, Turret t, float edge, float reach, float own_h, bool need
 	best_dist = dist_sq;
 	best_hp = a.hp;
 	best_factor = factor;
+}
+
+// --- The pixel horde (phase B) -----------------------------------------------------------
+// The Drill's target field while it holds its beam on the horde (its ramp builds on any stack).
+const uint HORDE_TARGET = 0xFFFFFFFEu;
+// Share of horde pixels a Sprayer's cone hits that wets (or lights) the ground under them.
+const float HORDE_SPRAY_GROUND = 0.15;
+// Phase C: pushes stamped on the ground (horde_hit.glslinc; horde.glsl moves the stacks). The
+// Sprayer's water pushes every stack in its cone away from the nozzle until its next shot; the
+// Charge's blast stamps a shockwave SHOCK_SCALE times its radius, outward, for SHOCK_TICKS: a
+// hole opens there, the crowd piles at its edge and the flow field fills it again afterwards.
+const uint SPRAY_PUSH_TICKS = 15u;
+const float SHOCK_SCALE = 4.0;
+const uint SHOCK_TICKS = 15u;
+
+bool horde_visible(ivec2 q) {
+	return (imageLoad(vis, clamp(q, ivec2(0), p.world_size - 1)).r & 1u) != 0u;
+}
+
+// The closest horde front in reach of turret [param t]: each bin's front stack (the one nearest
+// the core) is a candidate, checked like an agent (range at its tier, seen, in sight). Only
+// candidates closer than [param best_dist] count. True when one was found: [param at] is that
+// pixel's center, [param factor] its high-ground factor, [param best_dist] its squared distance.
+bool find_horde(Turret t, float reach, float own_h, bool needs_sight, inout float best_dist,
+		inout int sight_checks, out vec2 at, out float factor) {
+	bool found = false;
+	at = vec2(0.0);
+	factor = 1.0;
+	uint side = horde_bins_side(p.world_size);
+	ivec2 lo = clamp(ivec2(t.pos - reach) / int(HORDE_BIN), ivec2(0), ivec2(int(side) - 1));
+	ivec2 hi = clamp(ivec2(t.pos + reach) / int(HORDE_BIN), ivec2(0), ivec2(int(side) - 1));
+	for (int by = lo.y; by <= hi.y; by++) {
+		for (int bx = lo.x; bx <= hi.x; bx++) {
+			vec2 front;
+			if (horde_bin(uint(by) * side + uint(bx), side, front) == 0u) {
+				continue;
+			}
+			vec2 d = front - t.pos;
+			float dist_sq = dot(d, d);
+			if (dist_sq >= best_dist || dist_sq > reach * reach || !horde_visible(ivec2(front))) {
+				continue;
+			}
+			float f = high_ground_factor(own_h, height_at(ivec2(front)));
+			if (dist_sq > t.range * t.range * f * f) {
+				continue;
+			}
+			if (needs_sight) {
+				if (sight_checks >= MAX_SIGHT_CHECKS) {
+					continue;
+				}
+				sight_checks++;
+				if (!can_see(t.pos, front, TARGET_HEIGHT)) {
+					continue;
+				}
+			}
+			found = true;
+			at = front;
+			factor = f;
+			best_dist = dist_sq;
+		}
+	}
+	return found;
+}
+
+// True when any horde bin within [param reach] of [param at] holds enemies.
+bool horde_near(vec2 at, float reach) {
+	uint side = horde_bins_side(p.world_size);
+	ivec2 lo = clamp(ivec2(at - reach) / int(HORDE_BIN), ivec2(0), ivec2(int(side) - 1));
+	ivec2 hi = clamp(ivec2(at + reach) / int(HORDE_BIN), ivec2(0), ivec2(int(side) - 1));
+	for (int by = lo.y; by <= hi.y; by++) {
+		for (int bx = lo.x; bx <= hi.x; bx++) {
+			if (horde_bins[uint(by) * side + uint(bx)] > 0u) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// The Drill's beam from [param from] to [param to] hits every stack on its line (pierce), the
+// top enemy of each. Returns the XP it earns.
+float horde_beam(vec2 from, vec2 to, float damage) {
+	float xp = 0.0;
+	int steps = int(distance(from, to));
+	vec2 dir = normalize(to - from + vec2(1e-5));
+	ivec2 last = ivec2(-1);
+	for (int s = 1; s <= steps; s++) {
+		ivec2 q = ivec2(from + dir * float(s));
+		if (q != last) {
+			xp += horde_hit(q, damage, DT_PIERCE, false);
+			last = q;
+		}
+	}
+	return xp;
 }
 
 // --- Digging (user, 2026-12-18) ----------------------------------------------------------
@@ -657,6 +759,21 @@ void main() {
 				hits++;
 			}
 		}
+		// The horde: every stack in the ring takes the pulse, every enemy in it.
+		if ((p.flags & TF_HORDE) != 0u && horde_near(t.pos, t.range)) {
+			int r = int(t.range);
+			ivec2 pc = ivec2(t.pos);
+			for (int y = -r; y <= r; y++) {
+				for (int x = -r; x <= r; x++) {
+					ivec2 q = pc + ivec2(x, y);
+					if (x * x + y * y > r * r || count_of(horde_cell_at(q)) == 0u || !horde_visible(q)) {
+						continue;
+					}
+					t.xp += horde_hit(q, T_DAMAGE[T_PULSE] * damage_scale, DT_AREA, true);
+					hits++;
+				}
+			}
+		}
 		// No one in range: crack marked rock around it, or wait a moment before scanning again
 		// (idle scans dominate the cost).
 		bool dug = hits == 0u && (p.flags & TF_DIG) != 0u && pulse_dig(t, T_DAMAGE[T_PULSE] * damage_scale);
@@ -686,7 +803,7 @@ void main() {
 	int sight_checks = 0;
 	// The Drill keeps its beam on the target it holds while that one stays alive, in reach and
 	// seen (its ramp builds on it); only then does it look for another.
-	if (t.kind == T_RAIL && t.target != 0u && t.target != DRILL_ROCK) {
+	if (t.kind == T_RAIL && t.target != 0u && t.target != DRILL_ROCK && t.target != HORDE_TARGET) {
 		uint ai = t.target - 1u;
 		consider(ai, t, body_reach(agents[ai]), reach, own_h, needs_sight,
 			best, best_dist, best_hp, best_factor, sight_checks);
@@ -709,7 +826,19 @@ void main() {
 			}
 		}
 	}
-	if (best == 0xFFFFFFFFu) {
+	// The horde: its closest front competes with the agent found by distance (strongest rule:
+	// only when no agent is in reach). A Drill holding the horde stays on it.
+	bool on_horde = false;
+	vec2 horde_at = vec2(0.0);
+	if ((p.flags & TF_HORDE) != 0u && (t.mode == 0u || best == 0xFFFFFFFFu || t.target == HORDE_TARGET)) {
+		float horde_dist = best == 0xFFFFFFFFu || t.target == HORDE_TARGET ? 1e30 : best_dist;
+		float horde_factor;
+		on_horde = find_horde(t, reach, own_h, needs_sight, horde_dist, sight_checks, horde_at, horde_factor);
+		if (on_horde) {
+			best_factor = horde_factor;
+		}
+	}
+	if (best == 0xFFFFFFFFu && !on_horde) {
 		// Nothing in range: dig marked rock if there is a face in reach, else rescan shortly.
 		if ((p.flags & TF_DIG) != 0u && dig_shot(t, idx, own_h, damage_scale, cooldown)) {
 			t.timer = cooldown * (0.9 + 0.2 * rand01(h));
@@ -723,7 +852,8 @@ void main() {
 		turrets[idx] = t;
 		return;
 	}
-	vec2 target = agents[best].pos;
+	vec2 target = on_horde ? horde_at : agents[best].pos;
+	float lift = on_horde ? TARGET_HEIGHT : target_lift(agents[best]);
 	t.timer = cooldown * (0.9 + 0.2 * rand01(h));
 	t.ammo -= 1.0;
 	spend_element(t);
@@ -732,22 +862,24 @@ void main() {
 		float amount = T_DAMAGE[T_GUN] * damage_scale * best_factor;
 		if ((p.flags & TF_BULLETS) != 0u) {
 			// The bullet earns its XP when it lands (bullets.glsl, through xp_gain).
-			vec2 d = fire_bullet(idx, t.pos, best, amount, t.range * best_factor, h);
+			vec2 d = on_horde ? fire_bullet_at(idx, t.pos, horde_at, amount, t.range * best_factor, h)
+				: fire_bullet(idx, t.pos, best, amount, t.range * best_factor, h);
 			plot(ivec2(t.pos + d * 3.0), vec3(1.0, 0.95, 0.6)); // Muzzle flash.
 		} else {
-			t.xp += hit(best, amount, DT_BLUDGEON, best_hp);
+			t.xp += on_horde ? horde_hit(ivec2(horde_at), amount, DT_BLUDGEON, false) : hit(best, amount, DT_BLUDGEON, best_hp);
 			draw_line(t.pos, target, vec3(1.0, 0.95, 0.6));
 		}
 	} else if (t.kind == T_RAIL) {
 		// Drill: a pulse of its beam. Held on the same target the beam ramps up (DRILL_RAMP_MAX
 		// after DRILL_RAMP_TIME); a new target starts over. The beam runs level past the target
 		// to full range, through every enemy on the line, boring into rock (rail_beam).
-		t.ramp = t.target == best + 1u ? t.ramp + cooldown : 0.0;
-		t.target = best + 1u;
+		uint held_id = on_horde ? HORDE_TARGET : best + 1u;
+		t.ramp = t.target == held_id ? t.ramp + cooldown : 0.0;
+		t.target = held_id;
 		float held = clamp(t.ramp / DRILL_RAMP_TIME, 0.0, 1.0);
 		float pulse = T_DAMAGE[T_RAIL] * damage_scale * best_factor * (1.0 + (DRILL_RAMP_MAX - 1.0) * held);
 		float eye = own_h + EYE_HEIGHT;
-		float aim = height_at(ivec2(target)) + target_lift(agents[best]);
+		float aim = height_at(ivec2(target)) + lift;
 		float beam = t.range * best_factor;
 		if (p.use_sight != 0u) {
 			beam = rail_beam(t.pos, eye, target, aim, beam, pulse, false);
@@ -772,6 +904,9 @@ void main() {
 			if (a.hp > 0.0 && segment_distance(a.pos, t.pos, end) < 1.0 + body_reach(a)) {
 				t.xp += hit(ai, pulse, DT_PIERCE, a.hp);
 			}
+		}
+		if ((p.flags & TF_HORDE) != 0u) {
+			t.xp += horde_beam(t.pos, end, pulse);
 		}
 		draw_line(t.pos, end, mix(vec3(0.3, 0.75, 1.0), vec3(1.0, 1.0, 0.85), held)); // Whiter as it ramps.
 	} else if (t.kind == T_FLAME) {
@@ -820,6 +955,36 @@ void main() {
 				}
 			}
 		}
+		// The horde: every seen stack in the cone, row by row out from the nozzle (every enemy
+		// in a stack is sprayed); the ground under a few of them gets wet or catches fire.
+		if ((p.flags & TF_HORDE) != 0u) {
+			vec2 across = vec2(-aim.y, aim.x);
+			float half_tan = sqrt(1.0 - FLAME_CONE_COS * FLAME_CONE_COS) / FLAME_CONE_COS;
+			for (int r = 1; r <= int(cone); r++) {
+				int half_w = int(float(r) * half_tan);
+				for (int s = -half_w; s <= half_w; s++) {
+					vec2 at = t.pos + aim * float(r) + across * float(s);
+					ivec2 q = ivec2(at);
+					if (count_of(horde_cell_at(q)) == 0u || !horde_visible(q)) {
+						continue;
+					}
+					t.xp += horde_hit(q, damage, DT_AREA, true);
+					n_hit++;
+					if (!flames) {
+						horde_wet(q, SPRAY_WET_SECONDS);
+						horde_push(q, vec2(q) + 0.5 - t.pos, false, SPRAY_PUSH_TICKS);
+					}
+					uint hq = hash3(idx, p.frame, uint(r * 64 + s + 32) + 9001u);
+					if (rand01(hq) < HORDE_SPRAY_GROUND) {
+						if (flames) {
+							ignite(at, t.pos, hash(hq));
+						} else {
+							wet(at, t.pos, hash(hq), 1.0);
+						}
+					}
+				}
+			}
+		}
 		for (int k = 0; k < SPRAY_SPOTS; k++) {
 			uint hk = hash3(idx, p.frame, uint(k) + 313u);
 			float along = rand01(hk) * cone;
@@ -857,6 +1022,18 @@ void main() {
 				uint cell = imageLoad(world, g).r;
 				if (mat_of(cell) != M_CORE && mat_of(cell) != M_BEDROCK) { // Bedrock never breaks.
 					imageStore(world, g, uvec4(make_cell(M_BLAST, 5u, shade_of(cell))));
+				}
+			}
+		}
+		// The horde: a shockwave throws the stacks round the crater outward (on every pixel, so
+		// stacks pushed onto it keep going until they reach its edge).
+		if ((p.flags & TF_HORDE) != 0u) {
+			int sr = int(ceil(blast_r * SHOCK_SCALE));
+			for (int y = -sr; y <= sr; y++) {
+				for (int x = -sr; x <= sr; x++) {
+					if (x * x + y * y <= sr * sr && (x != 0 || y != 0)) {
+						horde_push(g0 + ivec2(x, y), vec2(x, y), true, SHOCK_TICKS);
+					}
 				}
 			}
 		}

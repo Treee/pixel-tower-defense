@@ -129,6 +129,68 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
 - Measured (`test_horde_scenarios.gd`, RTX 2080, 1024²): **0.2 ms/tick of GPU at 20k and at 200k
   alive** (the full-map passes cost the same whatever the count). Active tiles not needed yet.
 
+## Phase B as built (2026-12-21)
+- **Damage pass** (`MODE_DAMAGE`, first each tick): the per-pixel damage buffer (thousandths of
+  HP, resist applied by the hitter from the cell's kind) plus the ground under the stack (blast
+  20/s × blast resist, fire 2/s × fire factor, poison 0.8/s, every enemy in the stack) is added
+  to the top enemy's wound; it kills one enemy per HP covered, the rest wounds the next. Kills go
+  into the horde's stats and the game's kill counter (`stats[1]`), heat into the activity cells,
+  rubble and ore bits straight into the ground as piles (no debris particles yet). Blast and fire
+  damage earns the Charge that fired it XP (`blast_credit`, as for agents).
+- **Area hits use the world, not an area list** (deviation from the plan above): the Charge's
+  blast already lives in the world as `M_BLAST` cells and firebombs as fire, so the damage pass
+  reads the ground. The Emitter and Sprayer hit pixels directly. An area list comes back with
+  shockwaves in phase C if needed.
+- **Kind table** (`HordeKind`, 48 bytes × 16, `HordeLayer.kind_bytes` from an EnemyVariant):
+  HP, resists, fire factor, worth, ore drop, core damage, bite. Kind 0 follows the wave's HP
+  scale (`GpuWorld.set_variants` → `set_horde_kind`). Bite and core damage moved off the push.
+- **Bins** (16 px, filled in APPLY, one atomic per 8×8 workgroup): count + front pixel (closest
+  to the core). Cleared every tick, so they are empty whenever the passes don't run.
+- **Hitters** (`horde_hit.glslinc`, bindings 25-28 in turrets and bullets; `TF_HORDE`):
+  targeting takes the closest bin front by the agent rules (range at tier, seen, sight checks);
+  closest rule compares it with the best agent, strongest rule uses it only with no agent. The
+  Riveter's bullets stop at the first stack on their path (instant shots hit the front pixel);
+  the Drill's beam hits every stack on its line and ramps while it holds the horde
+  (`HORDE_TARGET`); the Emitter pulses every seen stack in its ring (area: every enemy); the
+  Sprayer's cone hits every seen stack row by row (area) and wets or lights the ground under 15%
+  of them; the Charge aims at the front and its blast does the rest.
+- **Look switch**: `GpuWorld.horde_look` (Smooth / Textured), debug panel "Pixel horde: textured
+  look". Textured: per-pixel grain re-rolled every ~8 ticks, gaps in sparse stacks, dark edge.
+- Tests: `test_horde_cells.gd` (8: pack/unpack, wound maths, kind record, the three shaders
+  compile), `test_horde_scenarios.gd` +3 (each turret kind kills ≥20 of a 400 stream with XP and
+  conservation; gun + emitter vs 1500, rubble picked up, conservation; a Charge killed 21 in one
+  tick). Perf unchanged: 0.36 ms/tick at 200k alive.
+
+## Phase C as built (2026-12-21)
+- **Ground status buffer** (`HordeLayer.STATUS_WORDS` 2 per pixel, binding 18 in horde.glsl, 29 in
+  turrets and bullets; layout in `horde_common.glslinc`): status k is byte k % 4 of word k / 4, in
+  ticks (8 bits, up to 4.25 s); word 1 bytes 2-3 hold a push (ticks, direction, strong bit). The
+  damage pass ticks every timer down, wets stacks standing in water, lets wet put burning out,
+  and deals burning (1/s × fire factor, not on fire) and poisoned (0.6/s) to every enemy on the
+  pixel. Propose: frozen holds still (pushes too), chilled moves half as often.
+- **Elements on horde hits** (`horde_element` in `horde_hit.glslinc`): every hit gives the shot's
+  status to the pixel it lands on, by the agents' rules (fire on dry ground burns, frost chills or
+  freezes wet ground, acid corrodes, poison poisons, lightning ×1.5 on wet); corroded ground takes
+  ×1.25. Bullets now carry their element onto stacks too (they didn't in phase B).
+- **Pushes are stamped on the ground, not an area list** (deviation): the Charge stamps an outward
+  strong push on every pixel within 4× its blast radius for 15 ticks (`SHOCK_SCALE`,
+  `SHOCK_TICKS` in turrets.glsl); propose moves 80% of a pushed stack a pixel along it each tick
+  (or to a side neighbor when that is blocked; a stack that can't move doesn't walk in). Stacks
+  pushed onto stamped pixels keep going, so a hole opens and the crowd piles at its edge, then
+  the flow field refills it. The Sprayer (water) wets every stack it hits for 3 s and stamps a
+  weak push away from the nozzle until its next shot: 25% of the stack, a quarter of the ticks
+  (about 4 px/s back against about 7 px/s walking: the stream nearly halts).
+- Render tints a stack by its ground's strongest status (the agents' tints).
+- Debug: `GpuWorld.debug_set_horde_status(rect, status, seconds)`, `debug_horde_shock(at, r)`,
+  `debug_horde_status(rect)` (pixels per status, "pushed", "shock").
+- Tests (`test_horde_scenarios.gd` +3): frozen stacks held still (1431 of 1431) and walked on
+  after the thaw; a shockwave in a stream took the blast point from 1234 to 12, refilled to 1467
+  2.5 s later; frost bullets chill, an acid Emitter corrodes, the Sprayer wets and pushes, the
+  Charge stamps a shockwave. All 9 horde scenarios pass.
+- Watch: in "one blast kills several" the most kills in one tick rose from 21 (phase B) to 248;
+  likely the shockwave packing stacks to the cap where the next blast lands. Statuses only tick
+  while the horde passes run (no stacks alive = timers wait).
+
 ## Risks
 - GPU cost at 1024²: the prototype ran 0.47 ms a tick at 512². Expect about 2 ms at 1024² before
   tiles are skipped. If it runs over, skip 32 px tiles with no stacks (an active-tile list built

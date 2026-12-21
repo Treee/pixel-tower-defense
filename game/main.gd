@@ -500,6 +500,7 @@ func _debug_settings() -> Dictionary[StringName, Variant]:
 		&"contours": gpu_world.show_contours,
 		&"flow_view": gpu_world.show_flow,
 		&"line_of_sight": gpu_world.line_of_sight,
+		&"horde_textured": gpu_world.horde_look == HordeLayer.Look.TEXTURED,
 		&"stats_overlay": debug_overlay.visible,
 		&"bot": bot_player.active,
 		&"bot_profile": BotPlayer.chosen_profile,
@@ -526,6 +527,8 @@ func _on_debug_setting(setting: StringName, value: Variant) -> void:
 			gpu_world.show_flow = value
 		&"line_of_sight":
 			gpu_world.line_of_sight = value
+		&"horde_textured":
+			gpu_world.horde_look = HordeLayer.Look.TEXTURED if value else HordeLayer.Look.SMOOTH
 		&"bot":
 			bot_player.set_active(value)
 		&"bot_profile":

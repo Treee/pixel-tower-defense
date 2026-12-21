@@ -1,10 +1,22 @@
 extends ScenarioTest
-## The pixel horde, phase A (docs/pixel_horde_plan.md): stacks flow down the flow field to the
+## The pixel horde (docs/pixel_horde_plan.md). Phase A: stacks flow down the flow field to the
 ## core without losing or doubling anyone, press on and bite buildings in their way, and stay
-## cheap on the GPU at 1024² with many alive.
+## cheap on the GPU at 1024² with many alive. Phase B: every turret kind kills stacks, kills are
+## counted (spawned = alive + reached the core + killed), one blast kills several. Phase C:
+## statuses and pushes on the ground: frozen stacks hold still, a shockwave opens a hole in a
+## stream that refills, elemental shots leave their status where they land, the Sprayer wets and
+## pushes, the Charge stamps a shockwave.
 
 ## GPU budget for the horde's passes at 200k alive (1024²), ms per tick.
 const HORDE_BUDGET_MS: float = 3.0
+## Phase B: a turret beside the lane east of the core, and where the horde starts (it streams
+## west past the turret to the core).
+const TURRET_SPOT: Vector2 = Vector2(18, 8)
+const HORDE_SPOT: Vector2 = Vector2(64, 0)
+const TURRET_NAMES: Dictionary[int, String] = {
+	BuildingCatalog.GUN: "Riveter", BuildingCatalog.RAIL: "Drill", BuildingCatalog.MORTAR: "Charge",
+	BuildingCatalog.PULSE: "Emitter", BuildingCatalog.FLAME: "Sprayer",
+}
 
 
 # The core can't fall during these tests (the horde does damage, it is not what's measured).
@@ -71,3 +83,160 @@ func test_horde_perf_at_scale() -> void:
 			% [world.horde_spawned_total, world.horde_alive, horde_ms, stats.median_ms(FrameStats.FRAME)])
 		assert_gt(world.horde_alive, count * 0.8, "most of the %d are alive" % count)
 		assert_between(horde_ms, 0.0, HORDE_BUDGET_MS, "horde passes under budget at %d" % count)
+
+
+# A finished turret of [param kind] at [param offset] with ammo in it (through the network).
+func _armed(kind: int, offset: Vector2 = TURRET_SPOT) -> int:
+	var slot: int = place_built(offset, kind)
+	assert_ne(slot, BuildingLayout.NO_BUILDING, "the %s fits" % TURRET_NAMES[kind])
+	var armed: bool = await run_until(func() -> bool: return buildings.info(slot).ammo > 0.0, 20.0)
+	assert_true(armed, "the network brought the %s ammo" % TURRET_NAMES[kind])
+	return slot
+
+
+# Spawned = alive + reached the core + killed, read after things settle (the counters run a tick
+# or two behind the cells).
+func _assert_conserved(margin: int) -> void:
+	await run_for(0.5)
+	var census: Dictionary[String, int] = world.debug_horde()
+	await next_frame()
+	var balance: int = census["enemies"] + world.horde_core_total + world.horde_killed_total
+	assert_almost_eq(balance, world.horde_spawned_total, margin,
+		"spawned = alive + core + killed (%d alive, %d core, %d killed, %d spawned)"
+		% [census["enemies"], world.horde_core_total, world.horde_killed_total, world.horde_spawned_total])
+
+
+func test_every_turret_kind_kills_horde_stacks() -> void:
+	for kind: int in TURRET_NAMES:
+		await start_game()
+		_tough_core()
+		var slot: int = await _armed(kind)
+		world.spawn_horde(core_at + HORDE_SPOT, 400)
+		await run_until(func() -> bool: return world.horde_killed_total >= 20, 20.0)
+		var info: BuildingInfo = buildings.info(slot)
+		gut.p("%s: %d killed, %d reached the core, %d kills counted by the game, XP %.1f"
+			% [TURRET_NAMES[kind], world.horde_killed_total, world.horde_core_total, kills, info.xp])
+		assert_gte(world.horde_killed_total, 20, "the %s killed horde enemies" % TURRET_NAMES[kind])
+		assert_gt(kills, 0, "the game's kill count includes horde kills (%s)" % TURRET_NAMES[kind])
+		assert_gt(info.xp, 0.0, "the %s earned XP on the horde" % TURRET_NAMES[kind])
+		await _assert_conserved(40)
+		main.queue_free()
+		main = null
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func test_horde_kills_drop_rubble_and_nobody_is_lost() -> void:
+	await start_game()
+	_tough_core()
+	await _armed(BuildingCatalog.GUN)
+	await _armed(BuildingCatalog.PULSE, Vector2(18, -8))
+	world.spawn_horde(core_at + HORDE_SPOT, 1500)
+	await run_for(15.0)
+	assert_gt(world.horde_killed_total, 100, "the turrets killed many (%d)" % world.horde_killed_total)
+	assert_gt(picked_rubble, 0, "horde kills dropped rubble the core picked up")
+	await _assert_conserved(60)
+
+
+func test_one_blast_kills_several_horde_enemies() -> void:
+	await start_game()
+	_tough_core()
+	await _armed(BuildingCatalog.MORTAR)
+	world.spawn_horde(core_at + HORDE_SPOT, 3000)
+	await run_until(func() -> bool: return world.horde_killed_total >= 50, 20.0)
+	var most: int = 0
+	for killed: int in kill_ticks:
+		most = maxi(most, killed)
+	gut.p("Charge: %d killed, most in one tick %d" % [world.horde_killed_total, most])
+	assert_gte(most, 5, "one Charge blast killed several enemies at once (most in a tick: %d)" % most)
+
+
+# --- Phase C: statuses and pushes on the ground -------------------------------------------------
+
+# A square of side 2 * [param half] + 1 round world pixel [param at].
+static func _box(at: Vector2, half: int) -> Rect2i:
+	return Rect2i(Vector2i(at) - Vector2i(half, half), Vector2i(half, half) * 2 + Vector2i.ONE)
+
+
+func test_frozen_horde_holds_still_then_walks_on() -> void:
+	await start_game()
+	_tough_core()
+	var at: Vector2 = core_at + Vector2(0, -120)
+	world.spawn_horde(at, 1500)
+	await run_for(0.3)
+	var box: Rect2i = _box(at, 12)
+	world.debug_set_horde_status(box, StatusCatalog.FROZEN, 2.0)
+	await run_for(0.2)
+	var before: int = world.debug_horde(box)["enemies"]
+	await run_for(1.5)
+	var frozen: int = world.debug_horde(box)["enemies"]
+	await run_for(4.0)
+	var thawed: int = world.debug_horde(box)["enemies"]
+	gut.p("in the frozen box: %d, after 1.5 s frozen %d, after the thaw %d" % [before, frozen, thawed])
+	assert_gt(before, 1000, "the horde stood in the box when it froze")
+	assert_almost_eq(frozen, before, int(before * 0.03) + 5, "frozen stacks held still")
+	assert_lt(thawed, before / 2, "after the thaw the horde walked on")
+	var statuses: Dictionary[String, int] = world.debug_horde_status(box)
+	assert_eq(statuses["frozen"], 0, "the frost wore off")
+
+
+# Spawns a steady stream at [param source] for [param seconds] (a spawn every 0.1 s).
+func _stream_for(source: Vector2, seconds: float) -> void:
+	var left: float = seconds
+	while left > 0.0:
+		world.spawn_horde(source, 150)
+		await run_for(0.1)
+		left -= 0.1
+
+
+func test_a_shockwave_opens_a_hole_that_refills() -> void:
+	await start_game()
+	_tough_core()
+	var source: Vector2 = core_at + Vector2(0, -150)
+	var point: Vector2 = core_at + Vector2(0, -115)
+	var hole: Rect2i = _box(point, 3)
+	await _stream_for(source, 6.0)
+	var before: int = world.debug_horde(hole)["enemies"]
+	world.debug_horde_shock(Vector2i(point), 9)
+	await _stream_for(source, 0.2)
+	var during: int = world.debug_horde(hole)["enemies"]
+	await _stream_for(source, 2.5)
+	var after: int = world.debug_horde(hole)["enemies"]
+	gut.p("enemies at the blast point: before %d, during the shockwave %d, 2.5 s later %d" % [before, during, after])
+	assert_gt(before, 100, "the stream runs thick through the point")
+	assert_lt(during, before / 4, "the shockwave emptied the point")
+	assert_gt(after, before / 2, "the stream filled the hole again")
+
+
+# What a turret of [param kind] with [param element] shots leaves on the horde's ground, read
+# until [param key] (a debug_horde_status key) shows up or 15 s pass.
+func _leaves_on_horde(kind: int, element: int, key: String) -> bool:
+	await start_game()
+	_tough_core()
+	var slot: int = await _armed(kind)
+	if element != ElementCatalog.NONE:
+		world.set_turret_element(slot, element)
+		world.add_element_shots(slot, 100000.0)
+	var area: Rect2i = Rect2i(Vector2i(core_at) + Vector2i(-10, -50), Vector2i(110, 100))
+	world.spawn_horde(core_at + HORDE_SPOT, 1500)
+	var seen: bool = await run_until(func() -> bool: return world.debug_horde_status(area)[key] > 0, 15.0)
+	gut.p("%s with element %d: %s %s, %d killed" % [TURRET_NAMES[kind], element, key, "seen" if seen else "never seen",
+		world.horde_killed_total])
+	main.queue_free()
+	main = null
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return seen
+
+
+func test_shots_leave_statuses_and_pushes_on_horde_ground() -> void:
+	assert_true(await _leaves_on_horde(BuildingCatalog.GUN, ElementCatalog.FROST, "chilled"),
+		"frost bullets chill the ground under the stacks they hit")
+	assert_true(await _leaves_on_horde(BuildingCatalog.PULSE, ElementCatalog.ACID, "corroded"),
+		"an acid Emitter corrodes the ground under the stacks in its ring")
+	assert_true(await _leaves_on_horde(BuildingCatalog.FLAME, ElementCatalog.NONE, "wet"),
+		"the Sprayer wets the ground under the stacks in its cone")
+	assert_true(await _leaves_on_horde(BuildingCatalog.FLAME, ElementCatalog.NONE, "pushed"),
+		"the Sprayer pushes the stacks in its cone")
+	assert_true(await _leaves_on_horde(BuildingCatalog.MORTAR, ElementCatalog.NONE, "shock"),
+		"the Charge's blast stamps a shockwave")

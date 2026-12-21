@@ -13,6 +13,9 @@
 // pile like any dig. Bedrock, walls and buildings aren't chipped.
 // Momentum (user, 2026-12-21): past its gun's reach a bullet slows and weakens (bullet_power in
 // common.glslinc), so a stray that flies on hurts and chips less the farther it goes.
+// The pixel horde (phase B): with horde on, a bullet also stops at the first pixel on its path
+// holding a stack and hits that stack's top enemy (horde_hit.glslinc), if it comes before any
+// agent it would hit.
 #include "common.glslinc"
 
 layout(local_size_x = 64) in;
@@ -68,10 +71,16 @@ layout(push_constant, std430) uniform Params {
 	uint frame;
 	float dt;
 	uint frozen; // 1 = the game is paused: only draw.
+	uint horde; // 1 = the pixel horde is out: bullets hit its stacks too.
+	uint pad0;
+	uint pad1;
+	uint pad2;
 } p;
 
 #include "hit.glslinc"
 #include "rock.glslinc"
+#include "horde_common.glslinc"
+#include "horde_hit.glslinc"
 
 // How close (px) a bullet's path must pass an enemy's center to hit it, on top of half its body.
 const float HIT_RADIUS = 0.6;
@@ -131,6 +140,9 @@ void main() {
 	bool hit_rock = false;
 	ivec2 rock_at = ivec2(0);
 	uint rock_cell_value = 0u;
+	// The first horde stack on the way (before any rock): where along the path, and the pixel.
+	float horde_t = 2.0;
+	ivec2 horde_at = ivec2(0);
 	int steps = int(ceil(distance(from, to)));
 	for (int s = 1; s <= steps; s++) {
 		float t = float(s) / float(steps);
@@ -148,8 +160,13 @@ void main() {
 			rock_cell_value = c;
 			break;
 		}
+		if (p.horde != 0u && horde_t > 1.0 && count_of(horde_cell_at(g)) > 0u) {
+			horde_t = t;
+			horde_at = g;
+		}
 	}
 	to = mix(from, to, stop);
+	horde_t = horde_t <= 1.0 ? horde_t / max(stop, 1e-5) : 2.0; // Along the shortened path.
 	// The first enemy along the path: the bins the path's box touches, then the bosses.
 	uint best = 0xFFFFFFFFu;
 	float best_t = 2.0;
@@ -180,7 +197,13 @@ void main() {
 			best = ai;
 		}
 	}
-	if (best != 0xFFFFFFFFu) {
+	if (horde_t <= 1.0 && horde_t < best_t) {
+		shot_element = b.element;
+		float xp = horde_hit(horde_at, damage, DT_BLUDGEON, false);
+		atomicAdd(xp_gain[b.owner], uint(xp * 100.0));
+		plot(horde_at, vec3(1.0)); // Spark where it hit.
+		b.life = 0u;
+	} else if (best != 0xFFFFFFFFu) {
 		shot_element = b.element;
 		float xp = hit(best, damage, DT_BLUDGEON, agents[best].hp);
 		atomicAdd(xp_gain[b.owner], uint(xp * 100.0));

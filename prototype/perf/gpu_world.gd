@@ -62,8 +62,8 @@ signal essence_collected(units: int)
 ## nearest visible enemy) and how the enemy [member probe_follow] is doing.
 signal probe_read(result: ProbeResult)
 ## The pixel horde's counters of one tick (pixel_horde on): enemies alive, enemies that reached
-## the core, enemies spawned.
-signal horde_read(alive: int, core_hits: int, spawned: int)
+## the core, enemies spawned, enemies killed.
+signal horde_read(alive: int, core_hits: int, spawned: int, killed: int)
 
 ## Where queued spawns appear (agents.glsl spawn_mode): the wave's sites (out in the land
 ## beyond the cocoon, on ground no building sees; see set_spawn_sites), the map edges, or
@@ -315,11 +315,16 @@ var pass_ms: Dictionary[String, float] = {}
 @export var horde_crowd: float = 2.0
 ## Random wander added to each move choice, in pixels of path: 0 = marching lines.
 @export var horde_jitter: float = 0.6
+## How the dense part of the horde looks (user, 2026-12-21: wants to see both): smooth
+## brightness by count, or textured bodies jostling. Debug panel: "Horde look".
+@export var horde_look: HordeLayer.Look = HordeLayer.Look.SMOOTH
 ## Enemies in horde stacks, from the last readback.
 var horde_alive: int = 0
-## Running totals since the map was made: horde enemies spawned and that reached the core.
+## Running totals since the map was made: horde enemies spawned, that reached the core and
+## killed (spawned = alive + core + killed).
 var horde_spawned_total: int = 0
 var horde_core_total: int = 0
+var horde_killed_total: int = 0
 
 @export_group("Lighting")
 ## Light the world with the sun or moon (light.glsl): raised rock, shadows, normals, shine.
@@ -455,6 +460,10 @@ var _ticks_since_map: int = 0
 const NEST_SETTLE_TICKS: int = 120
 var _kill_all_requested: bool = false
 var _horde: HordeLayer = null # Render thread (made in _init_gpu when pixel_horde is on).
+# The horde's shared buffers the turrets and bullets passes bind: _horde's, or tiny stand-ins
+# while the horde is off.
+var _horde_buffers: HordeLayer = null
+var _horde_kind_uploads: Dictionary[int, PackedByteArray] = {}
 var _horde_spawns: Array[Vector4] = []
 var _horde_grace: int = 0 # Ticks the horde passes run on after a spawn whatever alive says.
 ## Nests' and dens' positions by structure slot, as the GPU placed them.
@@ -632,6 +641,7 @@ class TickInput:
 	var horde: bool # Run (or draw) the pixel horde this tick.
 	var horde_spawns: Array[Vector4]
 	var horde_settings: HordeLayer.Settings
+	var horde_kinds: Dictionary[int, PackedByteArray]
 
 
 func _ready() -> void:
@@ -703,6 +713,8 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	_kill_all_requested = false
 	if pixel_horde:
 		tick.horde_settings = horde_settings()
+		tick.horde_kinds = _horde_kind_uploads
+		_horde_kind_uploads = {}
 		if view_only:
 			tick.horde = horde_alive > 0 or _horde_grace > 0
 		else:
@@ -717,6 +729,7 @@ func _run_tick(delta: float, view_only: bool) -> void:
 			if not tick.kill_all:
 				horde_spawned_total = 0
 				horde_core_total = 0
+				horde_killed_total = 0
 	if _regenerate_requested or not _world_load.is_empty():
 		_ticks_since_map = 0
 		structure_positions.clear()
@@ -914,6 +927,7 @@ func set_variants(variants: Array[EnemyVariant], hp_scale: float, wave: int) -> 
 	for index: int in mini(variants.size(), VARIANTS_PER_WAVE):
 		_variant_uploads[_variant_base + index] = _variant_bytes(variants[index], hp_scale)
 		_slot_variants[_variant_base + index] = [variants[index], hp_scale]
+	set_horde_kind(HordeLayer.KIND_PLAIN, EnemyVariant.new(EnemyCatalog.SWARM), hp_scale)
 
 
 ## Where the wave's enemies spawn from now on: up to 3 directions from the core (radians,
@@ -1117,6 +1131,53 @@ func spawn_horde(at: Vector2, count: int) -> void:
 		_horde_spawns.append(Vector4(at.x, at.y, HordeLayer.spawn_radius(count, horde_max_stack), count))
 
 
+## Pixel horde: horde kind [param kind] (HordeLayer.KIND_PLAIN until phase E) takes
+## [param variant]'s HP, resists, worth, core damage and bite at [param hp_scale].
+func set_horde_kind(kind: int, variant: EnemyVariant, hp_scale: float) -> void:
+	_horde_kind_uploads[kind] = HordeLayer.kind_bytes(variant, hp_scale)
+
+
+## Debug (tests and playtests): the ground of [param area] gets horde status [param status]
+## (StatusCatalog ids) for [param seconds]; its other statuses and pushes there are cleared.
+func debug_set_horde_status(area: Rect2i, status: int, seconds: float) -> void:
+	if pixel_horde:
+		var ticks: int = ceili(seconds * Engine.physics_ticks_per_second)
+		RenderingServer.call_on_render_thread(func() -> void:
+			if _horde != null:
+				_horde.debug_set_status(area, status, ticks))
+
+
+## Debug (tests and playtests): a shockwave like a Charge's at world pixel [param at]: the stacks
+## within [param radius] are pushed outward for [param seconds].
+func debug_horde_shock(at: Vector2i, radius: int, seconds: float = 0.25) -> void:
+	if pixel_horde:
+		var ticks: int = ceili(seconds * Engine.physics_ticks_per_second)
+		RenderingServer.call_on_render_thread(func() -> void:
+			if _horde != null:
+				_horde.debug_push(at, radius, ticks))
+
+
+## Debug (sync readback; tests and playtests only): pixels of [param area] carrying each horde
+## ground status (keys from StatusCatalog names, lower case) plus "pushed" and "shock".
+func debug_horde_status(area: Rect2i) -> Dictionary[String, int]:
+	var counts: Dictionary[String, int] = {"pushed": 0, "shock": 0}
+	for status: int in StatusCatalog.count():
+		counts[StatusCatalog.NAMES[status].to_lower()] = 0
+	if _horde == null:
+		return counts
+	var words: PackedInt32Array = _horde.debug_status(area)
+	for i: int in range(0, words.size(), HordeLayer.STATUS_WORDS):
+		for status: int in StatusCatalog.count():
+			if (words[i + (status >> 2)] >> ((status % 4) * 8)) & 0xFF > 0:
+				counts[StatusCatalog.NAMES[status].to_lower()] += 1
+		var push: int = words[i + 1] >> HordeLayer.PUSH_SHIFT
+		if push & 0xFF > 0:
+			counts["pushed"] += 1
+			if (push >> 8) & HordeLayer.PUSH_STRONG != 0:
+				counts["shock"] += 1
+	return counts
+
+
 ## The horde's knobs as this tick's passes take them.
 func horde_settings() -> HordeLayer.Settings:
 	var settings: HordeLayer.Settings = HordeLayer.Settings.new()
@@ -1125,8 +1186,9 @@ func horde_settings() -> HordeLayer.Settings:
 	settings.move_share = horde_move_share
 	settings.crowd = horde_crowd
 	settings.jitter = horde_jitter
-	settings.bite = EnemyCatalog.BITE[EnemyCatalog.SWARM]
-	settings.core_damage = EnemyCatalog.CORE_DAMAGE[EnemyCatalog.SWARM]
+	settings.salvage_scale = salvage_scale
+	settings.ore_drop_scale = ore_drop_scale
+	settings.look = horde_look
 	return settings
 
 
@@ -1491,24 +1553,32 @@ func _init_gpu() -> void:
 	_set_extract = _make_set(extract_shader, [_image(0, _world_tex), _buffer(7, _turrets_buf), _buffer(17, _status_buf),
 		_buffer(8, _stats_buf)])
 	_set_turret_init = _make_set(turret_init_shader, [_buffer(7, _turrets_buf)])
-	_set_turrets = _make_set(turrets_shader, [
+	# The horde's buffers first: turrets and bullets hit it (horde_hit.glslinc).
+	_horde_buffers = HordeLayer.new()
+	_horde_buffers.make_buffers(_rd, world_size if pixel_horde else 0)
+	var horde_hit: Array[RDUniform] = [_buffer(25, _horde_buffers.cells_rid()), _buffer(26, _horde_buffers.damage_rid()),
+		_buffer(27, _horde_buffers.kinds_rid()), _buffer(28, _horde_buffers.bins_rid()),
+		_buffer(29, _horde_buffers.status_rid())]
+	_set_turrets = _make_set(turrets_shader, _joined(horde_hit, [
 		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
 		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(7, _turrets_buf), _image(8, _height_tex),
 		_image(9, _vis_tex), _buffer(11, _xp_gain_buf), _buffer(13, _blasts_buf), _buffer(15, _variants_buf),
 		_buffer(12, _building_damage_buf), _buffer(17, _status_buf), _buffer(22, _stats_buf), _buffer(23, _agent_status_buf),
-		_buffer(24, _bullets_buf)])
+		_buffer(24, _bullets_buf)]))
 	var bullets_shader: RID = _make_shader(SHADER_BULLETS)
 	_p_bullets = _rd.compute_pipeline_create(bullets_shader)
-	_set_bullets = _make_set(bullets_shader, [
+	_set_bullets = _make_set(bullets_shader, _joined(horde_hit, [
 		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
 		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(11, _xp_gain_buf), _buffer(15, _variants_buf),
-		_buffer(22, _stats_buf), _buffer(23, _agent_status_buf), _buffer(24, _bullets_buf)])
+		_buffer(22, _stats_buf), _buffer(23, _agent_status_buf), _buffer(24, _bullets_buf)]))
 	_set_fog = _make_set(fog_shader, [_image(0, _height_tex), _buffer(1, _turrets_buf), _image(2, _vis_build_tex),
 		_image(3, _world_tex)])
 	if pixel_horde:
-		_horde = HordeLayer.new()
-		_horde.init(_rd, world_size, _world_tex, _dist_a, _color_tex, _height_tex, _vis_tex, _occupancy_tex,
-			_turrets_buf, _building_damage_buf, _stats_buf)
+		_horde = _horde_buffers
+		_horde.init(_world_tex, _dist_a, _color_tex, _height_tex, _vis_tex, _occupancy_tex,
+			_turrets_buf, _building_damage_buf, _stats_buf, _blasts_buf, _xp_gain_buf)
+		# Plain enemies at wave HP scale 1 until a wave loads its own (set_variants).
+		_horde.set_kind(HordeLayer.KIND_PLAIN, HordeLayer.kind_bytes(EnemyVariant.new(EnemyCatalog.SWARM), 1.0))
 
 
 # Reads the world and heights back (render thread) and writes the map file.
@@ -1581,6 +1651,8 @@ func _gpu_frame(tick: TickInput) -> void:
 		if tick.regenerate or tick.kill_all or tick.world_load.size() == 2:
 			_horde.clear()
 		_horde.clear_stats()
+		for kind: int in tick.horde_kinds:
+			_horde.set_kind(kind, tick.horde_kinds[kind])
 	if tick.kill_all:
 		# Every enemy but the nests.
 		var keep: int = _structure_slots() * AGENT_BYTES
@@ -1649,13 +1721,13 @@ func _gpu_frame(tick: TickInput) -> void:
 		list = _split_list(list, TIMESTAMP_TURRETS)
 	if tick.turrets > 0:
 		_dispatch(list, _p_turrets, _set_turrets, _push([ws, ws, bins, bin_px, bin_cap, tick.turrets, _frame, tick.dt,
-			int(line_of_sight), int(tick.view_only), hazard_scale, magazine_scale] + turret_damage_scale + turret_rate_scale + turret_range_scale + [int(not use_turret_spiral) | (2 if tick.bullets else 0)]),
+			int(line_of_sight), int(tick.view_only), hazard_scale, magazine_scale] + turret_damage_scale + turret_rate_scale + turret_range_scale + [int(not use_turret_spiral) | (2 if tick.bullets else 0) | (4 if tick.horde else 0)]),
 			ceili(tick.turrets / 64.0), 1)
 	if time_passes:
 		list = _split_list(list, TIMESTAMP_BULLETS)
 	# Bullets fly after the turrets fired this tick's, and are drawn before the picture is lit.
 	if tick.bullets:
-		_dispatch(list, _p_bullets, _set_bullets, _push([ws, ws, bins, bin_px, bin_cap, _frame, tick.dt, int(tick.view_only)]),
+		_dispatch(list, _p_bullets, _set_bullets, _push([ws, ws, bins, bin_px, bin_cap, _frame, tick.dt, int(tick.view_only), int(tick.horde)]),
 			ceili(BULLET_SLOTS / 64.0), 1)
 	if time_passes:
 		list = _split_list(list, TIMESTAMP_LIGHT)
@@ -1954,15 +2026,16 @@ func _on_nests_read(destroyed: int, placed: Dictionary[int, Vector2]) -> void:
 
 # Buildings block enemies only in the game (the perf scene's turret spiral would wall them in).
 # Render thread: the horde's counters of a tick.
-func _on_horde_read(alive: int, core_hits: int, spawned: int, _killed: int) -> void:
-	_apply_horde_read.call_deferred(alive, core_hits, spawned)
+func _on_horde_read(alive: int, core_hits: int, spawned: int, killed: int) -> void:
+	_apply_horde_read.call_deferred(alive, core_hits, spawned, killed)
 
 
-func _apply_horde_read(alive: int, core_hits: int, spawned: int) -> void:
+func _apply_horde_read(alive: int, core_hits: int, spawned: int, killed: int) -> void:
 	horde_alive = alive
 	horde_spawned_total += spawned
 	horde_core_total += core_hits
-	horde_read.emit(alive, core_hits, spawned)
+	horde_killed_total += killed
+	horde_read.emit(alive, core_hits, spawned, killed)
 
 
 func _buildings_block() -> bool:
@@ -1997,8 +2070,8 @@ func _report_gpu_time() -> void:
 func _free_gpu() -> void:
 	if _rd == null:
 		return
-	if _horde != null:
-		_horde.free_gpu()
+	if _horde_buffers != null:
+		_horde_buffers.free_gpu() # The same layer as _horde when the horde is on.
 	# Freeing a shader also frees its pipelines and uniform sets.
 	for shader: RID in _shaders:
 		_rd.free_rid(shader)
@@ -2053,6 +2126,12 @@ func _zero_buffer(size_bytes: int) -> RID:
 	var zeros: PackedByteArray = PackedByteArray()
 	zeros.resize(size_bytes)
 	return _rd.storage_buffer_create(size_bytes, zeros)
+
+
+func _joined(first: Array[RDUniform], second: Array[RDUniform]) -> Array[RDUniform]:
+	var all: Array[RDUniform] = first.duplicate()
+	all.append_array(second)
+	return all
 
 
 func _make_set(shader: RID, uniforms: Array[RDUniform]) -> RID:

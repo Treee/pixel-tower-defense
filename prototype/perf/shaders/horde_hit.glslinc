@@ -1,0 +1,140 @@
+// Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the turrets and
+// bullets passes. Hits add to the per-pixel damage buffer (thousandths of HP, resist applied here
+// from the cell's kind); the horde's damage pass turns it into kills at the start of the next tick,
+// leftover damage carrying on to the next enemy in the stack. Phase C: the shot's element
+// (shot_element, hit.glslinc) gives its status to the ground under the stack (horde_common.glslinc),
+// corroded ground makes hits land harder, wet ground makes lightning land harder; pushes are
+// stamped on the ground too and the horde's propose pass moves the stacks. The includer declares
+// a push constant block p with world_size and dt, nothing at bindings 25-29, includes hit.glslinc
+// (shot_element, the element constants) and horde_common.glslinc first (Godot doesn't expand an
+// include inside an include).
+
+layout(set = 0, binding = 25, std430) restrict readonly buffer HordeCells { uint horde_cells[]; };
+layout(set = 0, binding = 26, std430) restrict buffer HordeDamage { uint horde_damage[]; };
+layout(set = 0, binding = 27, std430) restrict readonly buffer HordeKinds { HordeKind horde_kinds[]; };
+layout(set = 0, binding = 28, std430) restrict readonly buffer HordeBins { uint horde_bins[]; };
+layout(set = 0, binding = 29, std430) restrict buffer HordeStatus { uint horde_status[]; };
+
+// Most damage one hit puts in a pixel, in HP (keeps the thousandths in a uint from wrapping).
+const float HORDE_HIT_CAP = 100000.0;
+
+bool horde_in_map(ivec2 q) {
+	return all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, p.world_size));
+}
+uint horde_index(ivec2 q) { return uint(q.y * p.world_size.x + q.x); }
+uint horde_cell_at(ivec2 q) {
+	return horde_in_map(q) ? horde_cells[horde_index(q)] : 0u;
+}
+
+// Raises status [param k] on pixel [param q] to at least [param seconds] (a byte in a shared word,
+// so a compare-and-swap loop; a pixel many hitters fight over may miss one raise).
+void horde_give(ivec2 q, uint k, float seconds) {
+	if (!horde_in_map(q)) {
+		return;
+	}
+	uint at = horde_index(q) * HORDE_STATUS_WORDS + hstatus_word(k);
+	uint shift = hstatus_shift(k);
+	uint ticks = hstatus_ticks_for(seconds, p.dt);
+	uint old = horde_status[at];
+	for (int attempt = 0; attempt < 4; attempt++) {
+		if (((old >> shift) & 0xFFu) >= ticks) {
+			return;
+		}
+		uint want = (old & ~(0xFFu << shift)) | (ticks << shift);
+		uint seen = atomicCompSwap(horde_status[at], old, want);
+		if (seen == old) {
+			return;
+		}
+		old = seen;
+	}
+}
+
+// Wet ground also puts out burning there.
+void horde_wet(ivec2 q, float seconds) {
+	horde_give(q, ST_WET, seconds);
+	if (horde_in_map(q)) {
+		atomicAnd(horde_status[horde_index(q) * HORDE_STATUS_WORDS], ~(0xFFu << hstatus_shift(ST_BURNING)));
+	}
+}
+
+// The neighbor direction (DIRS order in horde.glsl: east, then clockwise in screen space) closest
+// to [param v].
+uint horde_dir_of(vec2 v) {
+	float a = atan(v.y, v.x);
+	return uint(int(round(a / 0.785398)) + 8) & 7u;
+}
+
+// Stamps a push on pixel [param q]: stacks there move along [param dir] for [param ticks] ticks.
+// A strong push (a shockwave) replaces a weak one, never the other way round while it lasts.
+void horde_push(ivec2 q, vec2 dir, bool strong, uint ticks) {
+	if (!horde_in_map(q)) {
+		return;
+	}
+	uint at = horde_index(q) * HORDE_STATUS_WORDS + 1u;
+	uint push = (min(ticks, 255u) | ((horde_dir_of(dir) | (strong ? HPUSH_STRONG : 0u)) << 8u)) << HPUSH_SHIFT;
+	uint old = horde_status[at];
+	for (int attempt = 0; attempt < 4; attempt++) {
+		uint left = (old >> HPUSH_SHIFT) & 0xFFu;
+		bool was_strong = ((old >> (HPUSH_SHIFT + 8u)) & HPUSH_STRONG) != 0u;
+		if (left > 0u && was_strong && !strong) {
+			return;
+		}
+		uint seen = atomicCompSwap(horde_status[at], old, (old & 0xFFFFu) | push);
+		if (seen == old) {
+			return;
+		}
+		old = seen;
+	}
+}
+
+// What the current shot's element does to the ground under a stack (as element_hit does to an
+// agent): fire lights dry ground (burning), frost chills it or freezes wet ground, acid corrodes,
+// poison poisons; lightning lands LIGHTNING_WET times as hard on wet ground, and every hit on
+// corroded ground lands HORDE_CORRODE_TAKEN times as hard. Returns the damage multiplier.
+float horde_element(ivec2 q) {
+	uint base = horde_index(q) * HORDE_STATUS_WORDS;
+	uint w0 = horde_status[base];
+	uint w1 = horde_status[base + 1u];
+	bool wet_now = hstatus_ticks(w0, w1, ST_WET) > 0u;
+	float mult = hstatus_ticks(w0, w1, ST_CORRODED) > 0u ? HORDE_CORRODE_TAKEN : 1.0;
+	if (shot_element == EL_FIRE && !wet_now) {
+		horde_give(q, ST_BURNING, FIRE_BURN_SECONDS);
+	} else if (shot_element == EL_FROST) {
+		horde_give(q, wet_now ? ST_FROZEN : ST_CHILLED, wet_now ? FROST_FREEZE_SECONDS : FROST_CHILL_SECONDS);
+	} else if (shot_element == EL_ACID) {
+		horde_give(q, ST_CORRODED, ACID_CORRODE_SECONDS);
+	} else if (shot_element == EL_POISON) {
+		horde_give(q, ST_POISONED, POISON_SECONDS);
+	} else if (shot_element == EL_ELECTRIC && wet_now) {
+		mult *= LIGHTNING_WET;
+	}
+	return mult;
+}
+
+// Hits the stack on pixel [param q] with [param amount] of damage type [param dt], with the shot's
+// element (horde_element). A single hit lands on the top enemy (overkill carries on down the
+// stack); an [param area] hit lands on every enemy in the stack, so it deals amount times the
+// count. Returns the XP it earns (the damage dealt, capped at what the stack holds); 0 when the
+// pixel is empty.
+float horde_hit(ivec2 q, float amount, int dt, bool area) {
+	uint cell = horde_cell_at(q);
+	uint n = count_of(cell);
+	if (n == 0u || amount <= 0.0) {
+		return 0.0;
+	}
+	HordeKind k = horde_kinds[min(hkind_of(cell), HORDE_KINDS - 1u)];
+	float dealt = min(amount * k.resist[dt] * horde_element(q) * (area ? float(n) : 1.0), HORDE_HIT_CAP);
+	atomicAdd(horde_damage[horde_index(q)], uint(dealt * 1000.0));
+	return min(dealt, k.hp * float(n));
+}
+
+// Bin [param b] (index into the bins) of a grid [param side] bins wide: its enemy count, and in
+// [param at] the center of its front pixel (the stack closest to the core).
+uint horde_bin(uint b, uint side, out vec2 at) {
+	uint n = horde_bins[b];
+	uint key = horde_bins[side * side + b];
+	uint local = key & 0xFFu;
+	uvec2 origin = uvec2(b % side, b / side) * HORDE_BIN;
+	at = vec2(origin + uvec2(local % HORDE_BIN, local / HORDE_BIN)) + 0.5;
+	return n;
+}

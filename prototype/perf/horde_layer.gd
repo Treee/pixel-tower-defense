@@ -4,7 +4,11 @@ extends RefCounted
 ## of enemies of one kind, which flows toward the core down the game's flow field. GpuWorld
 ## owns one when [member GpuWorld.pixel_horde] is on and calls it from the render thread: it
 ## holds the horde's buffers and pipeline and records its passes into GpuWorld's compute list.
-## Phase A: moving, blocking, biting buildings, hitting the core, drawing; no damage yet.
+## Phase A: moving, blocking, biting buildings, hitting the core, drawing. Phase B: a damage
+## buffer the turrets and bullets hit (horde_hit.glslinc), turned into kills at the start of each
+## tick with the top enemy's wound carrying over; a kind table (HP, resist, worth); targeting
+## bins turrets aim with. Phase C: ground statuses and pushes, [constant STATUS_WORDS] per pixel
+## (horde_common.glslinc), raised by hitters and ticked down by the damage pass.
 
 const SHADER: RDShaderFile = preload("res://prototype/perf/shaders/horde.glsl")
 const MODE_SPAWN: int = 0
@@ -12,11 +16,29 @@ const MODE_PROPOSE: int = 1
 const MODE_ACCEPT: int = 2
 const MODE_APPLY: int = 3
 const MODE_RENDER: int = 4
+const MODE_DAMAGE: int = 5
 ## Counters per tick: alive, reached the core, spawned, killed.
 const STATS_WORDS: int = 4
 ## Ticks the passes keep running after the last spawn before a zero "alive" count may stop
 ## them (the readback runs a frame or two behind).
 const SPAWN_GRACE_TICKS: int = 10
+## Horde kinds in the table (HORDE_KINDS in horde_common.glslinc), and one record's size.
+const KINDS: int = 16
+const KIND_BYTES: int = 48
+## Targeting bin side in pixels (HORDE_BIN).
+const BIN_PX: int = 16
+## Wound steps per HP share (the cell's top 16 bits).
+const WOUND_STEPS: int = 65536
+## Plain enemies, the only kind until phase E.
+const KIND_PLAIN: int = 0
+## Ground status words per pixel (HORDE_STATUS_WORDS): status k is byte k % 4 of word k / 4, in
+## ticks; word 1 bytes 2-3 hold a push.
+const STATUS_WORDS: int = 2
+## A push in word 1 (HPUSH_SHIFT, HPUSH_STRONG): ticks in bits 16-23, direction 24-26, strong 27.
+const PUSH_SHIFT: int = 16
+const PUSH_STRONG: int = 8
+## Looks of the dense part (user, 2026-12-21: wants to see both before deciding).
+enum Look { SMOOTH, TEXTURED }
 
 ## The knobs, copied into each tick's push (GpuWorld sets them from its exports).
 class Settings:
@@ -25,8 +47,9 @@ class Settings:
 	var move_share: float = 0.25
 	var crowd: float = 2.0
 	var jitter: float = 0.6
-	var bite: float = 0.5
-	var core_damage: int = 1
+	var salvage_scale: float = 1.0
+	var ore_drop_scale: float = 1.0
+	var look: Look = Look.SMOOTH
 
 var _rd: RenderingDevice
 var _size: int = 0
@@ -35,31 +58,78 @@ var _pipeline: RID
 var _set: RID
 var _cells: RID
 var _stats: RID
+var _damage: RID
+var _kinds: RID
+var _bins: RID
+var _status: RID
 var _buffers: Array[RID] = []
 
 
 ## Render thread: makes the buffers and the uniform set over GpuWorld's textures and buffers.
-func init(rd: RenderingDevice, size: int, world: RID, dist: RID, color: RID, height: RID, vis: RID,
-		occupancy: RID, turrets: RID, building_damage: RID, world_stats: RID) -> void:
-	_rd = rd
-	_size = size
+## Call [method make_buffers] first: GpuWorld binds the cells, damage, kinds and bins into the
+## turrets and bullets passes too.
+func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: RID, turrets: RID,
+		building_damage: RID, world_stats: RID, blasts: RID, xp_gain: RID) -> void:
 	var spirv: RDShaderSPIRV = SHADER.get_spirv()
 	if spirv.compile_error_compute != "":
 		push_error("horde.glsl: %s" % spirv.compile_error_compute)
 		return
 	_shader = _rd.shader_create_from_spirv(spirv)
 	_pipeline = _rd.compute_pipeline_create(_shader)
-	var pixels: int = size * size
-	_cells = _zero_buffer(pixels * 4)
+	var pixels: int = _size * _size
 	var intent: RID = _zero_buffer(pixels * 4)
 	var accepted: RID = _zero_buffer(pixels * 4)
-	_stats = _zero_buffer(STATS_WORDS * 4)
-	_buffers = [_cells, intent, accepted, _stats]
+	_buffers.append_array([intent, accepted])
 	_set = _rd.uniform_set_create([
 		_image(0, world), _image(1, dist), _image(2, color), _image(3, height), _image(4, vis),
 		_image(5, occupancy), _buffer(6, turrets), _buffer(7, building_damage), _buffer(8, world_stats),
 		_buffer(9, _cells), _buffer(10, intent), _buffer(11, accepted), _buffer(12, _stats),
+		_buffer(13, _damage), _buffer(14, _kinds), _buffer(15, _bins), _buffer(16, blasts), _buffer(17, xp_gain),
+		_buffer(18, _status),
 	] as Array[RDUniform], _shader, 0)
+
+
+## Render thread: the buffers other passes share (cells, damage, kinds, bins, ground statuses)
+## and the counters.
+## With [param size] 0 they are tiny stand-ins, so the turrets and bullets passes can bind them
+## while the horde is off.
+func make_buffers(rd: RenderingDevice, size: int) -> void:
+	_rd = rd
+	_size = size
+	var pixels: int = maxi(size * size, 4)
+	_cells = _zero_buffer(pixels * 4)
+	_damage = _zero_buffer(pixels * 4)
+	_kinds = _zero_buffer(KINDS * KIND_BYTES)
+	_bins = _zero_buffer(maxi(bin_words(size), 4) * 4)
+	_stats = _zero_buffer(STATS_WORDS * 4)
+	_status = _zero_buffer(pixels * STATUS_WORDS * 4)
+	_buffers = [_cells, _damage, _kinds, _bins, _stats, _status]
+
+
+func cells_rid() -> RID:
+	return _cells
+
+
+func damage_rid() -> RID:
+	return _damage
+
+
+func kinds_rid() -> RID:
+	return _kinds
+
+
+func bins_rid() -> RID:
+	return _bins
+
+
+func status_rid() -> RID:
+	return _status
+
+
+## Render thread, outside a compute list: writes kind [param kind]'s record ([method kind_bytes]).
+func set_kind(kind: int, bytes: PackedByteArray) -> void:
+	if _kinds.is_valid() and kind >= 0 and kind < KINDS:
+		_rd.buffer_update(_kinds, kind * KIND_BYTES, KIND_BYTES, bytes)
 
 
 func is_ready() -> bool:
@@ -70,12 +140,72 @@ func is_ready() -> bool:
 func clear() -> void:
 	if is_ready():
 		_rd.buffer_clear(_cells, 0, _size * _size * 4)
+		_rd.buffer_clear(_damage, 0, _size * _size * 4)
+		_rd.buffer_clear(_status, 0, _size * _size * STATUS_WORDS * 4)
 
 
-## Render thread, outside a compute list: zeroes this tick's counters.
+## Debugging only (stalls the GPU): the ground status words of [param area] (clipped to the map),
+## STATUS_WORDS per pixel, row by row.
+func debug_status(area: Rect2i) -> PackedInt32Array:
+	var words: PackedInt32Array = PackedInt32Array()
+	var clipped: Rect2i = area.intersection(Rect2i(0, 0, _size, _size))
+	if not is_ready() or not clipped.has_area():
+		return words
+	var row_bytes: int = clipped.size.x * STATUS_WORDS * 4
+	for y: int in range(clipped.position.y, clipped.end.y):
+		var offset: int = (y * _size + clipped.position.x) * STATUS_WORDS * 4
+		words.append_array(_rd.buffer_get_data(_status, offset, row_bytes).to_int32_array())
+	return words
+
+
+## Render thread, outside a compute list, debugging only: every pixel of [param area] gets status
+## [param status] (ST_* order, StatusCatalog) for [param ticks] ticks.
+func debug_set_status(area: Rect2i, status: int, ticks: int) -> void:
+	if status < 0 or status >= STATUS_WORDS * 4:
+		return
+	var shift: int = (status % 4) * 8
+	_debug_edit_status(area, func(_pixel: Vector2i, words: PackedInt32Array, at: int) -> void:
+		var w: int = at + (status >> 2)
+		words[w] = (words[w] & ~(0xFF << shift)) | (clampi(ticks, 0, 255) << shift))
+
+
+## Render thread, outside a compute list, debugging only: a shockwave like a Charge's
+## (turrets.glsl): every pixel within [param radius] of [param center] pushes outward, strongly,
+## for [param ticks] ticks.
+func debug_push(center: Vector2i, radius: int, ticks: int) -> void:
+	var area: Rect2i = Rect2i(center - Vector2i(radius, radius), Vector2i(radius, radius) * 2 + Vector2i.ONE)
+	_debug_edit_status(area, func(pixel: Vector2i, words: PackedInt32Array, at: int) -> void:
+		var off: Vector2i = pixel - center
+		if off == Vector2i.ZERO or off.length_squared() > radius * radius:
+			return
+		var dir: int = (roundi(atan2(off.y, off.x) / (PI / 4.0)) + 8) & 7
+		var push: int = (clampi(ticks, 0, 255) | ((dir | PUSH_STRONG) << 8)) << PUSH_SHIFT
+		words[at + 1] = (words[at + 1] & 0xFFFF) | push)
+
+
+# Reads the status words of [param area], calls [param edit] (pixel, words, index of the pixel's
+# first word) for each pixel and writes them back.
+func _debug_edit_status(area: Rect2i, edit: Callable) -> void:
+	var clipped: Rect2i = area.intersection(Rect2i(0, 0, _size, _size))
+	var words: PackedInt32Array = debug_status(clipped)
+	if words.is_empty():
+		return
+	for y: int in clipped.size.y:
+		for x: int in clipped.size.x:
+			edit.call(clipped.position + Vector2i(x, y), words, (y * clipped.size.x + x) * STATUS_WORDS)
+	var row_words: int = clipped.size.x * STATUS_WORDS
+	for y: int in clipped.size.y:
+		var bytes: PackedByteArray = words.slice(y * row_words, (y + 1) * row_words).to_byte_array()
+		var offset: int = ((clipped.position.y + y) * _size + clipped.position.x) * STATUS_WORDS * 4
+		_rd.buffer_update(_status, offset, bytes.size(), bytes)
+
+
+## Render thread, outside a compute list: zeroes this tick's counters and the targeting bins
+## (refilled by the apply pass; empty when the passes don't run).
 func clear_stats() -> void:
 	if is_ready():
 		_rd.buffer_clear(_stats, 0, STATS_WORDS * 4)
+		_rd.buffer_clear(_bins, 0, bin_words(_size) * 4)
 
 
 ## Render thread: records one tick into [param list]. [param spawns] holds (x, y, radius, count)
@@ -89,12 +219,15 @@ func record(list: int, settings: Settings, flow_size: int, cell_px: int, frame: 
 		_size, _size, flow_size, flow_size,
 		cell_px, 0, frame, dt,
 		settings.max_stack, settings.move_chance, settings.move_share, settings.crowd,
-		settings.jitter, int(buildings_block), settings.bite, settings.core_damage,
+		settings.jitter, int(buildings_block), settings.salvage_scale, settings.ore_drop_scale,
 		0.0, 0.0, 0.0, 0,
+		int(settings.look), 0, 0, 0,
 	])
 	_rd.compute_list_bind_compute_pipeline(list, _pipeline)
 	_rd.compute_list_bind_uniform_set(list, _set, 0)
 	if simulate:
+		# Last tick's hits become kills before anyone moves (the turrets aimed at these spots).
+		_dispatch(list, _with_mode(base, MODE_DAMAGE), groups, groups)
 		for disk: Vector4 in spawns:
 			var push: PackedByteArray = _with_mode(base, MODE_SPAWN)
 			push.encode_float(64, disk.x)
@@ -132,6 +265,62 @@ func free_gpu() -> void:
 		if rid.is_valid():
 			_rd.free_rid(rid)
 	_buffers.clear()
+
+
+## Words in the targeting bins buffer of a [param size] world: counts, then front pixels.
+static func bin_words(size: int) -> int:
+	var side: int = ceili(size / float(BIN_PX))
+	return side * side * 2
+
+
+## One kind's record for the table (HordeKind in horde_common.glslinc): [param variant] at the
+## wave's [param hp_scale].
+static func kind_bytes(variant: EnemyVariant, hp_scale: float) -> PackedByteArray:
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(KIND_BYTES)
+	var resist: Vector4 = variant.resist()
+	for i: int in 4:
+		bytes.encode_float(i * 4, resist[i])
+	bytes.encode_float(16, variant.max_hp(hp_scale))
+	bytes.encode_float(20, variant.fire_damage())
+	bytes.encode_float(24, variant.worth(hp_scale))
+	bytes.encode_float(28, variant.ore_drop())
+	bytes.encode_u32(32, variant.core_damage())
+	bytes.encode_float(36, variant.bite(hp_scale))
+	return bytes
+
+
+# --- Cell maths, mirrored from horde_common.glslinc and horde.glsl (unit tested) ---------------
+
+static func make_stack(count: int, group: int, wound: int) -> int:
+	return 0 if count <= 0 else (mini(count, 255) | (group << 8) | (wound << 16))
+
+
+static func count_of(cell: int) -> int:
+	return cell & 0xFF
+
+
+static func group_of(cell: int) -> int:
+	return (cell >> 8) & 0xFF
+
+
+static func wound_of(cell: int) -> int:
+	return (cell >> 16) & 0xFFFF
+
+
+## What [param damage] (HP) does to a stack: the top enemy's wound plus the damage kills one
+## enemy per [param hp] it covers, the rest wounds the next one. Returns (new cell, killed); the
+## same maths as take_damage in horde.glsl.
+static func take_damage(cell: int, damage: float, hp: float) -> Vector2i:
+	var n: int = count_of(cell)
+	if n == 0 or damage <= 0.0:
+		return Vector2i(cell, 0)
+	hp = maxf(hp, 1.0e-3)
+	var total: float = float(wound_of(cell)) / WOUND_STEPS * hp + damage
+	var killed: int = int(minf(floorf(total / hp), n))
+	var left: int = n - killed
+	var wound: int = int(clampf((total - killed * hp) / hp, 0.0, 0.99998) * WOUND_STEPS) if left > 0 else 0
+	return Vector2i(make_stack(left, group_of(cell), wound), killed)
 
 
 ## Radius of a spawn disk for [param count] enemies: about half full at [param max_stack].

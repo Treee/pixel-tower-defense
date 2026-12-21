@@ -1,0 +1,62 @@
+// The pixel horde's shared definitions (docs/pixel_horde_plan.md): the cell layout, the kind
+// table and the targeting bins. Included by horde.glsl and, through horde_hit.glslinc, by the
+// passes that hit the horde (turrets, bullets). Mirrored in HordeLayer (horde_layer.gd).
+
+// A pixel's stack: count bits 0-7, kind 8-11, tier 12-15, wound 16-31 (damage the top enemy has
+// taken, as a share of its HP in 1/65536 steps).
+uint count_of(uint cell) { return cell & 0xFFu; }
+uint hkind_of(uint cell) { return (cell >> 8u) & 0xFu; }
+uint tier_of(uint cell) { return (cell >> 12u) & 0xFu; }
+uint wound_of(uint cell) { return cell >> 16u; }
+// Kind and tier together: only stacks with the same group merge.
+uint group_of(uint cell) { return (cell >> 8u) & 0xFFu; }
+uint make_stack(uint count, uint group, uint wound) {
+	return count == 0u ? 0u : (min(count, 255u) | (group << 8u) | (wound << 16u));
+}
+
+// One horde kind's numbers (HordeLayer.kind_bytes; 48 bytes): the HP of one enemy at the wave's
+// HP scale, damage taken per type (resist, like Variant.resist: bludgeon, pierce, blast, area),
+// damage from standing in fire, rubble per kill, ore drop chance, core damage, bite.
+struct HordeKind {
+	vec4 resist;
+	float hp;
+	float fire;
+	float worth;
+	float ore_drop;
+	uint core_damage;
+	float bite;
+	float pad0;
+	float pad1;
+};
+#define HORDE_KINDS 16u
+
+// Ground statuses (phase C; user, 2026-12-21: statuses stay on the ground). Two words per pixel,
+// HORDE_STATUS_WORDS: a hit gives its status to the pixel it lands on and the timer runs down
+// there (the damage pass); every stack standing on it takes the effect. Status k (ST_* in
+// common.glslinc) is byte k % 4 of word k / 4, in ticks (8 bits: up to 4.25 s at 60 ticks).
+// Word 1 bytes 2-3 hold a push: byte 2 its ticks left, byte 3 bits 0-2 the direction (DIRS in
+// horde.glsl) and bit 3 strong (a Charge's shockwave; weak = the Sprayer's water).
+#define HORDE_STATUS_WORDS 2u
+#define HPUSH_SHIFT 16u
+#define HPUSH_STRONG 8u
+// Turret damage a corroded stack takes, as for the agents (CORRODE_TAKEN in agents.glsl).
+const float HORDE_CORRODE_TAKEN = 1.25;
+uint hstatus_word(uint k) { return k >> 2u; }
+uint hstatus_shift(uint k) { return (k & 3u) * 8u; }
+// Status k's ticks left in a pixel's two words.
+uint hstatus_ticks(uint w0, uint w1, uint k) {
+	return (((k >> 2u) == 0u ? w0 : w1) >> hstatus_shift(k)) & 0xFFu;
+}
+uint hstatus_ticks_for(float seconds, float dt) {
+	return uint(clamp(ceil(seconds / max(dt, 1e-4)), 1.0, 255.0));
+}
+
+// Targeting bins (HORDE_BIN px a side, filled by the apply pass): words [0, bins²) hold the
+// enemies in each bin, words [bins², 2 bins²) its front pixel: the stack closest to the core,
+// as (0xFFFFFF - distance) << 8 | the pixel's place in the bin (y * 16 + x); 0 = empty.
+#define HORDE_BIN 16u
+uint horde_bins_side(ivec2 size) { return (uint(size.x) + HORDE_BIN - 1u) / HORDE_BIN; }
+uint horde_front_key(float dist, uvec2 local) {
+	uint d = uint(clamp(dist, 0.0, 16777214.0));
+	return ((0xFFFFFFu - d) << 8u) | (local.y * HORDE_BIN + local.x);
+}
