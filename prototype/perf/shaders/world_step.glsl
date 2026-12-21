@@ -35,6 +35,9 @@ const float ACID_DECAY = 0.25;
 const float ACID_EAT = 0.004;
 // Chance per pass it bites a rubble or ore-bits pile in its block (ACID_PILE_BITE units each).
 const float ACID_EAT_PILE = 0.04;
+// Sprayed water (life > 0; map water has life 0 and stays): chance per pass its life drops by
+// one; the Sprayer's 30 life dries in about 3 s (user, 2026-12-21: no flooded map).
+const float WATER_DECAY = 0.08;
 
 // Steepest wall a crater may have, per pixel (diagonals included). Below CLIFF_STEP, so
 // digging never makes a cliff.
@@ -119,6 +122,12 @@ void main() {
 				c[i] = rv < 0.4 ? make_cell(M_SMOKE, 50u, sh) : make_cell(M_EMPTY, 0u, sh);
 			} else if (life <= LONG_FIRE || rv < 0.5) {
 				c[i] = make_cell(m, life - 1u, sh); // Burning ground (life > LONG_FIRE) burns down at half speed.
+			}
+		} else if (m == M_WATER && life > 0u) {
+			if (life <= 1u) {
+				c[i] = make_cell(M_EMPTY, 0u, sh);
+			} else if (rv < WATER_DECAY) {
+				c[i] = make_cell(m, life - 1u, sh);
 			}
 		} else if (m == M_ACID) {
 			// Acid slowly evaporates (about 8 s from a full splash).

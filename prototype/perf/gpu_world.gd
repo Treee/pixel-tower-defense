@@ -87,7 +87,7 @@ const SHADER_PROBE: RDShaderFile = preload("res://prototype/perf/shaders/probe.g
 const LIGHT_MAP_CELL: int = 4
 
 const AGENT_BYTES: int = 32
-const TURRET_BYTES: int = 64
+const TURRET_BYTES: int = 80
 ## Byte offsets in a turret record (see turret_common.glslinc): the two stores (ammo, ore)
 ## side by side, then their pending deliveries side by side.
 const MODE_OFFSET: int = 20
@@ -97,7 +97,8 @@ const MAGAZINE_OFFSET: int = 48
 ## A building's wear (damage taken) and the wear that wrecks it.
 const WEAR_OFFSET: int = 52
 const MAX_HP_OFFSET: int = 56
-## A turret's XP (damage dealt).
+## A turret's XP (damage dealt). After it (64-79): the Drill's held target and ramp, an element
+## field for step 2 and a spare; set_turret leaves them zero.
 const XP_OFFSET: int = 60
 ## Entries in the mortar blast ring (BLAST_SLOTS in common.glslinc).
 const BLAST_SLOTS: int = 128

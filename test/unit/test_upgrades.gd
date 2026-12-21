@@ -66,9 +66,9 @@ func test_reset_clears_levels() -> void:
 
 func test_combat_and_unlock_tracks_map_to_turret_kinds() -> void:
 	var rail_range: int = UpgradeCatalog.combat_track(BuildingCatalog.RAIL, UpgradeCatalog.Stat.RANGE)
-	assert_eq(UpgradeCatalog.NAMES[rail_range], "Railgun range")
+	assert_eq(UpgradeCatalog.NAMES[rail_range], "Drill range")
 	assert_eq(UpgradeCatalog.kind_of(rail_range), BuildingCatalog.RAIL)
-	assert_eq(UpgradeCatalog.NAMES[UpgradeCatalog.unlock_track(BuildingCatalog.PULSE)], "Unlock pulse")
+	assert_eq(UpgradeCatalog.NAMES[UpgradeCatalog.unlock_track(BuildingCatalog.PULSE)], "Unlock emitter")
 	assert_eq(UpgradeCatalog.unlock_track(BuildingCatalog.GUN), -1, "the gun needs no unlock")
 	assert_eq(UpgradeCatalog.unlock_track(BuildingCatalog.EXTRACTOR), -1)
 	assert_eq(UpgradeCatalog.kind_of(UpgradeCatalog.unlock_track(BuildingCatalog.MORTAR)), BuildingCatalog.MORTAR)
@@ -195,7 +195,7 @@ func test_flame_is_a_turret_with_its_own_tracks_and_unlock() -> void:
 		assert_eq(table.size(), BuildingCatalog.NAMES.size())
 	assert_eq(BuildingCatalog.WHITELISTS[BuildingCatalog.FLAME] & 0x8, 0, "flames can't hit flyers")
 	var unlock: int = UpgradeCatalog.unlock_track(BuildingCatalog.FLAME)
-	assert_eq(UpgradeCatalog.NAMES[unlock], "Unlock flame")
+	assert_eq(UpgradeCatalog.NAMES[unlock], "Unlock sprayer")
 	assert_eq(UpgradeCatalog.kind_of(UpgradeCatalog.combat_track(BuildingCatalog.FLAME, UpgradeCatalog.Stat.RANGE)), BuildingCatalog.FLAME)
 	assert_eq(UpgradeCatalog.required_unlock(UpgradeCatalog.combat_track(BuildingCatalog.FLAME, UpgradeCatalog.Stat.DAMAGE)), unlock)
 	assert_eq(BuildController.TOOL_ORDER.size(), BuildController.TOOL_ACTIONS.size())

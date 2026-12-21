@@ -149,7 +149,7 @@ func test_log_measures_ammo_burn_and_rubble_sources() -> void:
 	assert_eq(record.ammo_power[BuildingCatalog.GUN], 5)
 	assert_eq(record.ammo_power[BuildingCatalog.MORTAR], 1)
 	assert_eq(record.rubble_sources, {"Salvage": 15} as Dictionary[String, int])
-	assert_string_contains(record.burn_summary(), "gun 5/2 (2.5 each)")
+	assert_string_contains(record.burn_summary(), "riveter 5/2 (2.5 each)")
 
 
 func test_kill_drops_grow_with_wave_toughness() -> void:

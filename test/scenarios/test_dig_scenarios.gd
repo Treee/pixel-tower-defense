@@ -53,7 +53,9 @@ func _dug_by(kind: int) -> int:
 	await run_for(0.2)
 	actions.mark_stone(block, true)
 	var before: int = _count(block, PixelMaterial.STONE)
-	var at: Vector2 = BLOCK_AT - Vector2(BLOCK_HALF + 6.0, 0.0) if kind == BuildingCatalog.PULSE else GUN_AT
+	# The short-reach Drill, Emitter and Sprayer stand close to the block.
+	var close: bool = kind == BuildingCatalog.RAIL or kind == BuildingCatalog.PULSE or kind == BuildingCatalog.FLAME
+	var at: Vector2 = BLOCK_AT - Vector2(BLOCK_HALF + 6.0, 0.0) if close else GUN_AT
 	assert_gt(place_built(at, kind), BuildingLayout.NO_BUILDING, "%s stands" % BuildingCatalog.NAMES[kind])
 	await run_for(15.0)
 	var left: int = _count(block, PixelMaterial.STONE)
@@ -61,40 +63,42 @@ func _dug_by(kind: int) -> int:
 	return before - left
 
 
-func test_the_railgun_digs() -> void:
+func test_the_drill_digs() -> void:
 	assert_gt(await _dug_by(BuildingCatalog.RAIL), 0)
 
 
-func test_the_mortar_digs() -> void:
+func test_the_charge_digs() -> void:
 	assert_gt(await _dug_by(BuildingCatalog.MORTAR), 0)
 
 
-func test_the_pulse_digs() -> void:
+func test_the_emitter_digs() -> void:
 	assert_gt(await _dug_by(BuildingCatalog.PULSE), 0)
 
 
-func test_the_flame_does_not_dig() -> void:
-	assert_eq(await _dug_by(BuildingCatalog.FLAME), 0)
+func test_the_sprayer_digs_a_little() -> void:
+	# DESIGN.md "Sprayer": it digs like every turret, but it isn't a digging tool.
+	assert_gt(await _dug_by(BuildingCatalog.FLAME), 0)
 
 
-## Railgun penetration (user, 2026-12-18): a beam pierces rock by its damage, fading with
-## distance and getting dearer with every pixel bored, so one shot only goes a few pixels deep.
-## Wear stays in the rock, so shot after shot the tunnel grows, but never past the beam's full
-## length (28 px). Here a railgun shoots a tough enemy standing in front of an unmarked wall
-## 10-33 px away: the beam runs on into the wall.
-func test_a_railgun_pierces_unmarked_rock_but_only_so_far() -> void:
+## Railgun penetration (user, 2026-12-18), kept by the Drill: a beam pierces rock by its damage,
+## fading with distance and getting dearer with every pixel bored, so one pulse only goes a
+## little way. Wear stays in the rock, so pulse after pulse the tunnel grows, but never past the
+## beam's full length (16 px). Here a Drill holds a tough enemy standing in front of an unmarked
+## wall 10-33 px away: the beam runs on into the wall.
+func test_a_drill_pierces_unmarked_rock_but_only_so_far() -> void:
 	await start_game()
 	const RAIL_AT: Vector2 = Vector2(14.0, 0.0)
 	var wall: Rect2i = Rect2i(Vector2i(core_at + RAIL_AT) + Vector2i(10, -5), Vector2i(24, 11))
 	for y: int in wall.size.y:
 		for x: int in wall.size.x:
 			world.paint(wall.position + Vector2i(x, y), 0, PixelMaterial.STONE)
-	await spawn_still(enemy(EnemyCatalog.MEDIUM), RAIL_AT + Vector2(6.0, 0.0), 80)
-	assert_gt(place_built(RAIL_AT, BuildingCatalog.RAIL), BuildingLayout.NO_BUILDING, "the railgun stands")
+	await spawn_still(enemy(EnemyCatalog.MEDIUM), RAIL_AT + Vector2(6.0, 0.0), 400)
+	assert_gt(place_built(RAIL_AT, BuildingCatalog.RAIL), BuildingLayout.NO_BUILDING, "the Drill stands")
 	await run_for(20.0)
-	# Columns 0-7 of the wall are 10-17 px from the railgun; columns 19+ are 29 px or more.
-	var near: Rect2i = Rect2i(wall.position, Vector2i(8, wall.size.y))
-	var far: Rect2i = Rect2i(wall.position + Vector2i(19, 0), Vector2i(wall.size.x - 19, wall.size.y))
+	# Columns 0-3 of the wall are 10-13 px from the Drill; columns 7+ are 17 px or more (the
+	# wall is 11 rows tall, so its corners are a little farther).
+	var near: Rect2i = Rect2i(wall.position, Vector2i(4, wall.size.y))
+	var far: Rect2i = Rect2i(wall.position + Vector2i(7, 0), Vector2i(wall.size.x - 7, wall.size.y))
 	var near_broken: int = near.get_area() - _count(near, PixelMaterial.STONE)
 	var far_broken: int = far.get_area() - _count(far, PixelMaterial.STONE)
 	gut.p("kills %d, near wall broken %d of %d, far wall broken %d of %d"

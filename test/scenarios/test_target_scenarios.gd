@@ -1,21 +1,22 @@
 extends ScenarioTest
 ## Still targets (2026-12-16): enemies that never move (EnemyVariant.still), placed exactly, so a
-## test controls who stands where: a line for the railgun's beam, a ring round a fire enemy for
+## test controls who stands where: a line for the Drill's beam, a ring round a fire enemy for
 ## its burning ground, an acid enemy against a gun. One enemy's HP per tick is read through the
 ## world probe (follow_enemy), so damage per hit is measured, not guessed from kill counts.
 
 const TURRET_SPOT: Vector2 = Vector2(20, 0)
-## A line straight east of the turret, 4 px apart: in reach of both the gun (20) and the
-## railgun (28).
+## A line straight east of the turret, 4 px apart: in the gun's reach (20).
 const LINE: Array[Vector2] = [Vector2(26, 0), Vector2(30, 0), Vector2(34, 0), Vector2(38, 0)]
+## A line in the Drill's shorter reach (16): 5-14 px from it, 3 px apart.
+const DRILL_LINE: Array[Vector2] = [Vector2(25, 0), Vector2(28, 0), Vector2(31, 0), Vector2(34, 0)]
 ## A fire medium just inside the gun's reach (17 px), with neighbors just outside it (over
 ## 20 px) but inside its burning ground (radius 5 for a 2 px body). The burning ground fills
 ## about 85% of its disk, so a neighbor or two may stand on a cell that didn't catch.
 const FIRE_SPOT: Vector2 = Vector2(37, 0)
 const NEIGHBOR_SPOTS: Array[Vector2] = [Vector2(41, 0), Vector2(41, 2), Vector2(41, -2), Vector2(40, 3), Vector2(40, -3)]
-## A stone disk right behind a railgun target at LINE[0], on the beam's row (offsets 29-35:
-## 9-15 px from the gun, of its 28 px reach).
-const ROCK_CENTER: Vector2 = Vector2(32, 0)
+## A stone disk behind a Drill target at DRILL_LINE[0], on the beam's row (offsets 31-37:
+## 11-17 px from the Drill; its beam fades to nothing at 16 px).
+const ROCK_CENTER: Vector2 = Vector2(34, 0)
 const ROCK_RADIUS: int = 3
 
 
@@ -28,52 +29,62 @@ func _armed(kind: int) -> int:
 	return slot
 
 
-# Kills along LINE by one turret of [param kind]: kill_ticks after all four died (or time ran out).
-func _line_fight(kind: int) -> Array[int]:
+# Kills along [param line] by one turret of [param kind]: kill_ticks after all four died (or
+# time ran out).
+func _line_fight(kind: int, line: Array[Vector2] = LINE) -> Array[int]:
 	await start_game()
-	for spot: Vector2 in LINE:
+	for spot: Vector2 in line:
 		await spawn_still(enemy(EnemyCatalog.MEDIUM), spot)
 	await _armed(kind)
-	var all_dead: bool = await run_until(func() -> bool: return kills >= LINE.size(), 20.0)
+	var all_dead: bool = await run_until(func() -> bool: return kills >= line.size(), 20.0)
 	assert_true(all_dead, "%s killed the whole line (%d)" % [BuildingCatalog.NAMES[kind], kills])
-	gut.p("%s vs a line of %d: kills per tick %s" % [BuildingCatalog.NAMES[kind], LINE.size(), kill_ticks])
+	gut.p("%s vs a line of %d: kills per tick %s" % [BuildingCatalog.NAMES[kind], line.size(), kill_ticks])
 	var result: Array[int] = kill_ticks.duplicate()
 	main.queue_free() # The next fight starts a fresh game.
 	await get_tree().process_frame
 	return result
 
 
-func test_a_railgun_beam_pierces_a_whole_line() -> void:
-	var rail: Array[int] = await _line_fight(BuildingCatalog.RAIL)
-	assert_eq(rail.max(), LINE.size(), "one railgun shot killed the whole line at once")
+func test_a_drill_beam_pierces_a_whole_line() -> void:
+	# Every pulse hits every enemy on the line alike, so equal enemies die together.
+	var drill: Array[int] = await _line_fight(BuildingCatalog.RAIL, DRILL_LINE)
+	assert_eq(drill.max(), DRILL_LINE.size(), "the beam killed the whole line at once")
 
 
-func test_a_railgun_beam_bores_partway_into_rock() -> void:
-	# A stone block behind the target. One shot's rock power (18, fading to nothing over the
-	# 28 px beam, each pixel dearer than the last: see RAIL_ROCK_POWER) breaks 1-3 of the 7 pixels
-	# on the beam's row: the near face goes, the far side stays.
+func test_a_drill_ramps_up_on_one_target() -> void:
+	# DESIGN.md "1b numbers": held on one target, the beam climbs from 1x to 4x over 3 s.
+	var hits: Array[float] = await _hits_on(BuildingCatalog.RAIL, ElementCatalog.NONE, DRILL_LINE[1], 4.0)
+	gut.p("first hits %s, strongest %.3f" % [hits.slice(0, 3), hits.max()])
+	assert_almost_eq(hits[1] / hits[0], 1.0, 0.2, "it starts gently")
+	assert_almost_eq(hits.max() / hits[0], 4.0, 0.4, "and reaches four times that")
+
+
+func test_a_drill_beam_bores_into_rock_only_within_its_reach() -> void:
+	# A stone disk behind the target, 11-17 px from the Drill. The beam's rock power fades to
+	# nothing at its 16 px reach (RAIL_ROCK_POWER), so pulse after pulse it bores the near face,
+	# but the pixels at 16 and 17 px stay.
 	await start_game()
 	world.paint(Vector2i(core_at + ROCK_CENTER), ROCK_RADIUS, PixelMaterial.STONE)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	await spawn_still(enemy(EnemyCatalog.MEDIUM), LINE[0])
+	await spawn_still(enemy(EnemyCatalog.MEDIUM), DRILL_LINE[0])
 	await _armed(BuildingCatalog.RAIL)
 	var shot: bool = await run_until(func() -> bool: return kills >= 1, 10.0)
-	assert_true(shot, "the railgun killed the target")
+	assert_true(shot, "the Drill killed the target")
 	await get_tree().physics_frame
 	var row: Rect2i = Rect2i(Vector2i(core_at + ROCK_CENTER) - Vector2i(ROCK_RADIUS, 0), Vector2i(ROCK_RADIUS * 2 + 1, 1))
 	var ground: PackedByteArray = world.debug_materials(row)
 	var bored: int = 0
 	for material: int in ground:
 		bored += 1 if material != PixelMaterial.STONE else 0
-	gut.p("rock row after one shot: %s (%d bored)" % [ground, bored])
+	gut.p("rock row after the kill: %s (%d bored)" % [ground, bored])
 	assert_ne(ground[0], PixelMaterial.STONE, "the near face was bored")
-	assert_eq(ground[ground.size() - 1], PixelMaterial.STONE, "the far side still stands")
-	assert_between(bored, 1, 3, "one shot bored a few pixels in")
+	assert_eq(ground[ground.size() - 2], PixelMaterial.STONE, "rock 16 px out still stands")
+	assert_eq(ground[ground.size() - 1], PixelMaterial.STONE, "and so does rock past the reach")
 
 
 func test_a_gun_kills_a_line_one_by_one() -> void:
-	# The control for the railgun: a bullet stops in the first enemy.
+	# The control for the Drill: a bullet stops in the first enemy.
 	var gun: Array[int] = await _line_fight(BuildingCatalog.GUN)
 	assert_eq(gun.max(), 1, "the gun's kills came one at a time")
 
@@ -101,11 +112,11 @@ func _hits_on(kind: int, element: int, spot: Vector2, seconds: float) -> Array[f
 	return hits
 
 
-func test_railgun_hits_follow_element_resists() -> void:
+func test_drill_hits_follow_element_resists() -> void:
 	# ElementCatalog.RESIST: fire takes pierce damage x1.5, acid x0.5.
-	var plain: Array[float] = await _hits_on(BuildingCatalog.RAIL, ElementCatalog.NONE, LINE[1], 0.1)
-	var fire: Array[float] = await _hits_on(BuildingCatalog.RAIL, ElementCatalog.FIRE, LINE[1], 0.1)
-	var acid: Array[float] = await _hits_on(BuildingCatalog.RAIL, ElementCatalog.ACID, LINE[1], 0.1)
+	var plain: Array[float] = await _hits_on(BuildingCatalog.RAIL, ElementCatalog.NONE, DRILL_LINE[1], 0.1)
+	var fire: Array[float] = await _hits_on(BuildingCatalog.RAIL, ElementCatalog.FIRE, DRILL_LINE[1], 0.1)
+	var acid: Array[float] = await _hits_on(BuildingCatalog.RAIL, ElementCatalog.ACID, DRILL_LINE[1], 0.1)
 	assert_almost_eq(fire[0] / plain[0], ElementCatalog.WEAK, 0.05, "fire takes one and a half")
 	assert_almost_eq(acid[0] / plain[0], ElementCatalog.RESISTED, 0.05, "acid takes half")
 
@@ -194,3 +205,34 @@ func test_burning_ground_kills_enemies_standing_in_it() -> void:
 	assert_gt(plain * 2, NEIGHBOR_SPOTS.size(), "most plain mediums burned to death in it")
 	assert_gt(frost * 2, NEIGHBOR_SPOTS.size(), "most frost mediums burned to death in it")
 	assert_eq(fire, 0, "fire mediums are immune to it")
+
+
+func _water_near(center: Vector2, half: int) -> int:
+	var area: Rect2i = Rect2i(Vector2i(core_at + center) - Vector2i(half, half), Vector2i(half * 2 + 1, half * 2 + 1))
+	var water: int = 0
+	for material: int in world.debug_materials(area):
+		water += 1 if material == PixelMaterial.WATER else 0
+	return water
+
+
+func test_a_sprayer_wets_the_ground_and_the_water_dries() -> void:
+	# DESIGN.md "1b numbers": the Sprayer's water lies a few seconds (no flooded map) and
+	# lights no fire.
+	await start_game()
+	const TARGET: Vector2 = Vector2(28, 0) # 8 px from the Sprayer, inside its 12 px cone.
+	await spawn_still(enemy(EnemyCatalog.MEDIUM, ElementCatalog.NONE, 5), TARGET)
+	var slot: int = await _armed(BuildingCatalog.FLAME)
+	await run_for(2.0)
+	var wet: int = _water_near(TARGET - Vector2(4, 0), 8)
+	var fire: int = 0
+	var area: Rect2i = Rect2i(Vector2i(core_at + TARGET) - Vector2i(12, 8), Vector2i(17, 17))
+	for material: int in world.debug_materials(area):
+		fire += 1 if material == PixelMaterial.FIRE else 0
+	var sold: Array[int] = [slot]
+	actions.sell(sold)
+	await run_for(6.0)
+	var left: int = _water_near(TARGET - Vector2(4, 0), 8)
+	gut.p("wet pixels while spraying %d, fire %d, water 6 s after selling %d" % [wet, fire, left])
+	assert_gt(wet, 3, "the spray wet the ground")
+	assert_eq(fire, 0, "plain spray lights no fire")
+	assert_eq(left, 0, "the water dried up")

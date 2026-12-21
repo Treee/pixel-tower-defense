@@ -110,7 +110,7 @@ func test_selection_summary_counts_kinds_and_trouble() -> void:
 func test_placement_text_shows_partial_affordability() -> void:
 	var text: Array = InspectorText.placement({"kind": BuildingCatalog.GUN, "count": 5, "placeable": 3, "cost": 30,
 		"budget": 35, "power": 30, "reasons": PackedStringArray(["Not enough rubble (5 more) (2)"])})
-	assert_eq(text[0], "Gun × 5")
+	assert_eq(text[0], "Riveter × 5")
 	assert_string_contains(text[1][0], "Places 3 of 5: 30 rubble (you have 35)")
 	assert_string_contains(text[1][1], "30 build power")
 	assert_true("Not enough rubble (5 more) (2)" in text[1])
@@ -152,7 +152,7 @@ func test_a_refused_spot_still_shows_the_price() -> void:
 func test_move_text_is_free_or_explains_the_refusal() -> void:
 	var ok: Array = InspectorText.placement({"move": true, "count": 3, "kind": BuildingCatalog.GUN, "valid": true,
 		"reasons": PackedStringArray()})
-	assert_eq(ok[0], "Move 3 guns")
+	assert_eq(ok[0], "Move 3 riveters")
 	assert_string_contains(ok[1][0], "Free")
 	var refused: Array = InspectorText.placement({"move": true, "count": 1, "kind": -1, "valid": false,
 		"reasons": PackedStringArray(["Rock in the way"])})

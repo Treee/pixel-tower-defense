@@ -52,14 +52,14 @@ func test_layout_is_kept_by_name() -> void:
 	var layout: QuickbarLayout = QuickbarLayout.new()
 	layout.set_tool(1, 0, BuildingCatalog.MORTAR)
 	var saved: Array[PackedStringArray] = layout.to_names()
-	assert_eq(saved[1][0], "Mortar")
+	assert_eq(saved[1][0], "Charge")
 	assert_eq(saved[1][1], "")
 	var loaded: QuickbarLayout = QuickbarLayout.new()
 	loaded.from_names(saved)
 	assert_eq(loaded.rows, layout.rows)
 	loaded.from_names([PackedStringArray(["Gone", "Gun"])])
 	assert_eq(loaded.tool_at(0, 0), QuickbarLayout.EMPTY, "unknown names become empty")
-	assert_eq(loaded.tool_at(0, 1), BuildingCatalog.GUN)
+	assert_eq(loaded.tool_at(0, 1), BuildingCatalog.GUN, "names from before the roster rename still load")
 	assert_eq(loaded.tool_at(0, 2), BuildController.TOOL_ORDER[2], "missing slots keep their default")
 
 
@@ -164,7 +164,7 @@ func test_network_stats_and_rows() -> void:
 	assert_eq(busiest.size(), 2, "both guns link to the core")
 	assert_true(busiest[0]["from"] == "Core" or busiest[0]["to"] == "Core")
 	var rows: Array[PackedStringArray] = StatisticsText.network_rows(stats)
-	assert_eq(rows[0], PackedStringArray(["Gun", "1"]))
+	assert_eq(rows[0], PackedStringArray(["Riveter", "1"]))
 	assert_true(rows.any(func(row: PackedStringArray) -> bool: return row[0] == "Busiest links"))
 
 

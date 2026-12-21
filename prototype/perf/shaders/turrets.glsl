@@ -212,6 +212,12 @@ float rock_hp_left(uint c) {
 // Bored rock breaks into a pile (ROCK_YIELD). Bedrock stops the beam.
 const float RAIL_ROCK_POWER = 6.0;
 const float RAIL_DISSIPATE = 0.5;
+// Drill ramp (user, 2026-12-21): damage climbs from 1x to DRILL_RAMP_MAX over DRILL_RAMP_TIME
+// seconds of holding one target.
+const float DRILL_RAMP_TIME = 3.0;
+const float DRILL_RAMP_MAX = 4.0;
+// The Drill's target field while it drills rock rather than an enemy.
+const uint DRILL_ROCK = 0xFFFFFFFFu;
 
 // Walks the railgun beam from [param from] (eye height [param eye]) toward [param target]
 // (aim height [param aim]) for up to [param max_len] px and returns where it stops. Up to the
@@ -261,13 +267,39 @@ float rail_beam(vec2 from, float eye, vec2 target, float aim, float max_len, flo
 	return max_len;
 }
 
-// Flame: the cone's half angle (cosine), the life of the fire it leaves (bursts above LONG_FIRE
-// burn down at half speed: about 2 s), the chance per enemy hit that the ground under it lights,
-// and how close to its own body it never lights (its 7x7 footprint and a bit).
+// The Sprayer (kind T_FLAME; user, 2026-12-21) shares the flame's cone. Its plain spray is
+// water: a little damage to every ground enemy in the cone, and the open ground under some of
+// them, plus a few spots in the cone, gets wet. Sprayed water carries a life count and dries up
+// in about 3 s (WATER_DECAY in world_step.glsl); map water has life 0 and stays. Water on fire
+// puts it out (world_step). Push-back and the wet status come with the status buffer (step 2).
+const uint SPRAY_WATER_LIFE = 30u;
+const float SPRAY_WET = 0.5; // Chance per enemy hit that the ground under it gets wet.
+const int SPRAY_SPOTS = 2; // Extra wet spots in the cone per shot.
+
+// Flame (kept for the Fire ammo, build order step 3; unused until then): the cone's half angle
+// (cosine), the life of the fire it leaves (bursts above LONG_FIRE burn down at half speed:
+// about 2 s), the chance per enemy hit that the ground under it lights, and how close to its own
+// body it never lights (its 7x7 footprint and a bit).
 const float FLAME_CONE_COS = 0.94; // ~20 degrees either side.
 const uint FLAME_FIRE_LIFE = 130u;
 const float FLAME_IGNITE = 0.5;
 const float FLAME_SAFE = 4.5;
+
+// Wets open ground (or fire) at [param at], never right by the Sprayer itself; refreshes
+// sprayed water already there, never touches map water.
+void wet(vec2 at, vec2 from, uint h, float chance) {
+	ivec2 g = ivec2(at);
+	if (distance(at, from) < FLAME_SAFE || rand01(h) > chance || any(lessThan(g, ivec2(0)))
+			|| any(greaterThanEqual(g, p.world_size))) {
+		return;
+	}
+	uint c = imageLoad(world, g).r;
+	uint m = mat_of(c);
+	uint life = life_of(c);
+	if (m == M_EMPTY || m == M_SMOKE || m == M_FIRE || (m == M_WATER && life > 0u && life < SPRAY_WATER_LIFE)) {
+		imageStore(world, g, uvec4(make_cell(M_WATER, SPRAY_WATER_LIFE, shade_of(c))));
+	}
+}
 
 // Fire damage: like standing in fire, scaled by the enemy's fire factor (color.a).
 float hit_fire(uint agent_index, float amount, float hp) {
@@ -448,12 +480,10 @@ bool pulse_dig(Turret t, float damage) {
 	return any_hit;
 }
 
-// An idle gun, railgun or mortar looks for a marked face in range and shoots it. True if it
-// fired (the caller spends the shot and starts the cooldown).
-bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale) {
-	if (t.kind == T_FLAME) {
-		return false; // Fire doesn't dig (until the Sprayer: see DESIGN.md).
-	}
+// An idle Riveter, Drill, Charge or Sprayer looks for a marked face in range and shoots it.
+// True if it fired (the caller spends the shot and starts the cooldown). The Sprayer's water
+// chips the face like a weak Riveter shot (DESIGN.md: it digs, but it isn't a digging tool).
+bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale, float cooldown) {
 	float eye = own_h + EYE_HEIGHT;
 	ivec2 face;
 	vec2 before;
@@ -473,8 +503,16 @@ bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale) {
 		hit_rock(face, T_DAMAGE[T_GUN] * damage_scale);
 		draw_line(t.pos, target, vec3(1.0, 0.95, 0.6));
 		plot(face, DIG_SPARK);
+	} else if (t.kind == T_FLAME) {
+		hit_rock(face, T_DAMAGE[T_FLAME] * damage_scale);
+		draw_line(t.pos, target, vec3(0.55, 0.8, 1.0));
 	} else if (t.kind == T_RAIL) {
-		float beam = rail_beam(t.pos, eye, target, eye, t.range, T_DAMAGE[T_RAIL] * damage_scale, true);
+		// The Drill ramps while it keeps drilling rock, as it does on one enemy.
+		t.ramp = t.target == DRILL_ROCK ? t.ramp + cooldown : 0.0;
+		t.target = DRILL_ROCK;
+		float held = clamp(t.ramp / DRILL_RAMP_TIME, 0.0, 1.0);
+		float pulse = T_DAMAGE[T_RAIL] * damage_scale * (1.0 + (DRILL_RAMP_MAX - 1.0) * held);
+		float beam = rail_beam(t.pos, eye, target, eye, t.range, pulse, true);
 		draw_line(t.pos, t.pos + normalize(target - t.pos) * beam, vec3(0.6, 1.0, 1.0));
 	} else if (t.kind == T_MORTAR) {
 		// The shell lands on the face: every marked rock pixel within the blast radius cracks.
@@ -627,28 +665,39 @@ void main() {
 	float best_hp = -1.0;
 	float best_factor = 1.0;
 	int sight_checks = 0;
-	// Bosses first: with the closest rule a boss's near edge often wins anyway.
-	for (uint i = 0u; i < boss_count(); i++) {
-		uint ai = boss_at(i);
+	// The Drill keeps its beam on the target it holds while that one stays alive, in reach and
+	// seen (its ramp builds on it); only then does it look for another.
+	if (t.kind == T_RAIL && t.target != 0u && t.target != DRILL_ROCK) {
+		uint ai = t.target - 1u;
 		consider(ai, t, body_reach(agents[ai]), reach, own_h, needs_sight,
 			best, best_dist, best_hp, best_factor, sight_checks);
 	}
-	for (int by = lo.y; by <= hi.y; by++) {
-		for (int bx = lo.x; bx <= hi.x; bx++) {
-			uint b = uint(by) * p.bins + uint(bx);
-			uint n = min(bin_counts[b], p.bin_cap);
-			for (uint i = 0u; i < n; i++) {
-				consider(bin_items[b * p.bin_cap + i], t, 0.0, reach, own_h, needs_sight,
-					best, best_dist, best_hp, best_factor, sight_checks);
+	if (best == 0xFFFFFFFFu) {
+		// Bosses first: with the closest rule a boss's near edge often wins anyway.
+		for (uint i = 0u; i < boss_count(); i++) {
+			uint ai = boss_at(i);
+			consider(ai, t, body_reach(agents[ai]), reach, own_h, needs_sight,
+				best, best_dist, best_hp, best_factor, sight_checks);
+		}
+		for (int by = lo.y; by <= hi.y; by++) {
+			for (int bx = lo.x; bx <= hi.x; bx++) {
+				uint b = uint(by) * p.bins + uint(bx);
+				uint n = min(bin_counts[b], p.bin_cap);
+				for (uint i = 0u; i < n; i++) {
+					consider(bin_items[b * p.bin_cap + i], t, 0.0, reach, own_h, needs_sight,
+						best, best_dist, best_hp, best_factor, sight_checks);
+				}
 			}
 		}
 	}
 	if (best == 0xFFFFFFFFu) {
 		// Nothing in range: dig marked rock if there is a face in reach, else rescan shortly.
-		if (p.dig != 0u && dig_shot(t, idx, own_h, damage_scale)) {
+		if (p.dig != 0u && dig_shot(t, idx, own_h, damage_scale, cooldown)) {
 			t.timer = cooldown * (0.9 + 0.2 * rand01(h));
 			t.ammo -= 1.0;
 		} else {
+			t.target = 0u; // A Drill with nothing to hold starts its next ramp over.
+			t.ramp = 0.0;
 			t.timer = IDLE_RETRY * (0.75 + 0.5 * rand01(h));
 		}
 		t.range = turrets[idx].range;
@@ -663,12 +712,18 @@ void main() {
 		t.xp += hit(best, T_DAMAGE[T_GUN] * damage_scale * best_factor, DT_BLUDGEON, best_hp);
 		draw_line(t.pos, target, vec3(1.0, 0.95, 0.6));
 	} else if (t.kind == T_RAIL) {
-		// The beam runs level past the target to full range, boring into rock (rail_beam).
+		// Drill: a pulse of its beam. Held on the same target the beam ramps up (DRILL_RAMP_MAX
+		// after DRILL_RAMP_TIME); a new target starts over. The beam runs level past the target
+		// to full range, through every enemy on the line, boring into rock (rail_beam).
+		t.ramp = t.target == best + 1u ? t.ramp + cooldown : 0.0;
+		t.target = best + 1u;
+		float held = clamp(t.ramp / DRILL_RAMP_TIME, 0.0, 1.0);
+		float pulse = T_DAMAGE[T_RAIL] * damage_scale * best_factor * (1.0 + (DRILL_RAMP_MAX - 1.0) * held);
 		float eye = own_h + EYE_HEIGHT;
 		float aim = height_at(ivec2(target)) + target_lift(agents[best]);
 		float beam = t.range * best_factor;
 		if (p.use_sight != 0u) {
-			beam = rail_beam(t.pos, eye, target, aim, beam, T_DAMAGE[T_RAIL] * damage_scale * best_factor, false);
+			beam = rail_beam(t.pos, eye, target, aim, beam, pulse, false);
 		}
 		vec2 end = t.pos + normalize(target - t.pos + vec2(1e-5)) * beam;
 		for (int by = lo.y; by <= hi.y; by++) {
@@ -679,7 +734,7 @@ void main() {
 					uint ai = bin_items[b * p.bin_cap + i];
 					Agent a = agents[ai];
 					if (a.hp > 0.0 && segment_distance(a.pos, t.pos, end) < 1.0 + body_reach(a)) {
-						t.xp += hit(ai, T_DAMAGE[T_RAIL] * damage_scale * best_factor, DT_PIERCE, a.hp);
+						t.xp += hit(ai, pulse, DT_PIERCE, a.hp);
 					}
 				}
 			}
@@ -688,13 +743,13 @@ void main() {
 			uint ai = boss_at(i);
 			Agent a = agents[ai];
 			if (a.hp > 0.0 && segment_distance(a.pos, t.pos, end) < 1.0 + body_reach(a)) {
-				t.xp += hit(ai, T_DAMAGE[T_RAIL] * damage_scale * best_factor, DT_PIERCE, a.hp);
+				t.xp += hit(ai, pulse, DT_PIERCE, a.hp);
 			}
 		}
-		draw_line(t.pos, end, vec3(0.6, 1.0, 1.0));
+		draw_line(t.pos, end, mix(vec3(0.3, 0.75, 1.0), vec3(1.0, 1.0, 0.85), held)); // Whiter as it ramps.
 	} else if (t.kind == T_FLAME) {
-		// A cone toward the target: every ground enemy in it burns, and the ground under some of
-		// them catches fire. The fire hurts whoever walks through after (and buildings it reaches).
+		// Sprayer: a cone of water toward the target. Every ground enemy in it takes a little
+		// damage, and the ground under some of them, plus a few spots in the cone, gets wet.
 		vec2 aim = normalize(target - t.pos + vec2(1e-5));
 		float cone = t.range * best_factor;
 		float damage = T_DAMAGE[T_FLAME] * damage_scale;
@@ -711,8 +766,8 @@ void main() {
 					if (dist > cone || !targetable(a, t) || dot(d, aim) < FLAME_CONE_COS * dist - 1.0) {
 						continue;
 					}
-					t.xp += hit_fire(ai, damage, a.hp);
-					ignite(a.pos, t.pos, hash3(idx, p.frame, ai));
+					t.xp += hit(ai, damage, DT_AREA, a.hp);
+					wet(a.pos, t.pos, hash3(idx, p.frame, ai), SPRAY_WET);
 					n_hit++;
 				}
 			}
@@ -723,16 +778,22 @@ void main() {
 			vec2 d = a.pos - t.pos;
 			float dist = max(length(d) - body_reach(a), 0.0);
 			if (dist <= cone && targetable(a, t) && dot(normalize(d + vec2(1e-5)), aim) >= FLAME_CONE_COS - 0.1) {
-				t.xp += hit_fire(ai, damage, a.hp);
+				t.xp += hit(ai, damage, DT_AREA, a.hp);
 			}
 		}
-		// Draw the spray: flickering flame pixels filling the cone, hot near the nozzle.
+		for (int k = 0; k < SPRAY_SPOTS; k++) {
+			uint hk = hash3(idx, p.frame, uint(k) + 313u);
+			float along = rand01(hk) * cone;
+			float side = (rand01(hash(hk)) - 0.5) * 2.0 * along * 0.34;
+			wet(t.pos + aim * along + vec2(-aim.y, aim.x) * side, t.pos, hash(hk + 7u), 1.0);
+		}
+		// Draw the spray: droplets filling the cone, pale near the nozzle.
 		for (int k = 0; k < 14; k++) {
 			uint hk = hash3(idx, p.frame, uint(k) + 77u);
 			float along = 2.5 + rand01(hk) * (cone - 2.5);
 			float side = (rand01(hash(hk)) - 0.5) * 2.0 * along * 0.34;
 			vec2 q = t.pos + aim * along + vec2(-aim.y, aim.x) * side;
-			plot(ivec2(q), mix(vec3(1.0, 0.85, 0.35), vec3(0.95, 0.25, 0.05), along / cone));
+			plot(ivec2(q), mix(vec3(0.85, 0.95, 1.0), vec3(0.25, 0.5, 0.95), along / cone));
 		}
 	} else {
 		// Mortar: a small blast; the material sim spreads it, damages agents and breaks terrain.

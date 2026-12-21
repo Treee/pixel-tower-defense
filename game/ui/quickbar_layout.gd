@@ -82,8 +82,15 @@ func from_names(saved: Array) -> void:
 			rows[row][index] = tool_of(names[index])
 
 
-## The tool named [param tool_name], or EMPTY.
+## Turret names saved before the roster rename (2026-12-21), so old quickbars still load.
+const RENAMED: Dictionary[String, String] = {
+	"Gun": "Riveter", "Railgun": "Drill", "Mortar": "Charge", "Pulse": "Emitter", "Flame": "Sprayer",
+}
+
+
+## The tool named [param tool_name] (or once named so: RENAMED), or EMPTY.
 static func tool_of(tool_name: String) -> int:
+	tool_name = RENAMED.get(tool_name, tool_name)
 	for tool: int in UiContent.tool_ids():
 		if UiContent.tool_name(tool) == tool_name:
 			return tool

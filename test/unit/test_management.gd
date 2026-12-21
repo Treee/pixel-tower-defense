@@ -58,7 +58,7 @@ func test_every_track_is_listed_once_with_unlocks_first() -> void:
 			assert_false(seen.has(track), "track %d listed twice" % track)
 			seen.append(track)
 	assert_eq(seen.size(), UpgradeCatalog.count())
-	assert_eq(groups["Railgun"][0], UpgradeCatalog.unlock_track(BuildingCatalog.RAIL))
+	assert_eq(groups["Drill"][0], UpgradeCatalog.unlock_track(BuildingCatalog.RAIL))
 
 
 func test_the_drawer_counts_what_can_be_bought() -> void:
@@ -139,7 +139,7 @@ func test_the_catalog_has_a_tile_per_tool_and_filters() -> void:
 	for tile: Node in catalog.tiles.get_children():
 		if (tile as Control).visible:
 			shown.append(tile.name)
-	assert_eq(shown, PackedStringArray(["RailgunTile"]), "searches descriptions too")
+	assert_eq(shown, PackedStringArray(["DrillTile"]), "searches descriptions too")
 
 
 func test_picking_a_tile_selects_the_tool_and_closes() -> void:
@@ -156,6 +156,6 @@ func test_locked_tiles_are_disabled() -> void:
 	var catalog: BuildCatalog = BUILD_CATALOG.instantiate()
 	add_child_autofree(catalog)
 	catalog.set_tool_locked(BuildingCatalog.MORTAR, true)
-	var tile: Button = catalog.tiles.get_node("MortarTile") as Button
+	var tile: Button = catalog.tiles.get_node("ChargeTile") as Button
 	assert_true(tile.disabled)
 	assert_string_contains(tile.tooltip_text, "Locked")

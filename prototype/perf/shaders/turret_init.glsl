@@ -45,5 +45,9 @@ void main() {
 	t.wear = 0.0;
 	t.max_hp = 0.0; // Perf test: indestructible.
 	t.xp = 0.0;
+	t.target = 0u;
+	t.ramp = 0.0;
+	t.element = 0u;
+	t.spare = 0.0;
 	turrets[idx] = t;
 }
