@@ -43,6 +43,7 @@ This is a deliberately **light** rule set (agreed 2026-12-12). The game design i
 - The sim ticks in `_physics_process` (fixed rate), never per rendered frame: at 2000 FPS, a per-frame sim made fire spread 30× too fast.
 - Avoid GPU→CPU readbacks in the tick (they stall the GPU). Material ids live in `shaders/common.glslinc` and `pixel_material.gd`: keep both in sync.
 - GLSL reserves words like `active`, `input`, `output`, `filter`: don't use them as names.
+- For any shader, GPU buffer or GpuWorld/HordeLayer pass work, also load the `gpu-world` skill (how the passes are wired, push constants, bindings, CPU mirrors, reimporting).
 
 ## Open questions (decide with the user, then turn into rules)
 - Where game state and saving live (Idle Story used one `GameState` Resource + autoload).
