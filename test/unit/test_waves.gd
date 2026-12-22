@@ -76,6 +76,22 @@ func test_first_ten_waves_bring_only_standard_enemies() -> void:
 			assert_eq(variant.affixes, 0, "wave %d: no affixes" % wave)
 
 
+func test_with_multipixels_off_only_bosses_are_bigger_than_a_pixel() -> void:
+	# User, 2026-12-22: the horde is single pixels; multipixels are for bosses and rare spawns.
+	director.multipixels = false
+	var bosses: int = 0
+	for wave: int in range(1, 61):
+		for variant: EnemyVariant in director.plan_for(wave).variants:
+			if variant.has(EnemyVariant.BOSS):
+				bosses += 1
+				continue
+			assert_ne(variant.kind, EnemyCatalog.MULTIPIXEL, "wave %d: no Multipixel kind" % wave)
+			assert_eq(variant.size, EnemyVariant.new(variant.kind).size, "wave %d: no grown bodies" % wave)
+			if variant.kind != EnemyCatalog.SWARM:
+				assert_true(GpuWorld.routes_to_horde(variant), "wave %d: kind %d comes as horde stacks" % [wave, variant.kind])
+	assert_eq(bosses, 6, "a boss every 10 waves")
+
+
 func test_plan_is_the_same_every_time() -> void:
 	# The forecast must match what spawns: plans don't depend on randomness.
 	assert_eq(director.plan_for(7).counts, director.plan_for(7).counts)

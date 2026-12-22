@@ -55,6 +55,10 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 ## special kind and roll below starts at 11 or later, still one at a time.
 @export var digger_from_wave: int = 11
 @export var flyer_from_wave: int = 13
+## Off: nothing bigger than 1 px in waves or den hordes but bosses (user, 2026-12-22: the horde
+## is single pixels, multipixels are for bosses and rare spawns): no Multipixel kind (its share
+## goes to the swarm), no grown bodies, and diggers and flyers come plain (horde stacks).
+@export var multipixels: bool = false
 @export_group("Variants")
 ## A kind with at least this many enemies in a wave splits into two variants.
 @export var split_from_count: int = 16
@@ -340,6 +344,7 @@ func roll_variants(number: int, counts: Array[int]) -> Array[EnemyVariant]:
 			if kind != EnemyCatalog.FLYER and rng.randf() < _chance(number, sapper_from_wave, sapper_chance_per_wave,
 					sapper_chance_max):
 				variant.affixes |= EnemyVariant.SAPPER
+			_keep_single_pixel(variant) # After every roll, so the dice (and forecasts) don't shift.
 			variant.count = maxi(roundi(share / variant.hp_multiplier()), 1)
 			list.append(variant)
 	var boss: EnemyVariant = boss_for(number, rng)
@@ -371,6 +376,8 @@ func allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant:
 		kind = EnemyCatalog.SWARM
 	elif kind == EnemyCatalog.FLYER and number < flyer_from_wave:
 		kind = EnemyCatalog.MULTIPIXEL
+	if kind == EnemyCatalog.MULTIPIXEL and not multipixels and not variant.has(EnemyVariant.BOSS):
+		kind = EnemyCatalog.SWARM
 	var copy: EnemyVariant = EnemyVariant.new(kind, variant.count)
 	copy.level = variant.level
 	copy.still = variant.still
@@ -388,7 +395,21 @@ func allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant:
 	if number < sapper_from_wave:
 		affixes &= ~EnemyVariant.SAPPER
 	copy.affixes = affixes
+	_keep_single_pixel(copy)
 	return copy
+
+
+# With multipixels off (user, 2026-12-22: the horde is single pixels, anything bigger is for
+# bosses and rare spawns), a non-boss [param variant] keeps its kind's body, and a digger or
+# flyer drops its element and affixes so it comes as a 1 px horde stack (GpuWorld.routes_to_horde),
+# not a 2-3 px agent.
+func _keep_single_pixel(variant: EnemyVariant) -> void:
+	if multipixels or variant.has(EnemyVariant.BOSS):
+		return
+	variant.size = EnemyVariant.new(variant.kind).size
+	if variant.kind == EnemyCatalog.DIGGER or variant.kind == EnemyCatalog.FLYER:
+		variant.element = ElementCatalog.NONE
+		variant.affixes = 0
 
 
 # A chance that starts at [param from_wave] and grows by [param per_wave] up to [param most].
@@ -408,7 +429,7 @@ func growth_after(number: int, early: float, late: float, taper: float) -> float
 ## more multipixels, then diggers, then flyers.
 func mix_for(number: int) -> Array[float]:
 	var w: float = float(number)
-	var multipixel: float = 0.25 + minf(0.15, 0.02 * w)
+	var multipixel: float = 0.25 + minf(0.15, 0.02 * w) if multipixels else 0.0
 	var digger: float = minf(0.2, 0.04 * (w - digger_from_wave + 1)) if number >= digger_from_wave else 0.0
 	var flyer: float = minf(0.15, 0.03 * (w - flyer_from_wave + 1)) if number >= flyer_from_wave else 0.0
 	var mix: Array[float] = [1.0 - multipixel - digger - flyer, multipixel, digger, flyer]

@@ -50,6 +50,10 @@ const float BUILDING_FLOOR = 0.5;
 // Building glow: the light map's alpha is the blurred share of building pixels around a pixel;
 // GLOW_GAIN turns it into light (a lone building ~0.6 next to it, a packed block saturates).
 const float GLOW_GAIN = 18.0;
+// The brightest building glow can make a pixel (its brightest channel), up to a sunlit noon
+// (~1.1): uncapped, a packed base at night was brighter than day; 0.8 gave no real
+// illumination (user, 2026-12-22). Fire, blasts and beams aren't capped.
+const float GLOW_CEILING = 1.1;
 // The core lights the hollow around it at night (it stands in the middle of the map) in its own
 // color (p.core_glow).
 const float CORE_GLOW_RADIUS = 50.0;
@@ -228,9 +232,13 @@ void main() {
 	// Buildings glow at night: their bodies light up and pool light on the ground around them.
 	if (p.glow.w > 0.01) {
 		float near = building ? 1.0 : 1.0 - exp(-map.a * GLOW_GAIN);
-		light += p.glow.rgb * p.glow.w * near * (building ? 0.8 : ao);
+		vec3 glow = p.glow.rgb * p.glow.w * near * (building ? 0.8 : ao);
 		float core_d = distance(vec2(g) + 0.5, vec2(p.size) * 0.5);
-		light += p.core_glow.rgb * p.glow.w * 0.6 * (1.0 - smoothstep(4.0, CORE_GLOW_RADIUS, core_d)) * ao;
+		glow += p.core_glow.rgb * p.glow.w * 0.6 * (1.0 - smoothstep(4.0, CORE_GLOW_RADIUS, core_d)) * ao;
+		// Glow tops the light up to GLOW_CEILING at most, scaled whole so it keeps its color.
+		float room = max(GLOW_CEILING - max(light.r, max(light.g, light.b)), 0.0);
+		float peak = max(glow.r, max(glow.g, glow.b));
+		light += peak > room ? glow * (room / peak) : glow;
 	}
 	// Fire, acid, blasts and beams light their surroundings.
 	if (p.fire.x > 0.0) {

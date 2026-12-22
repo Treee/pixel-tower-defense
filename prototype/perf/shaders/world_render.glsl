@@ -49,22 +49,23 @@ bool blocks_sight(ivec2 q) {
 }
 #include "sight.glslinc"
 
-// Placement preview: brighten what the turret could hit (range changes with each pixel's
-// tier), darken what is within reach but hidden behind a hill.
+// Placement preview: what the turret could hit keeps its color (range changes with each pixel's
+// tier), everything else dims, and what is within reach but hidden behind a hill dims more.
+// It only ever darkens, so the lighting pass can't blow it out at night (user, 2026-12-22: it
+// used to brighten the reach, near white over a glowing base).
 vec3 preview_tint(vec3 col, ivec2 g) {
 	vec2 q = vec2(g) + 0.5;
 	float d = distance(q, p.preview_pos);
 	float factor = p.preview_mode == 3u ? 1.0 : high_ground_factor(height_at(ivec2(p.preview_pos)), height_at(g));
 	float range = p.preview_range * factor;
 	if (d > range) {
-		return col;
+		return col * 0.78;
 	}
 	bool seen = p.preview_mode != 1u || can_see(p.preview_pos, q, TARGET_HEIGHT);
 	if (!seen) {
-		return col * 0.55;
+		return col * 0.5;
 	}
-	vec3 lit = mix(col, vec3(1.0, 0.95, 0.7), 0.18);
-	return d > range - 1.0 ? mix(lit, vec3(1.0), 0.5) : lit; // Edge line.
+	return d > range - 1.0 ? mix(col, vec3(0.95, 0.9, 0.75), 0.35) : col; // Edge line.
 }
 
 // Ore glints: now and then an ore pixel, in rock or loose on the ground, twinkles for

@@ -64,13 +64,14 @@ func add(at: Vector2, amount: float) -> void:
 
 
 ## Lets [param seconds] of game time pass: noise spreads to the neighbouring cells and fades.
-## Spreading runs in steps that move at most a fifth of a cell's noise each, so it stays smooth
-## however long the call is. Nothing leaves over the map's edge.
+## Spreading runs in steps that move at most half a cell's noise each (every cell keeps at
+## least half its own, so it stays smooth and stable) however long the call is. Nothing leaves
+## over the map's edge.
 func step(seconds: float) -> void:
 	if seconds <= 0.0:
 		return
 	var share_total: float = spread * seconds
-	var steps: int = maxi(ceili(share_total / 0.2), 1)
+	var steps: int = maxi(ceili(share_total / 0.5), 1)
 	var share: float = share_total / steps # Per step, split between the four neighbours.
 	for s: int in steps:
 		_spread_once(share)
@@ -81,22 +82,22 @@ func step(seconds: float) -> void:
 
 func _spread_once(share: float) -> void:
 	var quarter: float = share * 0.25
+	# Each edge between two neighbours moves up to a quarter share from the louder to the quieter
+	# one, as freely as the rock between them lets it; worked out once per edge and given to
+	# both sides (the same both ways, so nothing is lost).
+	_next = _noise.duplicate()
+	var last: int = _size - 1
 	for y: int in _size:
-		for x: int in _size:
-			var i: int = y * _size + x
-			var own: float = _noise[i]
-			# Each neighbour that exists sends up to a quarter share in and takes as much out, as
-			# freely as the rock between them lets it (the same both ways, so nothing is lost).
-			var total: float = own
-			if x > 0:
-				total += (_noise[i - 1] - own) * quarter * _carry_right[i - 1]
-			if x < _size - 1:
-				total += (_noise[i + 1] - own) * quarter * _carry_right[i]
-			if y > 0:
-				total += (_noise[i - _size] - own) * quarter * _carry_down[i - _size]
-			if y < _size - 1:
-				total += (_noise[i + _size] - own) * quarter * _carry_down[i]
-			_next[i] = total
+		var row: int = y * _size
+		for x: int in last:
+			var i: int = row + x
+			var flow: float = (_noise[i + 1] - _noise[i]) * quarter * _carry_right[i]
+			_next[i] += flow
+			_next[i + 1] -= flow
+	for i: int in last * _size:
+		var flow: float = (_noise[i + _size] - _noise[i]) * quarter * _carry_down[i]
+		_next[i] += flow
+		_next[i + _size] -= flow
 	var swap: PackedFloat32Array = _noise
 	_noise = _next
 	_next = swap

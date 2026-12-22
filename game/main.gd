@@ -145,7 +145,6 @@ func _ready() -> void:
 	gpu_world.link_range = buildings.link_range
 	gpu_world.tick_stats.connect(_on_tick_stats)
 	day_cycle.light_changed.connect(gpu_world.set_light)
-	day_cycle.light_changed.connect(_on_light_changed)
 	# The core in the player's color (Settings); changes show at once.
 	gpu_world.core_color = Preferences.core_color
 	Preferences.core_color_changed.connect(func(color: Color) -> void: gpu_world.core_color = color)
@@ -504,11 +503,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # A mouse event over a panel (upgrades, card, debug panel...): a scroll list at its end lets the
 # wheel through, and that shouldn't zoom the map. Keys zoom anywhere.
-# Links glow brighter at night.
-func _on_light_changed(_direction: Vector3, _light: Color, _ambient: Color, _glow: Color, night: float) -> void:
-	buildings.night_share = night
-
-
 func _mouse_over_ui(event: InputEvent) -> bool:
 	return event is InputEventMouse and get_viewport().gui_get_hovered_control() != null
 
@@ -846,7 +840,7 @@ func _on_surge_warned(seconds: float, count: int, angle: float) -> void:
 # listen to it; the overlay redraws while shown.
 func _step_noise(seconds: float) -> void:
 	var cost_start: int = Time.get_ticks_usec()
-	noise.update_openness(masks, ceili(noise.size() / 8.0)) # The whole grid every ~4 s.
+	noise.update_openness(masks, ceili(noise.size() / 16.0)) # The whole grid every ~8 s (~1 ms a call).
 	noise.step(seconds)
 	nest_director.listen(noise, seconds)
 	den_director.listen(noise, seconds)

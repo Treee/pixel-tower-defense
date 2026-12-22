@@ -82,9 +82,6 @@ signal element_changed(slot: int, element: int)
 @export_range(0.0, 1.0, 0.05) var link_glow: float = 0.35
 ## Widest halo, in world pixels, at full load.
 @export_range(0.5, 6.0, 0.25) var link_glow_width: float = 3.0
-## How dark it is (0 day, 1 night; main passes DayCycle's value): the halo is twice as
-## strong at night.
-var night_share: float = 0.0
 ## Minimum distance between building centers, in world pixels.
 @export var spacing: float = 6.0
 ## HP of wear one build power repairs.
@@ -1477,7 +1474,9 @@ func _draw_network() -> void:
 		if _relay_dark(link[0]) or _relay_dark(link[1]):
 			busy = -1.0
 		loads.append(busy)
-	var glow: float = link_glow * lerpf(0.5, 1.0, night_share)
+	# The same day and night: the links are drawn over the lit world, so a night boost piled up
+	# into a haze over a big network (user, 2026-12-22).
+	var glow: float = link_glow * 0.5
 	for i: int in links.size():
 		var flow: float = minf(loads[i] * 2.0, 1.0)
 		if flow <= 0.0 or glow <= 0.0:

@@ -126,6 +126,7 @@ func test_the_horde_follows_the_wave() -> void:
 func test_a_horde_brings_only_what_its_wave_allows() -> void:
 	# User, 2026-12-17: a den woken in wave 13 has no Fast, Tough or Sappers, like the waves.
 	var waves: WaveDirector = autofree(WaveDirector.new())
+	waves.multipixels = true # The wave rules alone (the single-pixel rule has its own test).
 	for wake_wave: int in [5, 13, 40]:
 		var director: DenDirector = _director(1)
 		director.waves = waves
@@ -155,6 +156,31 @@ func test_a_horde_brings_only_what_its_wave_allows() -> void:
 		else:
 			assert_eq(horde[0].affixes, wild.affixes, "late on, the den's own roll")
 		assert_eq(horde[0].count, 60, "shares unchanged")
+
+
+func test_with_multipixels_off_a_horde_is_single_pixels() -> void:
+	# User, 2026-12-22: the horde is single pixels; anything bigger is for bosses.
+	var waves: WaveDirector = autofree(WaveDirector.new())
+	waves.multipixels = false
+	var digger: EnemyVariant = EnemyVariant.new(EnemyCatalog.DIGGER, 40)
+	digger.element = ElementCatalog.FIRE
+	digger.size += 2
+	digger.affixes = EnemyVariant.FAST | EnemyVariant.TOUGH
+	var big: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL, 30)
+	var fast: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM, 30)
+	fast.affixes = EnemyVariant.FAST
+	fast.element = ElementCatalog.FROST
+	var boss: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL, 1)
+	boss.affixes = EnemyVariant.BOSS
+	boss.size = EnemyVariant.BOSS_BASE_SIZE
+	var now: EnemyVariant = waves.allowed_variant(digger, 40)
+	assert_true(GpuWorld.routes_to_horde(now), "a plain digger: a horde stack")
+	assert_eq(waves.allowed_variant(big, 40).kind, EnemyCatalog.SWARM, "no Multipixel kind")
+	var swarm: EnemyVariant = waves.allowed_variant(fast, 40)
+	assert_eq([swarm.affixes, swarm.element], [EnemyVariant.FAST, ElementCatalog.FROST], "1 px swarm keep their rolls")
+	var kept: EnemyVariant = waves.allowed_variant(boss, 40)
+	assert_eq(kept.kind, EnemyCatalog.MULTIPIXEL, "bosses keep their kind")
+	assert_gt(kept.size, EnemyVariant.new(EnemyCatalog.MULTIPIXEL).size, "and their bigger body")
 
 
 func test_pouring_eases_in_to_the_max_then_empties() -> void:
