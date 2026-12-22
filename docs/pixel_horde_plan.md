@@ -278,7 +278,7 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
   does the tunnel draw the plain swarm after them?).
 
 ## Phase E as built, part 3: flyers (2026-12-21)
-- **Kind 6** (`HordeLayer.KIND_FLYER`, `HK_FLYER`, `hflyer(cell)`), cap 64, pale teal (`FLYER_COLOR`).
+- **Kind 6** (`HordeLayer.KIND_FLYER`, `HK_FLYER`, `hflyer(cell)`), cap 64, rose pink (`FLYER_COLOR`; pale teal until 2026-12-21).
   `routes_to_horde` takes a plain flyer at its kind's size (2 px as an agent, one pixel in the horde);
   element flyers stay agents.
 - **Same cells, not an air layer of their own** (deviation from the plan line above): a second cell
@@ -317,7 +317,7 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
 - **Passes:** DAMAGE, PROPOSE, ACCEPT, APPLY dispatch with z = layer (`gl_GlobalInvocationID.z` sets
   the global `L`); SPAWN takes the layer from its kind (`hspawn_layer`: flyers air, diggers underground);
   a new SURFACE pass (z = 1) lifts hidden stacks onto the ground; RENDER is one pass over all layers
-  (air over ground over a hidden stack's tremor).
+  (air over ground over a hidden stack's bulge; the tremor was replaced by the bulge on 2026-12-21, `bulge_at`).
 - **Air:** `open_here` = `air_open`; the flyer-only rules in ACCEPT are gone (layers can't mix). The
   damage pass ignores the ground under a flock except a blast. A Sprayer shot marks the ground slice,
   a hit on a flock marks the air slice.

@@ -1,7 +1,7 @@
 class_name SandboxInput
 extends Node
-## World clicks for the debug sandbox tools: painting materials (map builder) and spawning
-## enemies where the player clicks (spawn controller). Sits after BuildController in the tree,
+## World clicks for the debug sandbox tools: painting materials (map builder), spawning
+## enemies where the player clicks and placing spawn points (spawn controller). Sits after BuildController in the tree,
 ## so it sees mouse input first (unhandled input runs from the last child up) and takes it
 ## while a tool is on. Only signals; main applies the paint and the spawns.
 
@@ -10,8 +10,11 @@ extends Node
 signal painted(cell: Vector2i, radius: int, material: int)
 ## The player clicked [param at] (world position) while click-to-spawn is on.
 signal spawn_clicked(at: Vector2)
+## The player left-clicked ([param add] true) or right-clicked [param at] while placing spawn
+## points: add a point there, or remove the nearest.
+signal point_clicked(at: Vector2, add: bool)
 
-enum Tool { NONE, PAINT, SPAWN }
+enum Tool { NONE, PAINT, SPAWN, POINTS }
 
 var tool: Tool = Tool.NONE
 ## Material for the left button; the right button paints [member erase_material].
@@ -30,6 +33,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if tool == Tool.SPAWN:
 		if event.is_action_pressed("place"):
 			spawn_clicked.emit(at)
+			get_viewport().set_input_as_handled()
+		return
+	if tool == Tool.POINTS:
+		if event.is_action_pressed("place") or event.is_action_pressed("cancel"):
+			point_clicked.emit(at, event.is_action_pressed("place"))
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("place") or event.is_action_pressed("cancel"):

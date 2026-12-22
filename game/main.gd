@@ -53,6 +53,7 @@ const RESOURCES_REFRESH: float = 0.25
 @onready var post_fx: CanvasLayer = $PostFx
 @onready var debug_panel: DebugPanel = $DebugPanel
 @onready var sandbox_input: SandboxInput = $SandboxInput
+@onready var spawn_points: SpawnPoints = $SpawnPoints
 @onready var nest_director: NestDirector = $NestDirector
 @onready var den_director: DenDirector = $DenDirector
 @onready var bot_player: BotPlayer = $BotPlayer
@@ -81,9 +82,13 @@ var _flow: ResourceFlow = ResourceFlow.new()
 var _forecast: WavePlan
 # Real seconds until the HUD's resource row is refreshed again.
 var _resources_refresh_left: float = 0.0
-# Debug sandbox tools in use: the paint brush, click-to-spawn.
+# Debug sandbox tools in use: the paint brush, click-to-spawn, placing spawn points.
 var _painting: bool = false
 var _click_spawning: bool = false
+var _placing_points: bool = false
+# Agent groups waiting for their spawn point: [variant, hp_scale, at]. One goes out per physics
+# tick, since GpuWorld spawns a tick's agents round a single spot.
+var _point_spawns: Array[Array] = []
 ## Where the fighting is (where enemies get hit): GpuWorld reports it, the bot reads it.
 var activity: ActivityMap
 ## Loose rubble and ore lying past the core's pickup (GpuWorld.drops_seen); no fading, each
@@ -156,6 +161,10 @@ func _ready() -> void:
 	debug_panel.spawn_tools.spawn_requested.connect(_on_spawn_requested)
 	debug_panel.spawn_tools.horde_spawn_requested.connect(_on_horde_spawn_requested)
 	debug_panel.spawn_tools.click_spawn_changed.connect(_on_click_spawn_changed)
+	debug_panel.spawn_tools.points_tool_changed.connect(_on_points_tool_changed)
+	debug_panel.spawn_tools.clear_points_requested.connect(spawn_points.clear)
+	spawn_points.changed.connect(debug_panel.spawn_tools.show_point_count)
+	sandbox_input.point_clicked.connect(_on_point_clicked)
 	debug_panel.spawn_tools.kill_all_requested.connect(gpu_world.kill_all)
 	sandbox_input.painted.connect(gpu_world.paint)
 	sandbox_input.spawn_clicked.connect(_on_spawn_clicked)
@@ -644,28 +653,67 @@ func _update_sandbox_tool() -> void:
 		sandbox_input.tool = SandboxInput.Tool.PAINT
 	elif _click_spawning:
 		sandbox_input.tool = SandboxInput.Tool.SPAWN
+	elif _placing_points:
+		sandbox_input.tool = SandboxInput.Tool.POINTS
 	else:
 		sandbox_input.tool = SandboxInput.Tool.NONE
 
 
+func _on_points_tool_changed(on: bool) -> void:
+	_placing_points = on
+	_update_sandbox_tool()
+
+
+func _on_point_clicked(at: Vector2, add: bool) -> void:
+	if add:
+		spawn_points.add(at)
+	else:
+		spawn_points.remove_near(at)
+
+
 func _on_spawn_requested(variant: EnemyVariant, level: int, where: int) -> void:
-	gpu_world.spawn_custom(variant, wave_director.plan_for(level).hp_scale, variant.count, SpawnTools.spawn_mode(where), Vector2.ZERO)
+	var hp_scale: float = wave_director.plan_for(level).hp_scale
+	if where == SpawnTools.WHERE_POINTS:
+		for at: Vector2 in spawn_points.points:
+			_point_spawns.append([variant, hp_scale, at])
+		return
+	gpu_world.spawn_custom(variant, hp_scale, variant.count, SpawnTools.spawn_mode(where), Vector2.ZERO)
 
 
-# Pixel horde spawns (debug): at every known nest and den (open ones first), or at the core's
-# edge of the map when none is placed yet.
-func _on_horde_spawn_requested(count: int, kind: int, _where: int) -> void:
+func _physics_process(_delta: float) -> void:
+	if not _point_spawns.is_empty():
+		var next: Array = _point_spawns.pop_front()
+		var variant: EnemyVariant = next[0]
+		gpu_world.spawn_custom(variant, next[1], variant.count, GpuWorld.SpawnMode.POINT, next[2])
+
+
+# Pixel horde spawns (debug): the whole group at each spawn point, else split over every known
+# nest and den (open ones first), or at the core's edge of the map when none is placed yet.
+func _on_horde_spawn_requested(variant: EnemyVariant, level: int, where: int) -> void:
+	var kind: int = _load_horde_kind(variant, level)
+	if where == SpawnTools.WHERE_POINTS:
+		for at: Vector2 in spawn_points.points:
+			gpu_world.spawn_horde(at, variant.count, kind)
+		return
 	var spots: Array[Vector2] = gpu_world.structure_positions.values()
 	if spots.is_empty():
 		spots = [Vector2(gpu_world.world_size * 0.5, gpu_world.world_size * 0.15)]
 	for spot: Vector2 in spots:
-		gpu_world.spawn_horde(spot, ceili(count / float(spots.size())), kind)
+		gpu_world.spawn_horde(spot, ceili(variant.count / float(spots.size())), kind)
+
+
+# The horde kind [param variant] goes out as, loaded with it at wave [param level]'s toughness
+# (until the next wave loads its own).
+func _load_horde_kind(variant: EnemyVariant, level: int) -> int:
+	var kind: int = HordeLayer.kind_for(variant)
+	gpu_world.set_horde_kind(kind, variant, wave_director.plan_for(level).hp_scale)
+	return kind
 
 
 func _on_spawn_clicked(at: Vector2) -> void:
 	if debug_panel.spawn_tools.as_horde():
 		var group: EnemyVariant = debug_panel.spawn_tools.variant()
-		gpu_world.spawn_horde(at, group.count, HordeLayer.kind_for(group))
+		gpu_world.spawn_horde(at, group.count, _load_horde_kind(group, group.level))
 		return
 	var variant: EnemyVariant = debug_panel.spawn_tools.variant()
 	gpu_world.spawn_custom(variant, wave_director.plan_for(variant.level).hp_scale, variant.count, GpuWorld.SpawnMode.POINT, at)

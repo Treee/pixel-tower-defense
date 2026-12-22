@@ -35,7 +35,7 @@
 // and tunnel hidden down the diggers' field through anything but bedrock, out of every turret's
 // reach; near a standing building or the core they SURFACE onto the ground (breaking the rock there
 // quietly) and dig on as ground diggers. RENDER draws all layers in one go, the air on top, and
-// shows a hidden stack only as a faint tremor on seen ground.
+// shows a hidden stack only as a bulge in the seen ground over it (bulge_at).
 #include "common.glslinc"
 #include "turret_common.glslinc"
 #include "horde_common.glslinc"
@@ -60,7 +60,7 @@ const ivec2 DIRS[8] = ivec2[8](ivec2(1, 0), ivec2(1, 1), ivec2(0, 1), ivec2(-1, 
 // The ground: read for moves, written by DAMAGE (kills drop their rubble as piles).
 layout(set = 0, binding = 0, r32ui) uniform restrict uimage2D world;
 layout(set = 0, binding = 1, r32f) uniform restrict readonly image2D dist;
-layout(set = 0, binding = 2, rgba8) uniform restrict writeonly image2D color_out;
+layout(set = 0, binding = 2, rgba8) uniform restrict image2D color_out; // Read too: the bulge shades the ground.
 layout(set = 0, binding = 3, rg32f) uniform restrict readonly image2D height;
 // Fog of war: bit 0 ground visible. Stacks out of sight aren't drawn.
 layout(set = 0, binding = 4, r32ui) uniform restrict readonly uimage2D vis;
@@ -181,10 +181,10 @@ const float FLY_SHARE = 0.5;
 const float FLY_BUZZ = 1.4;
 const float FLY_FLOCK = 1.2;
 
-// Hidden diggers: the chance an underground stack moves on a tick (about half a walker's pace),
-// and when it surfaces: within SURFACE_REACH px of a standing building, or SURFACE_CORE px of the
-// core along the diggers' field.
-const float UNDER_MOVE_CHANCE = 0.3;
+// Hidden diggers: the chance an underground stack moves on a tick (user, 2026-12-21: slow, so the
+// bulge over them can be seen coming; was 0.3), and when it surfaces: within SURFACE_REACH px of
+// a standing building, or SURFACE_CORE px of the core along the diggers' field.
+const float UNDER_MOVE_CHANCE = 0.1;
 const float SURFACE_REACH = 9.0;
 const float SURFACE_CORE = 24.0;
 
@@ -1092,12 +1092,83 @@ vec3 kind_color(uint kind) {
 // pixel shows bodies jostling, a grain that changes a few times a second and gets busier with
 // the count, and dark gaps where a sparse stack shows the ground between bodies; the crowd's
 // edge is outlined dark. Both hidden under fog.
-// A hidden stack's tremor: how often a seen ground pixel over one flickers dusty, from a lone
-// digger to a full stack.
-const float TREMOR_CHANCE = 0.06;
+// Hidden diggers raise the ground over them like a burrowing worm (user, 2026-12-21): a mound
+// round each stack, BULGE_MIN px across for a lone digger up to BULGE_MAX for a full stack,
+// lit from the top left (bright side, shadowed side), breathing slowly, with crumbs at its rim.
+const float BULGE_MIN = 3.5;
+const float BULGE_MAX = 6.0;
+const int BULGE_REACH = 6; // ceil(BULGE_MAX): how far a pixel looks for a stack under it.
+const float BULGE_LIGHT = 0.6; // Brightening on the lit flank (and darkening on the far one).
+const float BULGE_GLOSS = 0.09; // Light added on the lit flank, so mounds show on dark ground too.
+const float BULGE_RIM = 0.78; // The disturbed soil ring at a mound's foot is this dark.
+const float BULGE_CRUMBS = 0.12; // Chance a rim pixel shows a dark crumb, changing a few times a second.
+
+// How the mound over hidden stacks changes pixel [param c]: x multiplies its color, y adds light
+// ((1, 0) = no mound). Reads the underground layer only where its targeting bins hold diggers, so
+// empty land costs a few reads.
+vec2 bulge_at(ivec2 c) {
+	uint side = horde_bins_side(p.world_size);
+	uint base = horde_bins_base(p.world_size, HL_UNDER);
+	ivec2 lo = max(c - BULGE_REACH, ivec2(0)) / int(HORDE_BIN);
+	ivec2 hi = min(c + BULGE_REACH, p.world_size - 1) / int(HORDE_BIN);
+	uint near = 0u;
+	for (int by = lo.y; by <= hi.y; by++) {
+		for (int bx = lo.x; bx <= hi.x; bx++) {
+			near += horde_bins[base + uint(by) * side + uint(bx)];
+		}
+	}
+	if (near == 0u) {
+		return vec2(1.0, 0.0);
+	}
+	const vec2 LIGHT = vec2(-0.7071, -0.7071); // Toward the light: up and left.
+	float best = 0.0; // The highest mound over c wins the pixel.
+	float shade = 1.0;
+	float gloss = 0.0;
+	float rim = 0.0;
+	for (int dy = -BULGE_REACH; dy <= BULGE_REACH; dy++) {
+		for (int dx = -BULGE_REACH; dx <= BULGE_REACH; dx++) {
+			ivec2 s = c + ivec2(dx, dy);
+			if (!in_map(s)) {
+				continue;
+			}
+			uint cell = cells[cidx_in(s, HL_UNDER)];
+			uint n = count_of(cell);
+			if (n == 0u) {
+				continue;
+			}
+			float level = float(n) / float(cap_of(group_of(cell)));
+			uint seed = uint(s.x) * 7919u + uint(s.y) * 104729u;
+			float breath = 0.9 + 0.1 * sin(float(p.frame) * 0.12 + float(seed % 628u) * 0.01);
+			float radius = mix(BULGE_MIN, BULGE_MAX, level) * breath;
+			vec2 off = vec2(-dx, -dy); // From the stack to c.
+			float d = length(off);
+			if (d > radius) {
+				continue;
+			}
+			float h = 1.0 - (d / radius) * (d / radius);
+			if (h <= best) {
+				continue;
+			}
+			best = h;
+			float facing = d > 0.0 ? dot(off / d, LIGHT) * (d / radius) : 0.0;
+			shade = 1.0 + 0.15 * h + BULGE_LIGHT * facing * (1.0 - 0.5 * h);
+			gloss = BULGE_GLOSS * max(facing, 0.0) + BULGE_GLOSS * 0.4 * h;
+			rim = d / radius;
+		}
+	}
+	if (best > 0.0 && rim > 0.75) {
+		shade *= BULGE_RIM;
+		gloss *= 0.5;
+		uint beat = p.frame / 6u;
+		if (rand01(hash3(uint(c.x) + uint(c.y) * 65536u, beat, 0x77u)) < BULGE_CRUMBS) {
+			shade *= 0.6;
+		}
+	}
+	return vec2(shade, gloss);
+}
 
 // One pass for every layer, so the topmost wins the pixel: the air over the ground, the ground over
-// a hidden stack's tremor.
+// the bulge of hidden stacks.
 void render(ivec2 c) {
 	uint seen = imageLoad(vis, c).r;
 	uint layer = HL_UNDER + 1u;
@@ -1106,12 +1177,12 @@ void render(ivec2 c) {
 		layer = HL_AIR;
 	} else if ((seen & 1u) != 0u && count_of(cells[cidx_in(c, HL_GROUND)]) > 0u) {
 		layer = HL_GROUND;
-	} else if ((seen & 1u) != 0u && count_of(cells[cidx_in(c, HL_UNDER)]) > 0u) {
-		// Hidden diggers: now and then the ground over them shakes a little dust loose.
-		uint under = cells[cidx_in(c, HL_UNDER)];
-		float level = float(count_of(under)) / float(cap_of(group_of(under)));
-		if (rand_at(c, 24u) < TREMOR_CHANCE * (0.5 + level)) {
-			imageStore(color_out, c, vec4(vec3(0.42, 0.36, 0.3) * (0.8 + 0.4 * rand_at(c, 25u)), TAG_UNIT));
+	} else if ((seen & 1u) != 0u) {
+		// Hidden diggers: the ground (or rock) bulges over them; it keeps its own tag for lighting.
+		vec2 bulge = bulge_at(c);
+		if (bulge != vec2(1.0, 0.0)) {
+			vec4 ground = imageLoad(color_out, c);
+			imageStore(color_out, c, vec4(clamp(ground.rgb * bulge.x + bulge.y, 0.0, 1.0), ground.a));
 		}
 		return;
 	}

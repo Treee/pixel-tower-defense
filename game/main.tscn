@@ -6,6 +6,7 @@
 [ext_resource type="Resource" path="res://game/data/cave_terrain.tres" id="3_tv0fx"]
 [ext_resource type="Script" uid="uid://b3a6ypw6wlhv2" path="res://game/buildings.gd" id="3_xkbyp"]
 [ext_resource type="Script" uid="uid://corsib4kpay05" path="res://game/wave_director.gd" id="4_waves"]
+[ext_resource type="Script" uid="uid://bjx4ahpxqo5wo" path="res://game/tools/spawn_points.gd" id="5_017dk"]
 [ext_resource type="Script" uid="uid://dpil4u48dwwgk" path="res://game/build_controller.gd" id="5_build"]
 [ext_resource type="PackedScene" uid="uid://b60m8bvnblsl4" path="res://game/ui/hud.tscn" id="6_hud"]
 [ext_resource type="PackedScene" path="res://game/ui/debug_overlay.tscn" id="7_debug"]
@@ -62,6 +63,9 @@ centered = false
 
 [node name="Buildings" type="Node2D" parent="." unique_id=1423732211]
 script = ExtResource("3_xkbyp")
+
+[node name="SpawnPoints" type="Node2D" parent="." unique_id=1636218219]
+script = ExtResource("5_017dk")
 
 [node name="BuildController" type="Node2D" parent="." unique_id=1122845175]
 script = ExtResource("5_build")

@@ -1813,7 +1813,7 @@ func _gpu_frame(tick: TickInput) -> void:
 	if _horde != null:
 		if tick.regenerate or tick.kill_all or tick.world_load.size() == 2:
 			_horde.clear()
-		_horde.clear_stats()
+		_horde.clear_stats(not tick.view_only)
 		for kind: int in tick.horde_kinds:
 			_horde.set_kind(kind, tick.horde_kinds[kind])
 	if tick.kill_all:

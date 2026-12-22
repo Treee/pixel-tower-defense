@@ -64,8 +64,8 @@ const DIGGER_CAP: int = 16
 const FLYER_CAP: int = 64
 ## Diggers' color: violet, apart from the brown rock they dig in and the element colors.
 const DIGGER_COLOR: Color = Color(0.72, 0.42, 1.0)
-## Flyers' color: a pale teal, apart from the element colors and the grey walkers below them.
-const FLYER_COLOR: Color = Color(0.45, 0.95, 0.85)
+## Flyers' color: rose pink (user, 2026-12-21: the old pale teal sat too close to the core and the walkers).
+const FLYER_COLOR: Color = Color(1.0, 0.45, 0.68)
 ## Ground status words per pixel (HORDE_STATUS_WORDS): status k is byte k % 4 of word k / 4, in
 ## ticks; word 1 bytes 2-3 hold a push.
 const STATUS_WORDS: int = 2
@@ -259,12 +259,14 @@ func _debug_edit_status(area: Rect2i, edit: Callable) -> void:
 		_rd.buffer_update(_status, offset, bytes.size(), bytes)
 
 
-## Render thread, outside a compute list: zeroes this tick's counters and the targeting bins
-## (refilled by the apply pass; empty when the passes don't run).
-func clear_stats() -> void:
+## Render thread, outside a compute list: zeroes this tick's counters and, with
+## [param bins], the targeting bins (refilled by the apply pass; empty when the passes don't run).
+## Paused frames keep the bins: nothing moves, and the render pass finds hidden diggers by them.
+func clear_stats(bins: bool = true) -> void:
 	if is_ready():
 		_rd.buffer_clear(_stats, 0, (STATS_WORDS + MAX_SPAWN_RINGS) * 4)
-		_rd.buffer_clear(_bins, 0, bin_words(_size) * 4)
+		if bins:
+			_rd.buffer_clear(_bins, 0, bin_words(_size) * 4)
 
 
 ## Render thread: records one tick into [param list]. [param spawns] holds at most
