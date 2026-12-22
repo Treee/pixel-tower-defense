@@ -191,6 +191,41 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
   likely the shockwave packing stacks to the cap where the next blast lands. Statuses only tick
   while the horde passes run (no stacks alive = timers wait).
 
+## Phase D as built (2026-12-21)
+- **Routing in GpuWorld** (`routes_to_horde`): plain Swarm (1 px, no element, no affix, not still,
+  no essence) goes into the horde; everything else stays agents (element Swarm until phase E).
+  `queue_spawns` (waves, stream) splits a slot's count over the current sites' nests (each must
+  be placed and open; else the share falls back to agents, as on the old open maps), or puts it at
+  `spawn_at` in SpawnMode.POINT. `queue_den_spawns` sends it round the group's den
+  (`_den_of_group`). `spawn_custom` (sandbox, scenario `spawn`) stays agents: the Spawns tab's
+  "Pixel horde" box and `ScenarioTest.spawn_horde(count, offset)` give stacks.
+- **Spawn rings** (`HordeLayer.SpawnRing`, `MODE_SPAWN_AREA` + `MODE_SPAWN`): a ring just outside
+  the structure's body (inner = size / 2 + 1, at least `HORDE_NEST_RING` 5 px wide, wider for big
+  batches, `ring_radius`). A counting pass first counts the ring's open pixels (per-ring counters
+  after the stats words, at most `MAX_SPAWN_RINGS` 32 a tick, the rest wait), so rock in the ring
+  doesn't swallow enemies. Batches for one spot in one tick share a ring.
+- **Kind 0 is the wave's plain Swarm** (its level for the hover); den Swarm uses it too (dens wake
+  at the wave's HP scale, so the HP matches within a few levels).
+- **Alive**: `tick_stats` alive = agents + `horde_alive`, so the wave director waits on stacks
+  too; `GpuWorld.agents_alive()` gives agents alone. Destroyed structures leave
+  `structure_positions`.
+- **Hover**: probe.glsl finds the nearest seen stack within 4 px (words 23-25: cell, pixel, ground
+  statuses); `ProbeResult.stack`; `WorldText.stack` ("Swarm ×37 · Lv 3", HP each and in the stack,
+  top one's wound, statuses). Order: nest, agent, stack, den, ground. Stacks can't be followed
+  (no card).
+- **Bullets hit stacks beside the path** too (the path pixel and its 4 neighbors): a lone pixel
+  moved while the bullet flew, and a gun killed 3 of 5 lone stragglers.
+- **Bug fixed**: the occupancy, vis, sight and memory textures were made without data; the next
+  game in a process (scenario runs) read the last one's buildings, and the horde stood still
+  pressing on phantom buildings. Cleared once at creation.
+- **Rename**: `EnemyCatalog.MEDIUM` → `MULTIPIXEL` ("Multipixel").
+- Tests: GUT 370 (probe stack decode, stack text, routing rule, ring radius); horde scenarios 12
+  (+3: a wave's Swarm pours out of its nest as stacks while multipixels stay agents, 398 of 400;
+  horde counts as alive for the waves; a den's Swarm pours out round it, 295 of 300); combat
+  scenarios now fight horde Swarm. Full run 56/57: the known flaky burning-ground test.
+- MCP bot check (cave world, Greedy, 3x, to W8): burrow 0 opened, 566 Swarm came out as stacks,
+  565 killed at the mouth by the bot's turrets, none at the core; no errors.
+
 ## Risks
 - GPU cost at 1024²: the prototype ran 0.47 ms a tick at 512². Expect about 2 ms at 1024² before
   tiles are skipped. If it runs over, skip 32 px tiles with no stacks (an active-tile list built

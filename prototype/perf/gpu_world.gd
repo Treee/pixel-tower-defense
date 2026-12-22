@@ -156,6 +156,9 @@ const VF_NEST: int = 4
 const NEST_COLOR: Color = Color(0.55, 0.22, 0.5)
 const DEN_COLOR: Color = Color(0.42, 0.3, 0.22)
 const DEN_EMPTY_COLOR: Color = Color(0.3, 0.28, 0.27)
+## How wide the ring round a nest or den is that its horde enemies pour out into (NEST_RING in
+## agents.glsl), in px.
+const HORDE_NEST_RING: float = 5.0
 ## Sim ticks between ammo readbacks.
 const AMMO_READ_TICKS: int = 6
 ## Most sim ticks one physics frame may run (3x game speed needs 3).
@@ -464,7 +467,11 @@ var _horde: HordeLayer = null # Render thread (made in _init_gpu when pixel_hord
 # while the horde is off.
 var _horde_buffers: HordeLayer = null
 var _horde_kind_uploads: Dictionary[int, PackedByteArray] = {}
-var _horde_spawns: Array[Vector4] = []
+var _horde_spawns: Array[HordeLayer.SpawnRing] = []
+# Den horde groups' dens (group -> den index), for routing their swarm into the horde.
+var _den_of_group: Dictionary[int, int] = {}
+# What each horde kind holds, for the hover text: kind -> [EnemyVariant, hp_scale].
+var _horde_kind_variants: Dictionary[int, Array] = {}
 var _horde_grace: int = 0 # Ticks the horde passes run on after a spawn whatever alive says.
 ## Nests' and dens' positions by structure slot, as the GPU placed them.
 var structure_positions: Dictionary[int, Vector2] = {}
@@ -639,7 +646,7 @@ class TickInput:
 	var bullets: bool
 	var clear_bullets: bool
 	var horde: bool # Run (or draw) the pixel horde this tick.
-	var horde_spawns: Array[Vector4]
+	var horde_spawns: Array[HordeLayer.SpawnRing]
 	var horde_settings: HordeLayer.Settings
 	var horde_kinds: Dictionary[int, PackedByteArray]
 
@@ -718,8 +725,9 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		if view_only:
 			tick.horde = horde_alive > 0 or _horde_grace > 0
 		else:
-			tick.horde_spawns = _horde_spawns
-			_horde_spawns = []
+			# A tick takes MAX_SPAWN_RINGS rings; the rest wait for the next one.
+			tick.horde_spawns = _horde_spawns.slice(0, HordeLayer.MAX_SPAWN_RINGS)
+			_horde_spawns = _horde_spawns.slice(HordeLayer.MAX_SPAWN_RINGS)
 			if not tick.horde_spawns.is_empty():
 				_horde_grace = HordeLayer.SPAWN_GRACE_TICKS
 			tick.horde = horde_alive > 0 or _horde_grace > 0
@@ -911,9 +919,14 @@ func mark(cells: Rect2i, on: bool) -> void:
 
 ## Lets more dead agents respawn at the map edges (when not auto-respawning): [param counts]
 ## holds how many of each EnemyCatalog kind.
+## Plain Swarm goes into the pixel horde instead (see [method routes_to_horde]), round the
+## wave's site nests (or [member spawn_at] in SpawnMode.POINT).
 func queue_spawns(counts: Array[int]) -> void:
 	for index: int in mini(counts.size(), VARIANTS_PER_WAVE):
-		_pending_spawns[_variant_base + index] += counts[index]
+		var slot: int = _variant_base + index
+		if counts[index] > 0 and _slot_goes_to_horde(slot) and _spawn_wave_horde(counts[index]):
+			continue
+		_pending_spawns[slot] += counts[index]
 
 
 ## Loads a wave's enemy variants into the table: [param counts] in queue_spawns then index
@@ -927,7 +940,12 @@ func set_variants(variants: Array[EnemyVariant], hp_scale: float, wave: int) -> 
 	for index: int in mini(variants.size(), VARIANTS_PER_WAVE):
 		_variant_uploads[_variant_base + index] = _variant_bytes(variants[index], hp_scale)
 		_slot_variants[_variant_base + index] = [variants[index], hp_scale]
-	set_horde_kind(HordeLayer.KIND_PLAIN, EnemyVariant.new(EnemyCatalog.SWARM), hp_scale)
+	# The plain kind is the wave's plain Swarm (named by its level in the hover).
+	var plain: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	for variant: EnemyVariant in variants:
+		if routes_to_horde(variant):
+			plain = variant
+	set_horde_kind(HordeLayer.KIND_PLAIN, plain, hp_scale)
 
 
 ## Where the wave's enemies spawn from now on: up to 3 directions from the core (radians,
@@ -971,18 +989,87 @@ func set_den_state(index: int, hp: float, size: int, worth: float, awake: bool, 
 func set_den_horde(group: int, variants: Array[EnemyVariant], hp_scale: float, den_index: int) -> void:
 	if group < 0 or group >= DEN_GROUPS:
 		return
+	_den_of_group[group] = den_index
 	for i: int in mini(variants.size(), DEN_GROUP_SIZE):
 		_variant_uploads[WAVE_SLOTS + group * DEN_GROUP_SIZE + i] = _variant_bytes(variants[i], hp_scale,
 			NEST_SLOTS + den_index + 1)
 		_slot_variants[WAVE_SLOTS + group * DEN_GROUP_SIZE + i] = [variants[i], hp_scale]
 
 
-## Spawns [param counts] (one per variant of horde group [param group]) around its den.
+## Spawns [param counts] (one per variant of horde group [param group]) around its den; plain
+## Swarm pours out into the pixel horde.
 func queue_den_spawns(group: int, counts: Array[int]) -> void:
 	if group < 0 or group >= DEN_GROUPS:
 		return
 	for i: int in mini(counts.size(), DEN_GROUP_SIZE):
-		_pending_spawns[WAVE_SLOTS + group * DEN_GROUP_SIZE + i] += counts[i]
+		var slot: int = WAVE_SLOTS + group * DEN_GROUP_SIZE + i
+		if counts[i] > 0 and _slot_goes_to_horde(slot) and _den_of_group.has(group) \
+				and _spawn_round_structure(NEST_SLOTS + _den_of_group[group], counts[i]):
+			continue
+		_pending_spawns[slot] += counts[i]
+
+
+## Whether [param variant] comes as pixel horde stacks rather than agents (phase D): plain
+## Swarm, 1 px, no element or affix, not a still test target. Element kinds follow in phase E.
+static func routes_to_horde(variant: EnemyVariant) -> bool:
+	return variant != null and variant.kind == EnemyCatalog.SWARM \
+		and variant.size == EnemyCatalog.SIZES[EnemyCatalog.SWARM] \
+		and variant.element == ElementCatalog.NONE and variant.affixes == 0 \
+		and not variant.still and variant.essence == 0
+
+
+func _slot_goes_to_horde(slot: int) -> bool:
+	return pixel_horde and not auto_respawn and _slot_variants.has(slot) and routes_to_horde(_slot_variants[slot][0])
+
+
+# A wave's horde share: split over the current sites' nests (each must stand and be open), or
+# round spawn_at in SpawnMode.POINT. False = no spot known (map edges, sites without a nest):
+# the caller spawns agents, which find their own spots.
+func _spawn_wave_horde(count: int) -> bool:
+	if spawn_mode == SpawnMode.POINT:
+		spawn_horde(spawn_at, count)
+		return true
+	if spawn_mode != SpawnMode.SITES or spawn_sites.is_empty():
+		return false
+	var nests: Array[int] = []
+	for i: int in spawn_sites.size():
+		var slot: int = ((_site_nests >> (8 * i)) & 0xFF) - 1
+		if slot < 0 or not _structure_spawns(slot):
+			return false
+		nests.append(slot)
+	# Even shares; the remainder goes to sites picked at random.
+	var share: int = floori(count / float(nests.size()))
+	var extra: int = count - share * nests.size()
+	for i: int in nests.size():
+		var n: int = share + (1 if randi_range(0, nests.size() - 1 - i) < extra else 0)
+		extra -= n - share
+		if n > 0:
+			_spawn_round_structure(nests[i], n)
+	return true
+
+
+# Whether enemies can pour out round structure [param slot]: placed, standing and open.
+func _structure_spawns(slot: int) -> bool:
+	return structure_positions.has(slot) and open_structures & (1 << slot) != 0
+
+
+# Queues [param count] horde enemies in a ring round structure [param slot] (just outside its
+# body, NEST_RING wide like agents spawn; wider for a big batch); false if it can't spawn.
+func _spawn_round_structure(slot: int, count: int) -> bool:
+	if not pixel_horde or not _structure_spawns(slot):
+		return false
+	var size: int = _structure_records[slot].decode_u32(12) & 0xFF if _structure_records.has(slot) else 4
+	var inner: float = size * 0.5 + 1.0
+	var at: Vector2 = structure_positions[slot]
+	# Batches for the same spot in one tick share a ring.
+	for ring: HordeLayer.SpawnRing in _horde_spawns:
+		if ring.at == at:
+			ring.count += count
+			ring.radius = HordeLayer.ring_radius(inner, HORDE_NEST_RING, ring.count, horde_max_stack)
+			return true
+	_horde_spawns.append(HordeLayer.SpawnRing.new(at,
+		HordeLayer.ring_radius(inner, HORDE_NEST_RING, count, horde_max_stack), inner, count))
+	return true
 
 
 ## Spawns den [param index]'s [param boss] (at [param hp_scale]) around it, in the den's own
@@ -1024,7 +1111,7 @@ func _place_in_pockets(tick: TickInput) -> void:
 		bytes.encode_float(4, at.y)
 		bytes.encode_float(8, hp) # dir.x: the max HP it was built with (see run_nest).
 		bytes.encode_float(16, hp)
-		bytes.encode_u32(20, EnemyCatalog.MEDIUM)
+		bytes.encode_u32(20, EnemyCatalog.MULTIPIXEL)
 		bytes.encode_u32(24, hash([world_seed, slot]))
 		bytes.encode_u32(28, VARIANT_SLOTS + slot)
 		tick.structure_writes[slot] = bytes
@@ -1068,13 +1155,18 @@ func _set_alive(alive: int) -> void:
 	_alive = alive
 
 
-## An enemy building's variant record: a medium-kind body (ground turrets target it) that never
+## Living agents at the last stats readback (without the pixel horde: see [member horde_alive]).
+func agents_alive() -> int:
+	return _alive
+
+
+## An enemy building's variant record: a multipixel-kind body (ground turrets target it) that never
 ## moves, takes full damage of every type and never reaches the core; [param flags] are VF_*.
 static func structure_bytes(hp: float, size: int, worth: float, flags: int, color: Color) -> PackedByteArray:
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(VARIANT_BYTES)
 	bytes.encode_float(0, hp)
-	bytes.encode_u32(8, EnemyCatalog.MEDIUM)
+	bytes.encode_u32(8, EnemyCatalog.MULTIPIXEL)
 	bytes.encode_u32(12, clampi(size, 1, 255) | (flags << 16))
 	for i: int in 4:
 		bytes.encode_float(16 + i * 4, 1.0)
@@ -1128,13 +1220,24 @@ func kill_all() -> void:
 ## disk grows with the count, about half full). Needs pixel_horde.
 func spawn_horde(at: Vector2, count: int) -> void:
 	if pixel_horde and count > 0:
-		_horde_spawns.append(Vector4(at.x, at.y, HordeLayer.spawn_radius(count, horde_max_stack), count))
+		_horde_spawns.append(HordeLayer.SpawnRing.new(at, HordeLayer.spawn_radius(count, horde_max_stack), 0.0, count))
 
 
 ## Pixel horde: horde kind [param kind] (HordeLayer.KIND_PLAIN until phase E) takes
 ## [param variant]'s HP, resists, worth, core damage and bite at [param hp_scale].
 func set_horde_kind(kind: int, variant: EnemyVariant, hp_scale: float) -> void:
 	_horde_kind_uploads[kind] = HordeLayer.kind_bytes(variant, hp_scale)
+	_horde_kind_variants[kind] = [variant, hp_scale]
+
+
+## What horde kind [param kind] holds now (for hover texts), or null.
+func horde_kind_variant(kind: int) -> EnemyVariant:
+	return _horde_kind_variants[kind][0] if _horde_kind_variants.has(kind) else null
+
+
+## The wave HP scale horde kind [param kind] was loaded with (1.0 if unknown).
+func horde_kind_hp_scale(kind: int) -> float:
+	return _horde_kind_variants[kind][1] if _horde_kind_variants.has(kind) else 1.0
 
 
 ## Debug (tests and playtests): the ground of [param area] gets horde status [param status]
@@ -1462,6 +1565,11 @@ func _init_gpu() -> void:
 		PackedByteArray())
 	_occupancy_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, storage | copy_both,
 		PackedByteArray())
+	# Made without data, these hold whatever the GPU memory last held (a freed world's buildings
+	# and sight, in tests running one game after another): clear them once. The occupancy image
+	# is otherwise only restamped when a building changes, so the horde saw phantom buildings.
+	for blank: RID in [_vis_tex, _vis_build_tex, _sight_tex, _memory_tex, _occupancy_tex]:
+		_rd.texture_clear(blank, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	_building_damage_buf = _zero_buffer(max_turrets * 4)
 	_status_buf = _zero_buffer(max_turrets * 8)
 
@@ -1548,14 +1656,15 @@ func _init_gpu() -> void:
 	probe_words[0] = -1 # All ones: no enemy found yet.
 	var probe_bytes: PackedByteArray = probe_words.to_byte_array()
 	_probe_buf = _rd.storage_buffer_create(probe_bytes.size(), probe_bytes)
-	_set_probe = _make_set(probe_shader, [_buffer(0, _agents_buf), _image(1, _world_tex), _image(2, _vis_tex),
-		_buffer(3, _probe_buf), _buffer(4, _variants_buf), _buffer(5, _agent_status_buf)])
 	_set_extract = _make_set(extract_shader, [_image(0, _world_tex), _buffer(7, _turrets_buf), _buffer(17, _status_buf),
 		_buffer(8, _stats_buf)])
 	_set_turret_init = _make_set(turret_init_shader, [_buffer(7, _turrets_buf)])
 	# The horde's buffers first: turrets and bullets hit it (horde_hit.glslinc).
 	_horde_buffers = HordeLayer.new()
 	_horde_buffers.make_buffers(_rd, world_size if pixel_horde else 0)
+	_set_probe = _make_set(probe_shader, [_buffer(0, _agents_buf), _image(1, _world_tex), _image(2, _vis_tex),
+		_buffer(3, _probe_buf), _buffer(4, _variants_buf), _buffer(5, _agent_status_buf),
+		_buffer(6, _horde_buffers.cells_rid()), _buffer(7, _horde_buffers.status_rid())])
 	var horde_hit: Array[RDUniform] = [_buffer(25, _horde_buffers.cells_rid()), _buffer(26, _horde_buffers.damage_rid()),
 		_buffer(27, _horde_buffers.kinds_rid()), _buffer(28, _horde_buffers.bins_rid()),
 		_buffer(29, _horde_buffers.status_rid())]
@@ -1763,7 +1872,7 @@ func _gpu_frame(tick: TickInput) -> void:
 		# Also while paused: the player looks at enemies and ground with the game stopped.
 		for stage: int in 2:
 			_dispatch(list, _p_probe, _set_probe, _push([ws, ws, tick.probe_at.x, tick.probe_at.y, probe_reach,
-				tick.agents, _structure_slots(), stage, tick.probe_follow, 0, 0, 0]),
+				tick.agents, _structure_slots(), stage, tick.probe_follow, int(pixel_horde), 0, 0]),
 				ceili(tick.agents / 256.0) if stage == 0 else 1, 1)
 	_rd.compute_list_end()
 	_rd.capture_timestamp(TIMESTAMP_END)
@@ -1949,7 +2058,7 @@ func _on_stats_read(data: PackedByteArray, with_rock: bool) -> void:
 	if with_rock:
 		_read_rock(data)
 	_set_alive.call_deferred(data.decode_u32(12))
-	tick_stats.emit.call_deferred(data.decode_u32(0), data.decode_u32(4), data.decode_u32(8), data.decode_u32(12),
+	_emit_tick_stats.call_deferred(data.decode_u32(0), data.decode_u32(4), data.decode_u32(8), data.decode_u32(12),
 		data.decode_u32(20), data.decode_u32(24))
 	_read_heat(data)
 	var hit: int = data.decode_u32(STAT_STRUCTURES_HIT * 4)
@@ -1970,6 +2079,12 @@ func _on_stats_read(data: PackedByteArray, with_rock: bool) -> void:
 		if placed_bits & (1 << slot):
 			placed[slot] = Vector2(data.decode_float(36 + slot * 8), data.decode_float(40 + slot * 8))
 	_on_nests_read.call_deferred(destroyed, placed)
+
+
+# Main thread: a tick's counters; "alive" counts the horde's enemies too (the wave director
+# waits on it).
+func _emit_tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: int, acid_ate: int) -> void:
+	tick_stats.emit(core_damage, kills, rubble, alive + horde_alive, ore, acid_ate)
 
 
 # Render thread: the heat cells that saw damage this tick, for enemies_hit.
@@ -2021,6 +2136,9 @@ func _on_nests_read(destroyed: int, placed: Dictionary[int, Vector2]) -> void:
 	for slot: int in placed:
 		_nest_requests.erase(slot)
 		structure_positions[slot] = placed[slot]
+	for slot: int in STRUCTURE_SLOTS:
+		if destroyed & (1 << slot) and not placed.has(slot):
+			structure_positions.erase(slot)
 	structures_reported.emit(destroyed, placed)
 
 

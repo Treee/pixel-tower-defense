@@ -17,8 +17,12 @@ const MODE_ACCEPT: int = 2
 const MODE_APPLY: int = 3
 const MODE_RENDER: int = 4
 const MODE_DAMAGE: int = 5
+const MODE_SPAWN_AREA: int = 6
 ## Counters per tick: alive, reached the core, spawned, killed.
 const STATS_WORDS: int = 4
+## Spawn rings one tick takes at most (each has an open pixel counter after the counters); more
+## wait for the next tick.
+const MAX_SPAWN_RINGS: int = 32
 ## Ticks the passes keep running after the last spawn before a zero "alive" count may stop
 ## them (the readback runs a frame or two behind).
 const SPAWN_GRACE_TICKS: int = 10
@@ -39,6 +43,21 @@ const PUSH_SHIFT: int = 16
 const PUSH_STRONG: int = 8
 ## Looks of the dense part (user, 2026-12-21: wants to see both before deciding).
 enum Look { SMOOTH, TEXTURED }
+
+## Enemies to add round a spot: a ring (a full disk when [member inner] is 0) whose open pixels
+## share [member count].
+class SpawnRing:
+	var at: Vector2
+	var radius: float
+	var inner: float
+	var count: int
+
+	func _init(center: Vector2, outer: float, inside: float, how_many: int) -> void:
+		at = center
+		radius = outer
+		inner = inside
+		count = how_many
+
 
 ## The knobs, copied into each tick's push (GpuWorld sets them from its exports).
 class Settings:
@@ -101,7 +120,7 @@ func make_buffers(rd: RenderingDevice, size: int) -> void:
 	_damage = _zero_buffer(pixels * 4)
 	_kinds = _zero_buffer(KINDS * KIND_BYTES)
 	_bins = _zero_buffer(maxi(bin_words(size), 4) * 4)
-	_stats = _zero_buffer(STATS_WORDS * 4)
+	_stats = _zero_buffer((STATS_WORDS + MAX_SPAWN_RINGS) * 4)
 	_status = _zero_buffer(pixels * STATUS_WORDS * 4)
 	_buffers = [_cells, _damage, _kinds, _bins, _stats, _status]
 
@@ -204,14 +223,14 @@ func _debug_edit_status(area: Rect2i, edit: Callable) -> void:
 ## (refilled by the apply pass; empty when the passes don't run).
 func clear_stats() -> void:
 	if is_ready():
-		_rd.buffer_clear(_stats, 0, STATS_WORDS * 4)
+		_rd.buffer_clear(_stats, 0, (STATS_WORDS + MAX_SPAWN_RINGS) * 4)
 		_rd.buffer_clear(_bins, 0, bin_words(_size) * 4)
 
 
-## Render thread: records one tick into [param list]. [param spawns] holds (x, y, radius, count)
-## disks; [param simulate] false (paused) only draws the stacks where they are.
+## Render thread: records one tick into [param list]. [param spawns] holds at most
+## MAX_SPAWN_RINGS rings; [param simulate] false (paused) only draws the stacks where they are.
 func record(list: int, settings: Settings, flow_size: int, cell_px: int, frame: int, dt: float,
-		buildings_block: bool, spawns: Array[Vector4], simulate: bool) -> void:
+		buildings_block: bool, spawns: Array[SpawnRing], simulate: bool) -> void:
 	if not is_ready():
 		return
 	var groups: int = ceili(_size / 8.0)
@@ -228,14 +247,19 @@ func record(list: int, settings: Settings, flow_size: int, cell_px: int, frame: 
 	if simulate:
 		# Last tick's hits become kills before anyone moves (the turrets aimed at these spots).
 		_dispatch(list, _with_mode(base, MODE_DAMAGE), groups, groups)
-		for disk: Vector4 in spawns:
-			var push: PackedByteArray = _with_mode(base, MODE_SPAWN)
-			push.encode_float(64, disk.x)
-			push.encode_float(68, disk.y)
-			push.encode_float(72, disk.z)
-			push.encode_s32(76, int(disk.w))
-			var side: int = ceili((disk.z * 2.0 + 2.0) / 8.0)
-			_dispatch(list, push, side, side)
+		# Each ring counts its open pixels, then shares its enemies over them.
+		for mode: int in [MODE_SPAWN_AREA, MODE_SPAWN]:
+			for slot: int in mini(spawns.size(), MAX_SPAWN_RINGS):
+				var ring: SpawnRing = spawns[slot]
+				var push: PackedByteArray = _with_mode(base, mode)
+				push.encode_float(64, ring.at.x)
+				push.encode_float(68, ring.at.y)
+				push.encode_float(72, ring.radius)
+				push.encode_s32(76, ring.count)
+				push.encode_float(84, ring.inner)
+				push.encode_s32(88, slot)
+				var side: int = ceili((ring.radius * 2.0 + 2.0) / 8.0)
+				_dispatch(list, push, side, side)
 		for mode: int in [MODE_PROPOSE, MODE_ACCEPT, MODE_APPLY]:
 			_dispatch(list, _with_mode(base, mode), groups, groups)
 	_dispatch(list, _with_mode(base, MODE_RENDER), groups, groups)
@@ -326,6 +350,13 @@ static func take_damage(cell: int, damage: float, hp: float) -> Vector2i:
 ## Radius of a spawn disk for [param count] enemies: about half full at [param max_stack].
 static func spawn_radius(count: int, max_stack: int) -> float:
 	return maxf(2.0, sqrt(count / (maxf(max_stack, 1.0) * 0.5) / PI))
+
+
+## Outer radius of a spawn ring from [param inner] for [param count] enemies: at least
+## [param least] wide, wider when the ring would be more than half full at [param max_stack].
+static func ring_radius(inner: float, least: float, count: int, max_stack: int) -> float:
+	var area: float = count / (maxf(max_stack, 1.0) * 0.5)
+	return maxf(inner + least, sqrt(inner * inner + area / PI))
 
 
 # --- Helpers -------------------------------------------------------------------

@@ -1,6 +1,7 @@
 extends ScenarioTest
 ## Fighting in a real game: turrets get ammo through the network and kill what comes, an
-## undefended core gets hurt, kills drop rubble. Elements and damage per hit are tested on
+## undefended core gets hurt, kills drop rubble. The enemies are pixel horde Swarm, as waves send
+## them (phase D). Elements and damage per hit are tested on
 ## still targets in test_target_scenarios.gd.
 
 const GUN_SPOT: Vector2 = Vector2(20, 0)
@@ -20,18 +21,26 @@ func _armed_gun() -> int:
 func test_a_gun_gets_ammo_and_kills_a_group() -> void:
 	await start_game()
 	await _armed_gun()
-	spawn(enemy(), 5, SPAWN_SPOT)
-	var all_dead: bool = await run_until(func() -> bool: return kills >= 5, 30.0)
-	assert_true(all_dead, "the gun killed all 5 (%d)" % kills)
+	spawn_horde(5, SPAWN_SPOT)
+	# The spawn shares 5 over a small ring by chance: count what came.
+	var all_dead: bool = await run_until(func() -> bool:
+		return world.horde_spawned_total > 0 and kills >= world.horde_spawned_total, 30.0)
+	assert_true(all_dead, "the gun killed all %d (%d)" % [world.horde_spawned_total, kills])
 	assert_eq(core_damage, 0, "none reached the core")
-	await run_for(3.0) # Their rubble lies where they died: in the hollow the core picks it up.
-	assert_gt(picked_rubble, 0, "kills dropped rubble the core picked up")
+	# Horde kills drop their rubble as piles where they die (out of the core's pickup reach
+	# here: transmitters gather them).
+	var lane: Rect2i = Rect2i(Vector2i(core_at) + Vector2i(0, -12), Vector2i(48, 24))
+	var piles: int = 0
+	for material: int in world.debug_materials(lane):
+		piles += 1 if material == PixelMaterial.RUBBLE else 0
+	assert_gt(piles, 0, "kills left rubble piles in the lane")
 
 
 func test_an_undefended_core_gets_hurt() -> void:
 	await start_game()
 	var full: int = run_state.core_hp
-	spawn(enemy(), 3, SPAWN_SPOT)
+	await run_for(0.5) # A spawn queued before the map is made would be cleared with it.
+	spawn_horde(6, SPAWN_SPOT)
 	var hurt: bool = await run_until(func() -> bool: return core_damage > 0, 30.0)
 	assert_true(hurt, "enemies reached the core")
 	assert_lt(run_state.core_hp, full, "the core lost HP (%d -> %d)" % [full, run_state.core_hp])

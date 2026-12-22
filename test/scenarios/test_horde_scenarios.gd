@@ -240,3 +240,81 @@ func test_shots_leave_statuses_and_pushes_on_horde_ground() -> void:
 		"the Sprayer pushes the stacks in its cone")
 	assert_true(await _leaves_on_horde(BuildingCatalog.MORTAR, ElementCatalog.NONE, "shock"),
 		"the Charge's blast stamps a shockwave")
+
+
+# --- Phase D: the swarm comes as the horde -------------------------------------------------
+
+# Waits for a placed nest with a path to the core (nest_director places them at the start);
+# its structure slot, or -1.
+func _open_nest() -> int:
+	var found: Array[int] = [-1]
+	await run_until(func() -> bool:
+		for slot: int in world.structure_positions:
+			if slot < GpuWorld.NEST_SLOTS and world.open_structures & (1 << slot) != 0:
+				found[0] = slot
+				return true
+		return false, 15.0)
+	return found[0]
+
+
+# Horde enemies within [param radius] of [param at].
+func _horde_near(at: Vector2, radius: int) -> int:
+	return world.debug_horde(Rect2i(Vector2i(at) - Vector2i(radius, radius), Vector2i(radius, radius) * 2))["enemies"]
+
+
+func test_a_waves_swarm_pours_out_of_its_nest_as_horde() -> void:
+	await start_game()
+	_tough_core()
+	var nest: int = await _open_nest()
+	assert_gt(nest, -1, "a nest stands with a path to the core")
+	if nest < 0:
+		return
+	var swarm: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	var big: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL)
+	world.set_variants([swarm, big] as Array[EnemyVariant], 1.0, 1)
+	world.set_spawn_sites(PackedFloat32Array([0.0]), PackedInt32Array([nest]))
+	await run_for(0.3)
+	var agents_before: int = world.agents_alive()
+	world.queue_spawns([400, 4] as Array[int])
+	await run_for(0.3)
+	var at: Vector2 = world.structure_positions[nest]
+	var near: int = _horde_near(at, 24)
+	await next_frame()
+	gut.p("nest %d at %s: %d spawned into the horde, %d near the nest, agents %d -> %d"
+		% [nest, at, world.horde_spawned_total, near, agents_before, world.agents_alive()])
+	assert_between(world.horde_spawned_total, 340, 460, "about 400 Swarm came as horde stacks")
+	assert_gt(near, 300, "round the nest")
+	assert_eq(world.agents_alive() - agents_before, 4, "the 4 multipixels came as agents")
+
+
+func test_horde_swarm_counts_as_alive_for_the_waves() -> void:
+	await start_game()
+	_tough_core()
+	spawn_horde(600, Vector2(0, -150))
+	await run_for(0.5)
+	assert_gt(world.horde_alive, 500, "the stacks are out")
+	assert_gt(waves.alive(), 500, "the wave director counts them (%d)" % waves.alive())
+
+
+func test_a_dens_swarm_pours_out_round_it_as_horde() -> void:
+	await start_game(false, false, func(game: Main) -> void:
+		var dens: DenDirector = game.get_node("DenDirector") as DenDirector
+		dens.min_dens = 1
+		dens.max_dens = 1)
+	_tough_core()
+	var placed: bool = await run_until(func() -> bool: return world.structure_positions.has(GpuWorld.NEST_SLOTS), 15.0)
+	assert_true(placed, "the den stands")
+	if not placed:
+		return
+	var at: Vector2 = world.structure_positions[GpuWorld.NEST_SLOTS]
+	# Its pocket opened (as if dug into), so the horde can pour out.
+	world.open_structures |= 1 << GpuWorld.NEST_SLOTS
+	var swarm: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	world.set_den_horde(0, [swarm] as Array[EnemyVariant], 1.0, 0)
+	world.queue_den_spawns(0, [300] as Array[int])
+	await run_for(0.3)
+	var near: int = _horde_near(at, 24)
+	await next_frame()
+	gut.p("den at %s: %d spawned, %d near it" % [at, world.horde_spawned_total, near])
+	assert_between(world.horde_spawned_total, 250, 350, "about 300 came as horde stacks")
+	assert_gt(near, 200, "round the den")

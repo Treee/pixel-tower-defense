@@ -119,7 +119,7 @@ func fire_damage() -> float:
 	return ElementCatalog.FIRE_DAMAGE[element]
 
 
-## Its name without numbers, e.g. "Fast Frost Medium" or "Boss".
+## Its name without numbers, e.g. "Fast Frost Multipixel" or "Boss".
 func display_name() -> String:
 	var words: PackedStringArray = []
 	for affix: int in AFFIX_NAMES:
@@ -138,7 +138,7 @@ func _name() -> String:
 	return "Den Boss" if essence > 0 else "Boss"
 
 
-## The forecast line, e.g. "12 Medium · Lv 4 · Frost · Fast · 3 px".
+## The forecast line, e.g. "12 Multipixel · Lv 4 · Frost · Fast · 3 px".
 func label() -> String:
 	var parts: PackedStringArray = ["%d %s" % [count, _name()], "Lv %d" % level]
 	if element != ElementCatalog.NONE:

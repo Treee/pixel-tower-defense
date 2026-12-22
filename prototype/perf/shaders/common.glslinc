@@ -284,7 +284,7 @@ float rock_wear(uint c) { return float(life_of(c)) / ROCK_WEAR_UNITS; }
 struct Variant {
 	float max_hp;
 	float speed; // Pixels per second at agent speed scale 1.
-	uint kind; // Base body (EnemyCatalog kind): 0 swarm, 1 medium, 2 digger, 3 flyer.
+	uint kind; // Base body (EnemyCatalog kind): 0 swarm, 1 multipixel, 2 digger, 3 flyer.
 	uint size; // Bits 0-7: body size in pixels (a square); 8-15: element (ElementCatalog id); 16-23: flags (VF_*).
 	vec4 resist; // Damage taken per type: bludgeon (gun), pierce (rail), blast (mortar), area (pulse).
 	vec4 color; // rgb body color; a = damage taken from standing in fire.

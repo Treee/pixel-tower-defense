@@ -364,7 +364,8 @@ func _update_probe() -> void:
 		hud.show_world_hover({}, null)
 
 
-# What the probe found: the hover text (an enemy, else a den, else the ground) and the card of
+# What the probe found: the hover text (a nest, else an enemy, else a horde stack, else a den,
+# else the ground) and the card of
 # the followed enemy.
 func _on_probe_read(result: ProbeResult) -> void:
 	_last_probe = result
@@ -381,6 +382,10 @@ func _on_probe_read(result: ProbeResult) -> void:
 		var variant: EnemyVariant = gpu_world.variant_in_slot(result.hovered.variant_slot)
 		hud.show_world_hover(WorldText.enemy(variant, gpu_world.hp_scale_in_slot(result.hovered.variant_slot),
 			result.hovered.hp, true, result.hovered.statuses), _enemy_icon(variant))
+	elif result.stack != null:
+		var kind_variant: EnemyVariant = gpu_world.horde_kind_variant(result.stack.kind)
+		hud.show_world_hover(WorldText.stack(kind_variant, gpu_world.horde_kind_hp_scale(result.stack.kind),
+			result.stack.count, result.stack.wound, result.stack.statuses), _enemy_icon(kind_variant))
 	elif den >= 0 and (result.is_explored() or den_director.state_of(den) != DenDirector.State.EMPTY):
 		var state: DenDirector.State = den_director.state_of(den)
 		var left: int = den_director.expected_horde(den) if state == DenDirector.State.ASLEEP else den_director.left_in(den)

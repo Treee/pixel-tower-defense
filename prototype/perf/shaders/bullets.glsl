@@ -160,9 +160,17 @@ void main() {
 			rock_cell_value = c;
 			break;
 		}
-		if (p.horde != 0u && horde_t > 1.0 && count_of(horde_cell_at(g)) > 0u) {
-			horde_t = t;
-			horde_at = g;
+		if (p.horde != 0u && horde_t > 1.0) {
+			// A stack on the path's pixel or beside it (about the agents' HIT_RADIUS plus a
+			// pixel body): a lone pixel moves while the bullet flies, so an exact hit is rare.
+			const ivec2 NEAR[5] = ivec2[5](ivec2(0), ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1));
+			for (int n = 0; n < 5 && horde_t > 1.0; n++) {
+				ivec2 q = g + NEAR[n];
+				if (inside(q) && count_of(horde_cell_at(q)) > 0u) {
+					horde_t = t;
+					horde_at = q;
+				}
+			}
 		}
 	}
 	to = mix(from, to, stop);

@@ -92,7 +92,7 @@ func test_a_drill_pierces_unmarked_rock_but_only_so_far() -> void:
 	for y: int in wall.size.y:
 		for x: int in wall.size.x:
 			world.paint(wall.position + Vector2i(x, y), 0, PixelMaterial.STONE)
-	await spawn_still(enemy(EnemyCatalog.MEDIUM), RAIL_AT + Vector2(6.0, 0.0), 400)
+	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL), RAIL_AT + Vector2(6.0, 0.0), 400)
 	assert_gt(place_built(RAIL_AT, BuildingCatalog.RAIL), BuildingLayout.NO_BUILDING, "the Drill stands")
 	await run_for(20.0)
 	# Columns 0-3 of the wall are 10-13 px from the Drill; columns 7+ are 17 px or more (the

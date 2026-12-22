@@ -69,7 +69,7 @@ func test_first_ten_waves_bring_only_standard_enemies() -> void:
 		for variant: EnemyVariant in director.plan_for(wave).variants:
 			if variant.affixes & EnemyVariant.BOSS:
 				continue
-			assert_true(variant.kind == EnemyCatalog.SWARM or variant.kind == EnemyCatalog.MEDIUM,
+			assert_true(variant.kind == EnemyCatalog.SWARM or variant.kind == EnemyCatalog.MULTIPIXEL,
 				"wave %d: kind %d" % [wave, variant.kind])
 			assert_eq(variant.element, ElementCatalog.NONE, "wave %d: no element" % wave)
 			assert_eq(variant.size, EnemyVariant.new(variant.kind).size, "wave %d: base size" % wave)
@@ -156,7 +156,7 @@ func test_kill_drops_grow_with_wave_toughness() -> void:
 	var counts: Array[int] = [10, 2, 0, 0]
 	var plan: WavePlan = WavePlan.new(5, counts, 1.5)
 	assert_eq(plan.salvage_of(EnemyCatalog.SWARM), 2, "1 x 1.5 rounds up to 2")
-	assert_eq(plan.salvage_of(EnemyCatalog.MEDIUM), 5, "3 x 1.5 = 4.5 rounds up to 5")
+	assert_eq(plan.salvage_of(EnemyCatalog.MULTIPIXEL), 5, "3 x 1.5 = 4.5 rounds up to 5")
 	assert_eq(plan.total_salvage(), roundi(10 * 1.5 + 2 * 4.5), "the total is exact (the GPU rounds each kill at random)")
 
 
@@ -197,14 +197,14 @@ func test_late_waves_roll_elements_and_stay_near_the_curve() -> void:
 
 
 func test_tougher_variants_come_in_fewer_and_are_worth_more() -> void:
-	var big: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM)
+	var big: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL)
 	big.size = 4
 	big.affixes = EnemyVariant.TOUGH
 	assert_almost_eq(big.hp_multiplier(), 4.0 * 1.5, 0.001, "twice the size is four times the area")
 	assert_almost_eq(big.max_hp(2.0), 3.0 * 2.0 * 6.0, 0.001)
 	assert_almost_eq(big.worth(1.0), 3.0 * 6.0, 0.001)
-	assert_lt(big.speed(), EnemyCatalog.SPEEDS[EnemyCatalog.MEDIUM], "bigger is slower")
-	assert_eq(big.label(), "0 Medium · Lv 1 · Tough · 4 px")
+	assert_lt(big.speed(), EnemyCatalog.SPEEDS[EnemyCatalog.MULTIPIXEL], "bigger is slower")
+	assert_eq(big.label(), "0 Multipixel · Lv 1 · Tough · 4 px")
 
 
 func test_elements_resist_one_type_and_are_weak_to_another() -> void:

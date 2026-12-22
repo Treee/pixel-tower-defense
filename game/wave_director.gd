@@ -51,7 +51,7 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 @export_range(0.0, 1.0) var count_taper: float = 0.9
 @export_range(0.0, 1.0) var hp_taper: float = 0.75
 ## First wave with diggers / flyers in the mix. Waves 1-10 bring only standard enemies (plain
-## smalls and mediums; user, 2026-12-17: time to get ready before anything crazy), so every
+## smalls and multipixels; user, 2026-12-17: time to get ready before anything crazy), so every
 ## special kind and roll below starts at 11 or later, still one at a time.
 @export var digger_from_wave: int = 11
 @export var flyer_from_wave: int = 13
@@ -348,12 +348,12 @@ func roll_variants(number: int, counts: Array[int]) -> Array[EnemyVariant]:
 	return list
 
 
-## Wave [param number]'s boss, or null when it has none: one huge medium every boss_every
+## Wave [param number]'s boss, or null when it has none: one huge multipixel every boss_every
 ## waves, growing boss_growth px per boss; it may roll an element like the rest.
 func boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant:
 	if boss_every <= 0 or number % boss_every != 0:
 		return null
-	var boss: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM, 1)
+	var boss: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL, 1)
 	boss.level = number
 	boss.affixes = EnemyVariant.BOSS
 	boss.size = EnemyVariant.BOSS_BASE_SIZE + boss_growth * (number / boss_every - 1)
@@ -363,14 +363,14 @@ func boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant:
 
 
 ## A copy of [param variant] with only what wave [param number] allows (user, 2026-12-17: dens
-## follow the waves): a digger or flyer before its wave comes as a plain swarm or medium, and
+## follow the waves): a digger or flyer before its wave comes as a plain swarm or multipixel, and
 ## elements, bigger bodies and affixes not yet in play are dropped. The Boss flag stays.
 func allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant:
 	var kind: int = variant.kind
 	if kind == EnemyCatalog.DIGGER and number < digger_from_wave:
 		kind = EnemyCatalog.SWARM
 	elif kind == EnemyCatalog.FLYER and number < flyer_from_wave:
-		kind = EnemyCatalog.MEDIUM
+		kind = EnemyCatalog.MULTIPIXEL
 	var copy: EnemyVariant = EnemyVariant.new(kind, variant.count)
 	copy.level = variant.level
 	copy.still = variant.still
@@ -405,13 +405,13 @@ func growth_after(number: int, early: float, late: float, taper: float) -> float
 
 
 ## Share of each EnemyCatalog kind in wave [param number] (sums to 1): later waves bring
-## more mediums, then diggers, then flyers.
+## more multipixels, then diggers, then flyers.
 func mix_for(number: int) -> Array[float]:
 	var w: float = float(number)
-	var medium: float = 0.25 + minf(0.15, 0.02 * w)
+	var multipixel: float = 0.25 + minf(0.15, 0.02 * w)
 	var digger: float = minf(0.2, 0.04 * (w - digger_from_wave + 1)) if number >= digger_from_wave else 0.0
 	var flyer: float = minf(0.15, 0.03 * (w - flyer_from_wave + 1)) if number >= flyer_from_wave else 0.0
-	var mix: Array[float] = [1.0 - medium - digger - flyer, medium, digger, flyer]
+	var mix: Array[float] = [1.0 - multipixel - digger - flyer, multipixel, digger, flyer]
 	return mix
 
 

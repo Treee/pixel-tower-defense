@@ -28,7 +28,7 @@ func test_a_boss_comes_every_ten_waves_and_grows() -> void:
 
 func test_a_boss_is_huge_but_its_core_hit_is_capped() -> void:
 	var boss: EnemyVariant = _boss_of(10)
-	var plain: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM)
+	var plain: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL)
 	assert_gt(boss.max_hp(1.0), plain.max_hp(1.0) * 50.0, "(9 / 2)^2 x BOSS_HP")
 	assert_lt(boss.speed(), plain.speed() * 0.5)
 	assert_eq(boss.core_damage(), EnemyVariant.BOSS_CORE_DAMAGE)

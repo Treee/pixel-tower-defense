@@ -23,11 +23,11 @@ func _armed(kind: int, element: int = ElementCatalog.NONE) -> int:
 	return slot
 
 
-# A still medium at TARGET at wave [param level]'s HP, followed by the probe. At level 400 it
+# A still multipixel at TARGET at wave [param level]'s HP, followed by the probe. At level 400 it
 # outlasts any turret here, but its HP (~1e5) is too big for float precision to show small
 # losses (a 0.01 tick reads as 0.0156): over-time tests use a low level.
 func _target(level: int = 400) -> void:
-	await spawn_still(enemy(EnemyCatalog.MEDIUM, ElementCatalog.NONE, 5), TARGET, level)
+	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL, ElementCatalog.NONE, 5), TARGET, level)
 	assert_true(await follow_enemy(TARGET), "the target is in sight")
 
 

@@ -27,9 +27,9 @@ func _armed(kind: int) -> int:
 	return slot
 
 
-# A still medium at TARGET, followed by the probe.
+# A still multipixel at TARGET, followed by the probe.
 func _target(level: int = 400) -> void:
-	await spawn_still(enemy(EnemyCatalog.MEDIUM, ElementCatalog.NONE, 5), TARGET, level)
+	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL, ElementCatalog.NONE, 5), TARGET, level)
 	assert_true(await follow_enemy(TARGET), "the target is in sight")
 
 

@@ -15,7 +15,7 @@ extends Resource
 @export_range(0.0, 1.0) var hp_taper: float = 0.75
 ## Waves stop growing in count here (a performance cap); HP and worth carry the growth after.
 @export var count_cap: int = 5000
-## Average HP of one wave-1 enemy across the kind mix (swarm 1, medium 3, ...).
+## Average HP of one wave-1 enemy across the kind mix (swarm 1, multipixel 3, ...).
 @export var mean_enemy_hp: float = 2.0
 
 @export_group("Wave timing (as WaveDirector)")

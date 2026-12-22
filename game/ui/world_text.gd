@@ -55,6 +55,27 @@ static func enemy(variant: EnemyVariant, hp_scale: float, hp: float, alive: bool
 	return _text(title, " · ".join(StatusCatalog.names_of(statuses)), BuildingInfo.Severity.OK, lines)
 
 
+## A hovered pixel horde stack: [param count] enemies of [param variant] (at [param hp_scale]) on
+## one pixel, the top one [param wound] hurt (a share of its HP), its ground carrying
+## [param statuses] (StatusCatalog bits). Null variant: only the count.
+static func stack(variant: EnemyVariant, hp_scale: float, count: int, wound: float, statuses: int = 0) -> Dictionary:
+	if variant == null:
+		return _text("Enemies ×%d" % count, "", BuildingInfo.Severity.OK, PackedStringArray())
+	var title: String = "%s ×%d · Lv %d" % [variant.display_name(), count, variant.level]
+	var hp: float = variant.max_hp(hp_scale)
+	var lines: PackedStringArray = ["HP %s each · %s in the stack" % [_num(hp), _num(hp * (count - wound))]]
+	if wound > 0.0:
+		lines.append("Top one at %s / %s" % [_num(hp * (1.0 - wound)), _num(hp)])
+	if variant.bite(hp_scale) > 0.0:
+		lines.append("Each bites buildings for %s HP/s" % _num(variant.bite(hp_scale)))
+	lines.append("Each hits the core for %d" % variant.core_damage())
+	lines.append("Each drops up to %s rubble, %d%% ore" % [_num(variant.worth(hp_scale)), roundi(minf(variant.ore_drop(), 1.0) * 100.0)])
+	var takes: String = damage_taken(variant.resist())
+	if takes != "":
+		lines.append(takes)
+	return _text(title, " · ".join(StatusCatalog.names_of(statuses)), BuildingInfo.Severity.OK, lines)
+
+
 ## "Resists railguns ×0.5 · weak to mortars ×1.5", or "" when every type hits normally.
 static func damage_taken(resist: Vector4) -> String:
 	var resists: PackedStringArray = []

@@ -5,11 +5,11 @@ extends RefCounted
 ## the GPU keeps only a fallback table of plain kinds for the perf scene.
 
 const SWARM: int = 0
-const MEDIUM: int = 1
+const MULTIPIXEL: int = 1
 const DIGGER: int = 2
 const FLYER: int = 3
 
-const NAMES: Array[String] = ["Swarm", "Medium", "Digger", "Flyer"]
+const NAMES: Array[String] = ["Swarm", "Multipixel", "Digger", "Flyer"]
 ## HP at wave 1, before the wave's HP scale.
 const MAX_HP: Array[float] = [1.0, 3.0, 8.0, 2.0]
 ## Body size in pixels (a square).

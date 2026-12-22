@@ -87,17 +87,17 @@ func test_an_unpaid_ruin_waits_for_rubble() -> void:
 
 
 func test_bigger_and_later_enemies_bite_harder() -> void:
-	var plain: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM)
-	assert_almost_eq(plain.bite(1.0), EnemyCatalog.BITE[EnemyCatalog.MEDIUM], 0.0001)
-	assert_almost_eq(plain.bite(4.0), EnemyCatalog.BITE[EnemyCatalog.MEDIUM] * 2.0, 0.0001, "square root of HP scale")
-	var big: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM)
+	var plain: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL)
+	assert_almost_eq(plain.bite(1.0), EnemyCatalog.BITE[EnemyCatalog.MULTIPIXEL], 0.0001)
+	assert_almost_eq(plain.bite(4.0), EnemyCatalog.BITE[EnemyCatalog.MULTIPIXEL] * 2.0, 0.0001, "square root of HP scale")
+	var big: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL)
 	big.size = 4
-	assert_almost_eq(big.bite(1.0), EnemyCatalog.BITE[EnemyCatalog.MEDIUM] * 4.0, 0.0001, "by body area")
+	assert_almost_eq(big.bite(1.0), EnemyCatalog.BITE[EnemyCatalog.MULTIPIXEL] * 4.0, 0.0001, "by body area")
 	assert_eq(EnemyVariant.new(EnemyCatalog.FLYER).bite(9.0), 0.0, "flyers don't bite")
 
 
 func test_the_gpu_variant_carries_its_element_and_waves_scale_hazards() -> void:
-	var acid: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM)
+	var acid: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL)
 	acid.element = ElementCatalog.ACID
 	acid.size = 3
 	var packed: int = GpuWorld._variant_bytes(acid, 1.0).decode_u32(12)

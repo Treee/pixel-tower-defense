@@ -45,8 +45,8 @@ func test_tiles_before_the_focus() -> void:
 
 func test_the_boss_is_shown_first_then_by_count() -> void:
 	var few: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM, 3)
-	var many: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM, 30)
-	var boss: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM, 1)
+	var many: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL, 30)
+	var boss: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL, 1)
 	boss.affixes = EnemyVariant.BOSS
 	var order: Array[EnemyVariant] = WaveTile.shown_order([few, many, boss])
 	assert_eq(order, [boss, many, few] as Array[EnemyVariant])

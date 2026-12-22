@@ -143,7 +143,7 @@ void add_heat(vec2 at, float amount) {
 	atomicAdd(stats[HEAT_BASE + c.y * side + c.x], uint(amount * 10.0));
 }
 
-// Kinds: 0 swarm, 1 medium, 2 digger (chews rock, poison-immune), 3 flyer (ignores terrain).
+// Kinds: 0 swarm, 1 multipixel, 2 digger (chews rock, poison-immune), 3 flyer (ignores terrain).
 // Everything else about a body (HP, speed, size, color, drops) comes from its variant.
 // Most pieces one kill throws; its worth is split between them (each lands as a pile).
 const uint MAX_SPILL = 16u;
@@ -819,7 +819,7 @@ void main() {
 	if (a.hp <= 0.0) {
 		uint variant = VARIANT_SLOTS;
 		if (p.auto_respawn != 0u) {
-			// Perf test: a fixed mix of 3 swarm to 1 medium (the plain kinds in slots 0 and 1).
+			// Perf test: a fixed mix of 3 swarm to 1 multipixel (the plain kinds in slots 0 and 1).
 			variant = rand01(hash3(idx, p.frame, a.seed + 31u)) < 0.75 ? 0u : 1u;
 		} else {
 			// Each dead agent takes the next spawn ticket; the ticket number picks the variant

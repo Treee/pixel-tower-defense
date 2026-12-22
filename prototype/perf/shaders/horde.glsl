@@ -28,6 +28,9 @@ const uint MODE_ACCEPT = 2u;
 const uint MODE_APPLY = 3u;
 const uint MODE_RENDER = 4u;
 const uint MODE_DAMAGE = 5u;
+const uint MODE_SPAWN_AREA = 6u;
+// Spawn rings this tick each count their open pixels into horde_stats[SPAWN_AREA_BASE + slot].
+const uint SPAWN_AREA_BASE = 4u;
 
 // Horde kinds (bits 8-11 of a cell): plain now, element kinds in phase E.
 const uint HK_PLAIN = 0u;
@@ -58,7 +61,7 @@ layout(set = 0, binding = 10, std430) restrict buffer Intent { uint intent[]; };
 // Which neighbors' moves a pixel accepted: bit d = the neighbor at DIRS[d].
 layout(set = 0, binding = 11, std430) restrict buffer Accepted { uint accepted[]; };
 // The horde's counters this tick: 0 alive, 1 enemies that reached the core, 2 spawned,
-// 3 killed.
+// 3 killed; then each spawn ring's open pixels this tick (SPAWN_AREA_BASE + its slot).
 layout(set = 0, binding = 12, std430) restrict buffer HordeStats { uint horde_stats[]; };
 // Damage to each pixel's stack since the last DAMAGE pass, thousandths of HP (horde_hit.glslinc).
 layout(set = 0, binding = 13, std430) restrict buffer HordeDamage { uint horde_damage[]; };
@@ -97,13 +100,13 @@ layout(push_constant, std430) uniform Params {
 	float salvage_scale; // Debris efficiency: rubble per kill is the kind's worth times this.
 	float ore_drop_scale; // Multiplies the kind's ore drop chance.
 
-	vec2 spawn_at; // SPAWN: the disk's center, radius and how many enemies it holds.
+	vec2 spawn_at; // SPAWN, SPAWN_AREA: the ring's center, outer radius and how many enemies it holds.
 	float spawn_radius;
 	uint spawn_count;
 
 	uint look; // RENDER: 0 smooth (brightness by count), 1 textured (bodies jostling).
-	uint pad0;
-	uint pad1;
+	float spawn_inner; // SPAWN, SPAWN_AREA: the ring's inner radius (0 = a full disk; a nest's body).
+	uint spawn_slot; // SPAWN, SPAWN_AREA: this tick's ring number (its open pixel counter).
 	uint pad2;
 } p;
 
@@ -199,13 +202,27 @@ float pixel_dist(ivec2 c) {
 
 // --- Passes --------------------------------------------------------------------
 
-// Adds enemies in a disk round spawn_at: each open pixel takes its share of spawn_count (the
+// Open ground in the spawn ring round spawn_at (between spawn_inner and spawn_radius).
+bool in_spawn_ring(ivec2 c) {
+	float d = distance(vec2(c) + 0.5, p.spawn_at);
+	return d <= p.spawn_radius && d >= p.spawn_inner && walkable(c);
+}
+
+// Counts the ring's open pixels first, so rock in it doesn't swallow enemies (a den's ring is
+// often half rock).
+void spawn_area(ivec2 c) {
+	if (in_spawn_ring(c)) {
+		atomicAdd(horde_stats[SPAWN_AREA_BASE + p.spawn_slot], 1u);
+	}
+}
+
+// Adds enemies in the ring round spawn_at: each open pixel takes its share of spawn_count (the
 // fraction by chance), up to the cap; a pixel holding another group is skipped.
 void spawn(ivec2 c) {
-	if (!walkable(c) || distance(vec2(c) + 0.5, p.spawn_at) > p.spawn_radius) {
+	if (!in_spawn_ring(c)) {
 		return;
 	}
-	float area = max(3.14159 * p.spawn_radius * p.spawn_radius, 1.0);
+	float area = max(float(horde_stats[SPAWN_AREA_BASE + p.spawn_slot]), 1.0);
 	uint add = stochastic(float(p.spawn_count) / area, c, 1u);
 	int i = idx(c);
 	uint cell = cells[i];
@@ -719,14 +736,16 @@ void main() {
 		take_damage(c, in_map(c));
 		return;
 	}
-	if (p.mode == MODE_SPAWN) {
-		// Dispatched over the disk's bounding box only.
+	if (p.mode == MODE_SPAWN || p.mode == MODE_SPAWN_AREA) {
+		// Dispatched over the ring's bounding box only.
 		c += ivec2(floor(p.spawn_at - p.spawn_radius));
 	}
 	if (!in_map(c)) {
 		return;
 	}
-	if (p.mode == MODE_SPAWN) {
+	if (p.mode == MODE_SPAWN_AREA) {
+		spawn_area(c);
+	} else if (p.mode == MODE_SPAWN) {
 		spawn(c);
 	} else if (p.mode == MODE_PROPOSE) {
 		propose(c);

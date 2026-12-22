@@ -142,7 +142,7 @@ func test_a_horde_brings_only_what_its_wave_allows() -> void:
 		var horde: Array[EnemyVariant] = director._dens[0].recipe
 		if wake_wave == 5:
 			assert_eq(horde[0].kind, EnemyCatalog.SWARM, "no diggers before their wave")
-			assert_eq(horde[1].kind, EnemyCatalog.MEDIUM, "no flyers before their wave")
+			assert_eq(horde[1].kind, EnemyCatalog.MULTIPIXEL, "no flyers before their wave")
 			assert_eq(horde[0].element, ElementCatalog.NONE)
 			assert_eq(horde[0].size, EnemyVariant.new(EnemyCatalog.SWARM).size, "no bigger bodies")
 			assert_eq(horde[0].affixes, 0)
@@ -217,7 +217,7 @@ func test_the_boss_is_a_share_of_its_horde_in_its_main_kind() -> void:
 	director.set_wave(14, 4.0, 200)
 	_place(director, 0, Vector2(10, 10))
 	var den: DenDirector.Den = director._dens[0]
-	var frost: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM, 70)
+	var frost: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL, 70)
 	frost.element = ElementCatalog.FROST
 	frost.affixes = EnemyVariant.SAPPER | EnemyVariant.FAST
 	den.recipe = [EnemyVariant.new(EnemyCatalog.SWARM, 30), frost]
@@ -227,7 +227,7 @@ func test_the_boss_is_a_share_of_its_horde_in_its_main_kind() -> void:
 		horde_hp += den.left[part] * den.recipe[part].max_hp(4.0)
 	director.call(&"_empty", 0)
 	var boss: EnemyVariant = _bosses[0][1]
-	assert_eq(boss.kind, EnemyCatalog.MEDIUM, "its largest share")
+	assert_eq(boss.kind, EnemyCatalog.MULTIPIXEL, "its largest share")
 	assert_eq(boss.element, ElementCatalog.FROST)
 	assert_true(boss.has(EnemyVariant.BOSS) and boss.has(EnemyVariant.FAST))
 	assert_false(boss.has(EnemyVariant.SAPPER), "a boss never blows itself up")

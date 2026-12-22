@@ -16,7 +16,7 @@ func _probe_bytes(cell: int, visibility: int, hovered: int, hovered_hp: float, a
 		bytes.encode_float(16, 40.5) # x
 		bytes.encode_float(20, 12.0) # y
 		bytes.encode_float(32, hovered_hp)
-		bytes.encode_u32(36, EnemyCatalog.MEDIUM)
+		bytes.encode_u32(36, EnemyCatalog.MULTIPIXEL)
 		bytes.encode_u32(40, agent_seed)
 		bytes.encode_u32(44, 7) # Variant slot.
 	return bytes
@@ -99,17 +99,70 @@ func test_enemy_text_names_its_statuses() -> void:
 
 
 func test_enemy_text_names_it_and_what_hurts_it() -> void:
-	var variant: EnemyVariant = EnemyVariant.new(EnemyCatalog.MEDIUM)
+	var variant: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL)
 	variant.level = 4
 	variant.element = ElementCatalog.NAMES.find("Frost")
 	variant.affixes = EnemyVariant.FAST
 	var text: Dictionary = WorldText.enemy(variant, 2.0, 3.0)
-	assert_eq(text["title"], "Fast Frost Medium · Lv 4")
+	assert_eq(text["title"], "Fast Frost Multipixel · Lv 4")
 	var lines: PackedStringArray = text["lines"]
 	assert_eq(lines[0], "HP 3 / %s" % String.num(variant.max_hp(2.0), 1).trim_suffix(".0"))
 	assert_true(lines[lines.size() - 1].begins_with("Resists") or lines[lines.size() - 1].begins_with("Weak"),
 		"frost changes what hurts it")
 	assert_eq(WorldText.enemy(variant, 2.0, 0.0, false)["status"], "Killed")
+
+
+func test_a_horde_stack_decodes_with_its_count_wound_and_ground() -> void:
+	var bytes: PackedByteArray = _probe_bytes(0, ProbeResult.VIS_SEEN, -1, 0.0, 0)
+	assert_null(ProbeResult.decode(bytes, Vector2.ZERO).stack, "no stack word, no stack")
+	bytes.encode_u32(ProbeResult.STACK_AT * 4, HordeLayer.make_stack(37, HordeLayer.KIND_PLAIN, HordeLayer.WOUND_STEPS >> 2))
+	bytes.encode_u32((ProbeResult.STACK_AT + 1) * 4, 300 | (512 << 16))
+	bytes.encode_u32((ProbeResult.STACK_AT + 2) * 4, 1 << StatusCatalog.CHILLED)
+	var stack: ProbeResult.Stack = ProbeResult.decode(bytes, Vector2.ZERO).stack
+	assert_not_null(stack)
+	assert_eq(stack.count, 37)
+	assert_eq(stack.kind, HordeLayer.KIND_PLAIN)
+	assert_almost_eq(stack.wound, 0.25, 0.001)
+	assert_eq(stack.pixel, Vector2i(300, 512))
+	assert_eq(stack.statuses, 1 << StatusCatalog.CHILLED)
+
+
+func test_stack_text_counts_the_stack() -> void:
+	var variant: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	variant.level = 3
+	var text: Dictionary = WorldText.stack(variant, 2.0, 37, 0.5, 1 << StatusCatalog.WET)
+	assert_eq(text["title"], "Swarm ×37 · Lv 3")
+	assert_eq(text["status"], "Wet")
+	var lines: PackedStringArray = text["lines"]
+	assert_eq(lines[0], "HP 2 each · 73 in the stack", "36 whole and half of the top one")
+	assert_eq(lines[1], "Top one at 1 / 2")
+	assert_eq(WorldText.stack(null, 1.0, 5, 0.0)["title"], "Enemies ×5")
+
+
+func test_only_plain_swarm_goes_to_the_horde() -> void:
+	assert_true(GpuWorld.routes_to_horde(EnemyVariant.new(EnemyCatalog.SWARM)))
+	assert_false(GpuWorld.routes_to_horde(EnemyVariant.new(EnemyCatalog.MULTIPIXEL)), "bigger than a pixel")
+	var frost: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	frost.element = ElementCatalog.NAMES.find("Frost")
+	assert_false(GpuWorld.routes_to_horde(frost), "element kinds wait for phase E")
+	var fast: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	fast.affixes = EnemyVariant.FAST
+	assert_false(GpuWorld.routes_to_horde(fast), "affixes stay agents")
+	var still: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	still.still = true
+	assert_false(GpuWorld.routes_to_horde(still), "a still test target stays an agent")
+	var big: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	big.size = 3
+	assert_false(GpuWorld.routes_to_horde(big), "a 3 px swarm is multipixel")
+	assert_false(GpuWorld.routes_to_horde(null))
+
+
+func test_spawn_rings_widen_for_big_batches() -> void:
+	assert_eq(HordeLayer.ring_radius(3.0, 5.0, 10, 255), 8.0, "a small batch: the least width")
+	var wide: float = HordeLayer.ring_radius(3.0, 5.0, 100000, 255)
+	assert_gt(wide, 8.0, "a big batch spreads out")
+	var area: float = PI * (wide * wide - 9.0)
+	assert_almost_eq(area * 255 * 0.5, 100000.0, 1.0, "about half full")
 
 
 func test_damage_taken_lists_only_what_differs() -> void:

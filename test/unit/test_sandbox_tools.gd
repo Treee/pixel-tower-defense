@@ -46,9 +46,9 @@ func test_a_missing_map_reads_as_empty() -> void:
 
 
 func test_spawn_groups_never_shrink_below_their_kind() -> void:
-	var group: EnemyVariant = SpawnTools.make_variant(EnemyCatalog.MEDIUM, 12, 1, ElementCatalog.FIRE,
+	var group: EnemyVariant = SpawnTools.make_variant(EnemyCatalog.MULTIPIXEL, 12, 1, ElementCatalog.FIRE,
 		EnemyVariant.FAST | EnemyVariant.SAPPER, 25)
-	assert_eq(group.size, EnemyCatalog.SIZES[EnemyCatalog.MEDIUM])
+	assert_eq(group.size, EnemyCatalog.SIZES[EnemyCatalog.MULTIPIXEL])
 	assert_eq(group.level, 12)
 	assert_eq(group.count, 25)
 	assert_eq(group.element, ElementCatalog.FIRE)

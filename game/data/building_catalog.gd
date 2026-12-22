@@ -62,7 +62,7 @@ const BASE_DPS: Array[float] = [4.0, 5.0, 4.0, 1.2, 1.0]
 ## brings one).
 const MAGAZINES: Array[float] = [40.0, 60.0, 8.0, 12.0, 24.0, 40.0, 0.0, 20.0]
 const AMMO_PER_PACKET: Array[float] = [5.0, 12.0, 0.5, 1.5, 2.5, 5.0, 0.0, 1.0]
-## Bit per agent kind the turret may target (swarm, medium, digger, flyer). The Drill holds
+## Bit per agent kind the turret may target (swarm, multipixel, digger, flyer). The Drill holds
 ## its beam for bigger prey (swarm pixels on the line are still hit); the Sprayer can't reach
 ## flyers.
 const WHITELISTS: Array[int] = [0xF, 0xE, 0xF, 0xF, 0x7, 0, 0, 0]

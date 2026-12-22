@@ -4,7 +4,8 @@
 // readouts and the enemy card. Stage 0 runs over every agent and keeps the nearest living,
 // visible enemy (not a nest or den) within reach of the probe point; stage 1 (one thread)
 // copies the world cell there, its visibility bits, that enemy's record and the followed
-// enemy's record into the result words the CPU reads back, then resets the search.
+// enemy's record into the result words the CPU reads back, then resets the search. Stage 1
+// also finds the nearest visible pixel horde stack within reach.
 #include "common.glslinc"
 
 layout(local_size_x = 256) in;
@@ -25,7 +26,8 @@ layout(set = 0, binding = 2, r32ui) uniform restrict readonly uimage2D vis;
 // Result words (ProbeResult in probe_result.gd): 0 search key (nearest distance << 16 | index,
 // all ones = none), 1 world cell, 2 visibility bits, 3 hovered index + 1, 4-11 its record,
 // 12 its status bits (bit k = status k active), 13 followed index + 1, 14-21 its record, 22 its
-// status bits.
+// status bits, 23 the nearest horde stack's cell (0 = none), 24 its pixel (x | y << 16), 25 the
+// status bits of its ground.
 layout(set = 0, binding = 3, std430) restrict buffer Probe {
 	uint words[];
 };
@@ -39,6 +41,13 @@ layout(set = 0, binding = 5, std430) restrict readonly buffer AgentStatus {
 	uint agent_status[];
 };
 
+// The pixel horde (horde.glsl): a cell per pixel (count bits 0-7) and HORDE_STATUS_WORDS ground
+// status words per pixel (status k = byte k % 4 of word k / 4). Read only when p.horde is 1
+// (otherwise tiny stand-ins are bound).
+layout(set = 0, binding = 6, std430) restrict readonly buffer HordeCells { uint horde_cells[]; };
+layout(set = 0, binding = 7, std430) restrict readonly buffer HordeStatus { uint horde_status[]; };
+const uint PROBE_HORDE_STATUS_WORDS = 2u;
+
 layout(push_constant, std430) uniform Params {
 	ivec2 size;
 	vec2 at; // The probe point in world pixels.
@@ -47,7 +56,7 @@ layout(push_constant, std430) uniform Params {
 	uint structures; // Agents below this index are nests and dens: never hovered.
 	uint stage;
 	int follow; // The followed agent's index, or -1.
-	uint pad0;
+	uint horde; // 1 = the pixel horde is on (its buffers are world sized).
 	uint pad1;
 	uint pad2;
 } p;
@@ -69,6 +78,41 @@ void copy_agent(uint index, uint first) {
 		bits |= agent_status[index * AGENT_STATUS_WORDS + k] > 0u ? 1u << k : 0u;
 	}
 	words[first + 8u] = bits;
+}
+
+// The nearest seen horde stack within [param r] px of the probe point into words 23-25.
+void find_stack(uint r) {
+	words[23] = 0u;
+	words[24] = 0u;
+	words[25] = 0u;
+	if (p.horde == 0u) {
+		return;
+	}
+	ivec2 center = ivec2(floor(p.at));
+	float best = float(r) + 1.0;
+	for (int y = -int(r); y <= int(r); y++) {
+		for (int x = -int(r); x <= int(r); x++) {
+			ivec2 c = center + ivec2(x, y);
+			if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, p.size))) {
+				continue;
+			}
+			uint index = uint(c.y * p.size.x + c.x);
+			uint cell = horde_cells[index];
+			float d = distance(vec2(c) + 0.5, p.at);
+			if ((cell & 0xFFu) == 0u || d >= best || (imageLoad(vis, c).r & 1u) == 0u) {
+				continue;
+			}
+			best = d;
+			uint bits = 0u;
+			for (uint k = 0u; k < ST_COUNT; k++) {
+				uint w = horde_status[index * PROBE_HORDE_STATUS_WORDS + k / 4u];
+				bits |= ((w >> ((k % 4u) * 8u)) & 0xFFu) > 0u ? 1u << k : 0u;
+			}
+			words[23] = cell;
+			words[24] = uint(c.x) | (uint(c.y) << 16);
+			words[25] = bits;
+		}
+	}
 }
 
 void main() {
@@ -104,6 +148,7 @@ void main() {
 	if (key != NONE) {
 		copy_agent(key & 0xFFFFu, 4u);
 	}
+	find_stack(4u);
 	bool follows = p.follow >= 0 && uint(p.follow) < p.agent_count;
 	words[13] = follows ? uint(p.follow) + 1u : 0u;
 	if (follows) {

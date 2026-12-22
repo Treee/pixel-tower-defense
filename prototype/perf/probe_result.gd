@@ -2,15 +2,17 @@ class_name ProbeResult
 extends RefCounted
 ## What the world probe (shaders/probe.glsl) found under the cursor: the world cell there and
 ## the nearest visible enemy, plus the enemy being followed (a clicked enemy card). Decoded from
-## the probe's result words; GpuWorld emits one with probe_read.
+## the probe's result words; GpuWorld emits one with probe_read. Also the nearest visible pixel
+## horde stack.
 
 ## Visibility bits of a cell (fog_sight.glsl): seen now, seen at some point.
 const VIS_SEEN: int = 1
 const VIS_EXPLORED: int = 2
 ## Result layout, in 4-byte words (probe.glsl).
-const WORDS: int = 23
+const WORDS: int = 26
 const HOVERED_AT: int = 3
 const FOLLOWED_AT: int = 13
+const STACK_AT: int = 23
 
 
 ## One enemy as the agents buffer holds it.
@@ -32,6 +34,18 @@ class Enemy:
 		return hp > 0.0
 
 
+## A pixel horde stack: how many enemies of which horde kind stand on one pixel.
+class Stack:
+	var pixel: Vector2i = Vector2i.ZERO
+	var count: int = 0
+	## HordeLayer kind (GpuWorld.horde_kind_variant gives what it is).
+	var kind: int = 0
+	## The top enemy's damage taken, as a share of its HP (0 to 1).
+	var wound: float = 0.0
+	## Its ground's statuses: bit k = StatusCatalog id k.
+	var statuses: int = 0
+
+
 ## Where the probe looked, in world pixels.
 var at: Vector2 = Vector2.ZERO
 ## The world cell there: material id and its life byte (a debris pile's units).
@@ -42,6 +56,8 @@ var hardness: int = PixelMaterial.HARD_STONE
 var visibility: int = 0
 ## The nearest visible enemy to the point, or null.
 var hovered: Enemy
+## The nearest visible horde stack to the point, or null.
+var stack: Stack
 ## The followed enemy as it is now (null when nothing is followed).
 var followed: Enemy
 ## The agent index this probe was asked to follow (-1 = none). A result already on its way
@@ -62,7 +78,22 @@ static func decode(data: PackedByteArray, probe_at: Vector2) -> ProbeResult:
 	result.visibility = data.decode_u32(8)
 	result.hovered = _enemy(data, HOVERED_AT)
 	result.followed = _enemy(data, FOLLOWED_AT)
+	result.stack = _stack(data)
 	return result
+
+
+static func _stack(data: PackedByteArray) -> Stack:
+	var cell: int = data.decode_u32(STACK_AT * 4)
+	if HordeLayer.count_of(cell) == 0:
+		return null
+	var stack: Stack = Stack.new()
+	stack.count = HordeLayer.count_of(cell)
+	stack.kind = HordeLayer.group_of(cell) & 0xF
+	stack.wound = HordeLayer.wound_of(cell) / float(HordeLayer.WOUND_STEPS)
+	var pixel: int = data.decode_u32((STACK_AT + 1) * 4)
+	stack.pixel = Vector2i(pixel & 0xFFFF, pixel >> 16)
+	stack.statuses = data.decode_u32((STACK_AT + 2) * 4)
+	return stack
 
 
 static func _enemy(data: PackedByteArray, word: int) -> Enemy:

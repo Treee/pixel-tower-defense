@@ -95,7 +95,7 @@ const GROUP_SIZE: int = 3
 @export var element_chance: float = 0.5
 @export var grow_chance: float = 0.3
 @export var affix_chance: float = 0.25
-## Kind weights: swarm, medium, digger, flyer.
+## Kind weights: swarm, multipixel, digger, flyer.
 @export var kind_weights: PackedFloat32Array = PackedFloat32Array([0.4, 0.3, 0.15, 0.15])
 
 ## The current wave (main sets it at each wave start): hordes wake at its level.
@@ -239,7 +239,7 @@ func expected_horde(index: int) -> int:
 	return maxi(roundi(horde_waves * wave_count * _dens[index].horde_roll), min_horde)
 
 
-## Den [param index]'s kinds, e.g. "Frost Medium, Fast Swarm" (for the hover text).
+## Den [param index]'s kinds, e.g. "Frost Multipixel, Fast Swarm" (for the hover text).
 func kinds_in(index: int) -> String:
 	if not _dens.has(index):
 		return ""

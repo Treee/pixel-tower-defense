@@ -9,7 +9,7 @@ const TURRET_SPOT: Vector2 = Vector2(20, 0)
 const LINE: Array[Vector2] = [Vector2(26, 0), Vector2(30, 0), Vector2(34, 0), Vector2(38, 0)]
 ## A line in the Drill's shorter reach (16): 5-14 px from it, 3 px apart.
 const DRILL_LINE: Array[Vector2] = [Vector2(25, 0), Vector2(28, 0), Vector2(31, 0), Vector2(34, 0)]
-## A fire medium just inside the gun's reach (17 px), with neighbors just outside it (over
+## A fire multipixel just inside the gun's reach (17 px), with neighbors just outside it (over
 ## 20 px) but inside its burning ground (radius 5 for a 2 px body). The burning ground fills
 ## about 85% of its disk, so a neighbor or two may stand on a cell that didn't catch.
 const FIRE_SPOT: Vector2 = Vector2(37, 0)
@@ -34,7 +34,7 @@ func _armed(kind: int) -> int:
 func _line_fight(kind: int, line: Array[Vector2] = LINE) -> Array[int]:
 	await start_game()
 	for spot: Vector2 in line:
-		await spawn_still(enemy(EnemyCatalog.MEDIUM), spot)
+		await spawn_still(enemy(EnemyCatalog.MULTIPIXEL), spot)
 	await _armed(kind)
 	var all_dead: bool = await run_until(func() -> bool: return kills >= line.size(), 20.0)
 	assert_true(all_dead, "%s killed the whole line (%d)" % [BuildingCatalog.NAMES[kind], kills])
@@ -67,7 +67,7 @@ func test_a_drill_beam_bores_into_rock_only_within_its_reach() -> void:
 	world.paint(Vector2i(core_at + ROCK_CENTER), ROCK_RADIUS, PixelMaterial.STONE)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	await spawn_still(enemy(EnemyCatalog.MEDIUM), DRILL_LINE[0])
+	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL), DRILL_LINE[0])
 	await _armed(BuildingCatalog.RAIL)
 	var shot: bool = await run_until(func() -> bool: return kills >= 1, 10.0)
 	assert_true(shot, "the Drill killed the target")
@@ -93,11 +93,11 @@ static func _name(element: int) -> String:
 	return ElementCatalog.NAMES[element] if element != ElementCatalog.NONE else "plain"
 
 
-# The hits a turret of [param kind] lands on a still 5 px medium of [param element] (big enough
+# The hits a turret of [param kind] lands on a still 5 px multipixel of [param element] (big enough
 # to take many) at [param spot], in [param seconds] from its first hit, read with the probe.
 func _hits_on(kind: int, element: int, spot: Vector2, seconds: float) -> Array[float]:
 	await start_game()
-	await spawn_still(enemy(EnemyCatalog.MEDIUM, element, 5), spot)
+	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL, element, 5), spot)
 	var found: bool = await follow_enemy(spot)
 	assert_true(found, "the probe found the target")
 	await _armed(kind)
@@ -105,7 +105,7 @@ func _hits_on(kind: int, element: int, spot: Vector2, seconds: float) -> Array[f
 	assert_true(hit, "the %s hit it" % BuildingCatalog.NAMES[kind])
 	await run_for(seconds)
 	var hits: Array[float] = followed_hits()
-	gut.p("%s on a %s medium %.0f px away: %d hits in %.1f s, first %.2f" % [BuildingCatalog.NAMES[kind], _name(element),
+	gut.p("%s on a %s multipixel %.0f px away: %d hits in %.1f s, first %.2f" % [BuildingCatalog.NAMES[kind], _name(element),
 		spot.distance_to(TURRET_SPOT), hits.size(), seconds, hits[0] if hit else 0.0])
 	main.queue_free() # The next fight starts a fresh game.
 	await get_tree().process_frame
@@ -135,15 +135,15 @@ func test_a_frost_enemy_close_by_chills_the_gun() -> void:
 	assert_lt(near.size(), far.size() * 0.7, "the chilled gun fired about half as often (%d vs %d hits)" % [near.size(), far.size()])
 
 
-# A gun kills a still medium of [param element] standing against it (its body just clear of the
+# A gun kills a still multipixel of [param element] standing against it (its body just clear of the
 # 7 px footprint, so a splash reaches the gun); what the gun went through in the next
 # [param seconds]: lowest_hp, max_hp, went_dark.
 func _dies_against_the_gun(element: int, seconds: float = 6.0) -> Dictionary:
 	await start_game()
 	var gun: int = await _armed(BuildingCatalog.GUN)
-	await spawn_still(enemy(EnemyCatalog.MEDIUM, element), TURRET_SPOT + Vector2(4, 0))
+	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL, element), TURRET_SPOT + Vector2(4, 0))
 	var shot: bool = await run_until(func() -> bool: return kills >= 1, 10.0)
-	assert_true(shot, "the gun killed the %s medium" % _name(element))
+	assert_true(shot, "the gun killed the %s multipixel" % _name(element))
 	var lowest: float = INF
 	var dark: bool = false
 	var left: float = seconds
@@ -153,7 +153,7 @@ func _dies_against_the_gun(element: int, seconds: float = 6.0) -> Dictionary:
 		lowest = minf(lowest, buildings.hp_of(gun))
 		dark = dark or buildings.is_dark(gun)
 	var result: Dictionary = {"lowest_hp": lowest, "max_hp": buildings.info(gun).max_hp, "went_dark": dark}
-	gut.p("a %s medium died against the gun: %s" % [_name(element), result])
+	gut.p("a %s multipixel died against the gun: %s" % [_name(element), result])
 	main.queue_free()
 	await get_tree().process_frame
 	return result
@@ -180,16 +180,16 @@ func test_an_electric_death_darkens_the_gun() -> void:
 	assert_true(electric["went_dark"], "its EMP darkened the gun")
 
 
-# A gun kills a still fire medium whose neighbors of [param element] stand outside the gun's
+# A gun kills a still fire multipixel whose neighbors of [param element] stand outside the gun's
 # reach but inside the burning ground it leaves; returns how many neighbors died in it.
 func _burning_ground(element: int) -> int:
 	await start_game()
 	await _armed(BuildingCatalog.GUN)
 	for spot: Vector2 in NEIGHBOR_SPOTS:
-		await spawn_still(enemy(EnemyCatalog.MEDIUM, element), spot)
-	await spawn_still(enemy(EnemyCatalog.MEDIUM, ElementCatalog.FIRE), FIRE_SPOT)
+		await spawn_still(enemy(EnemyCatalog.MULTIPIXEL, element), spot)
+	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL, ElementCatalog.FIRE), FIRE_SPOT)
 	var shot: bool = await run_until(func() -> bool: return kills >= 1, 10.0)
-	assert_true(shot, "the gun killed the fire medium")
+	assert_true(shot, "the gun killed the fire multipixel")
 	await run_for(8.0)
 	var burned: int = kills - 1
 	gut.p("%s neighbors burned to death: %d of %d" % [_name(element), burned, NEIGHBOR_SPOTS.size()])
@@ -202,9 +202,9 @@ func test_burning_ground_kills_enemies_standing_in_it() -> void:
 	var plain: int = await _burning_ground(ElementCatalog.NONE)
 	var frost: int = await _burning_ground(ElementCatalog.FROST)
 	var fire: int = await _burning_ground(ElementCatalog.FIRE)
-	assert_gt(plain * 2, NEIGHBOR_SPOTS.size(), "most plain mediums burned to death in it")
-	assert_gt(frost * 2, NEIGHBOR_SPOTS.size(), "most frost mediums burned to death in it")
-	assert_eq(fire, 0, "fire mediums are immune to it")
+	assert_gt(plain * 2, NEIGHBOR_SPOTS.size(), "most plain multipixels burned to death in it")
+	assert_gt(frost * 2, NEIGHBOR_SPOTS.size(), "most frost multipixels burned to death in it")
+	assert_eq(fire, 0, "fire multipixels are immune to it")
 
 
 func _water_near(center: Vector2, half: int) -> int:
@@ -220,7 +220,7 @@ func test_a_sprayer_wets_the_ground_and_the_water_dries() -> void:
 	# lights no fire.
 	await start_game()
 	const TARGET: Vector2 = Vector2(28, 0) # 8 px from the Sprayer, inside its 12 px cone.
-	await spawn_still(enemy(EnemyCatalog.MEDIUM, ElementCatalog.NONE, 5), TARGET)
+	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL, ElementCatalog.NONE, 5), TARGET)
 	var slot: int = await _armed(BuildingCatalog.FLAME)
 	await run_for(2.0)
 	var wet: int = _water_near(TARGET - Vector2(4, 0), 8)
