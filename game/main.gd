@@ -275,6 +275,11 @@ func _ready() -> void:
 		wave_director.stream = true
 		wave_director.sources_only = true
 		bot_player.caves = true # The bot digs out to burrows and dens instead of walking to them.
+	elif gpu_world.terrain.surface_biomes:
+		# The surface world (DESIGN.md "Surface world and biomes"): nests stand on open ground and
+		# stream from the start; dens sleep until noise or the player wakes them.
+		wave_director.stream = true
+		wave_director.sources_only = true
 	nest_director.start(wave_director.run_seed)
 	var first: WavePlan = wave_director.plan_for(1)
 	den_director.set_wave(1, first.hp_scale, first.total_count())
@@ -595,7 +600,7 @@ func _apply_map_setup() -> void:
 			gpu_world.terrain = MapFile.dict_to_terrain(info["terrain"])
 			gpu_world.world_seed = info["seed"]
 			_set_hollow(info["hollow"])
-			gpu_world.load_world(saved["world"], saved["heights"])
+			gpu_world.load_world(saved["world"], saved["heights"], saved["biome"])
 			return
 	if MapSetup.terrain != null:
 		gpu_world.terrain = MapSetup.terrain.duplicate()

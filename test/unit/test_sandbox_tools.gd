@@ -30,15 +30,29 @@ func test_a_saved_map_reads_back_the_same() -> void:
 	terrain.tunnel_count = 1
 	var world: PackedByteArray = PackedByteArray([1, 2, 3, 4, 16, 0, 0, 0])
 	var heights: PackedByteArray = PackedByteArray([9, 8, 7, 6])
-	assert_eq(MapFile.write(TEST_PATH, MapFile.meta(terrain, 1234, 50.0, 512), world, heights), OK)
+	var biome: PackedByteArray = PackedByteArray([2, 255])
+	assert_eq(MapFile.write(TEST_PATH, MapFile.meta(terrain, 1234, 50.0, 512), world, heights, biome), OK)
 	var saved: Dictionary = MapFile.read(TEST_PATH)
 	assert_eq(saved["world"], world)
 	assert_eq(saved["heights"], heights)
+	assert_eq(saved["biome"], biome)
 	var info: Dictionary = saved["meta"]
 	assert_eq(info["seed"], 1234)
 	assert_eq(info["size"], 512)
 	assert_almost_eq(float(info["hollow"]), 50.0, 0.0001)
 	assert_eq(MapFile.dict_to_terrain(info["terrain"]).tunnel_count, 1)
+
+
+func test_a_map_saved_before_biomes_reads_with_no_biome() -> void:
+	var info: Dictionary = MapFile.meta(TerrainSettings.new(), 7, 50.0, 512)
+	var file: FileAccess = FileAccess.open_compressed(TEST_PATH, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	file.store_var(info)
+	file.store_var(PackedByteArray([1, 0, 0, 0]))
+	file.store_var(PackedByteArray([5, 5, 5, 5]))
+	file.close()
+	var saved: Dictionary = MapFile.read(TEST_PATH)
+	assert_false(saved.is_empty(), "an old map still loads")
+	assert_true((saved["biome"] as PackedByteArray).is_empty())
 
 
 func test_a_missing_map_reads_as_empty() -> void:

@@ -2,8 +2,8 @@
 
 [ext_resource type="Script" uid="uid://wa25anlu6b83" path="res://game/main.gd" id="1_main"]
 [ext_resource type="Script" uid="uid://dnbf56yxa82n8" path="res://prototype/perf/gpu_world.gd" id="2_world"]
+[ext_resource type="Resource" uid="uid://50wt4irncej7" path="res://game/data/surface_terrain.tres" id="3_017dk"]
 [ext_resource type="Script" uid="uid://chmrvpuk1yqen" path="res://game/run_state.gd" id="3_run"]
-[ext_resource type="Resource" path="res://game/data/cave_terrain.tres" id="3_tv0fx"]
 [ext_resource type="Script" uid="uid://b3a6ypw6wlhv2" path="res://game/buildings.gd" id="3_xkbyp"]
 [ext_resource type="Script" uid="uid://corsib4kpay05" path="res://game/wave_director.gd" id="4_waves"]
 [ext_resource type="Script" uid="uid://bjx4ahpxqo5wo" path="res://game/tools/spawn_points.gd" id="5_017dk"]
@@ -42,7 +42,7 @@ noise_scale = 10.0
 core_radius = 4.0
 clear_radius = 60.0
 collect_radius = 16.0
-terrain = ExtResource("3_tv0fx")
+terrain = ExtResource("3_017dk")
 core_sight = 79.0
 agent_speed_scale = 0.4
 auto_respawn = false

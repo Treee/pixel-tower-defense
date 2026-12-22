@@ -1,5 +1,5 @@
 class_name CaveLayout
-extends RefCounted
+extends StructureSites
 ## The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): the
 ## core's hollow with an ore deposit, closed by a shell of solid rock; beyond it caverns of
 ## different sizes (a few huge) joined by winding tunnels; sealed pockets (no tunnel reaches
@@ -166,6 +166,11 @@ func claim_pocket(slot: int, angle: float, first: bool) -> Vector2:
 		return Vector2.INF
 	_claimed[best] = slot
 	return pockets[best].a
+
+
+## StructureSites: a nest gets the pocket past the shell while it is free.
+func claim(slot: int, angle: float, is_nest: bool) -> Vector2:
+	return claim_pocket(slot, angle, is_nest)
 
 
 ## Pockets nobody has claimed yet (the first one included while free).

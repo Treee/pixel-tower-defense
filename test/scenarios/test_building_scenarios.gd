@@ -30,12 +30,12 @@ func test_selling_gives_the_placement_cost_back() -> void:
 
 
 func test_the_player_rules_refuse_bad_spots() -> void:
-	await start_game(false) # The cocoon map: rock to be refused.
+	await start_cave_game() # Rock to be refused.
 	assert_eq(actions.refusal(core_at + Vector2(1, 0)), "Too close to the core")
 	var slot: int = build_at(GUN_SPOT, BuildingCatalog.GUN)
 	assert_eq(actions.refusal(core_at + GUN_SPOT + Vector2(2, 0)), "Too close to another building")
 	assert_eq(build_at(GUN_SPOT + Vector2(2, 0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING)
-	# Far outside the hollow the cocoon is solid rock (the tunnel aside).
+	# Past the hollow the cave world is solid rock (the shell).
 	var rock_found: bool = false
 	for angle: float in [0.4, 1.2, 2.0, 2.8, 3.6, 4.4, 5.2, 6.0]:
 		if actions.refusal(core_at + Vector2.from_angle(angle) * 110.0) == "Rock in the way":

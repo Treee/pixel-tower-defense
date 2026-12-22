@@ -145,6 +145,10 @@ const NEST_SLOTS: int = 8
 const DEN_SLOTS: int = STRUCTURE_SLOTS - NEST_SLOTS
 ## Most shapes in the underground world's plan (CaveLayout) the generator carves.
 const MAX_CAVE_SHAPES: int = 4096
+## Most nest and den clearings in the surface world's plan (SurfaceLayout), and the smallest
+## region size the regions buffer is made for (TerrainSettings.region_size's lower end).
+const MAX_SURFACE_SITES: int = 64
+const MIN_REGION_SIZE: float = 48.0
 ## Den flags in a structure record (VF_DEN, VF_AWAKE, VF_EMPTY in common.glslinc).
 const VF_DEN: int = 8
 const VF_AWAKE: int = 16
@@ -435,6 +439,12 @@ var probe_reach: float = 2.5
 var _probe_buf: RID
 ## The cave plan the generator carves (MAX_CAVE_SHAPES CaveLayout shapes).
 var _cave_buf: RID
+## The surface plan (SurfaceLayout): region seeds and clearings; the biome table
+## (BiomeCatalog); each pixel's biome id (r8ui, BiomeCatalog.CLASSIC off the surface world).
+var _regions_buf: RID
+var _sites_buf: RID
+var _biome_table_buf: RID
+var _biome_tex: RID
 var _p_probe: RID
 var _set_probe: RID
 # The enemy variant table: spawn counts per slot (VARIANT_HEADER), then VARIANT_SLOTS
@@ -459,6 +469,9 @@ var _structure_records: Dictionary[int, PackedByteArray] = {}
 ## The underground world's plan when terrain.caves (null otherwise): made with the map, it
 ## holds the pockets nests and dens go into.
 var cave_layout: CaveLayout = null
+## The surface world's plan when terrain.surface_biomes (null otherwise): biome regions and
+## the clearings nests and dens go into.
+var surface_layout: SurfaceLayout = null
 ## Structures with a path to the core at the last report (bits per slot, see structures_open).
 var open_structures: int = 0
 ## The current wave's sites' nests (slot + 1 per byte, see agents.glsl site_nests).
@@ -646,6 +659,9 @@ class TickInput:
 	var structure_writes: Dictionary[int, PackedByteArray]
 	## The cave plan for the generator (empty = not the underground world).
 	var cave_bytes: PackedByteArray
+	## The surface plan for the generator (empty = not the surface world).
+	var region_bytes: PackedByteArray
+	var site_bytes: PackedByteArray
 	var routes: int
 	var route_seed: int
 	var probe: bool
@@ -757,12 +773,20 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		structure_positions.clear()
 		# The same seed always lays out the same caves, so a saved map gets its plan back too.
 		cave_layout = CaveLayout.generate(terrain, world_seed, world_size, clear_radius) if terrain.caves else null
+		surface_layout = (SurfaceLayout.generate(terrain, world_seed, world_size, clear_radius)
+			if terrain.surface_biomes and not terrain.caves else null)
 		if _regenerate_requested and cave_layout != null:
 			tick.cave_bytes = cave_layout.to_bytes(MAX_CAVE_SHAPES)
+		if _regenerate_requested and surface_layout != null:
+			tick.region_bytes = surface_layout.regions_to_bytes()
+			tick.site_bytes = surface_layout.sites_to_bytes(MAX_SURFACE_SITES)
 	elif not view_only:
 		_ticks_since_map += 1
+	var plan: StructureSites = surface_layout
 	if cave_layout != null:
-		_place_in_pockets(tick)
+		plan = cave_layout
+	if plan != null:
+		_place_at_sites(tick, plan)
 	elif not view_only and not _nest_requests.is_empty() and _ticks_since_map >= NEST_SETTLE_TICKS:
 		# One nest a tick, taking turns while several wait.
 		var slot: int = _nest_requests.keys()[_tick_id % _nest_requests.size()]
@@ -863,6 +887,19 @@ func debug_materials(area: Rect2i) -> PackedByteArray:
 		for x: int in clipped.size.x:
 			materials[y * clipped.size.x + x] = data[(clipped.position.y + y) * world_size + clipped.position.x + x] & 0xFF
 	return materials
+
+
+## Each pixel's biome id in [param area] (BiomeCatalog; CLASSIC off the surface world), row by
+## row (sync readback: tests and debugging only).
+func debug_biomes(area: Rect2i) -> PackedByteArray:
+	var data: PackedByteArray = _rd.texture_get_data(_biome_tex, 0)
+	var clipped: Rect2i = area.intersection(Rect2i(0, 0, world_size, world_size))
+	var ids: PackedByteArray = PackedByteArray()
+	ids.resize(clipped.get_area())
+	for y: int in clipped.size.y:
+		for x: int in clipped.size.x:
+			ids[y * clipped.size.x + x] = data[(clipped.position.y + y) * world_size + clipped.position.x + x]
+	return ids
 
 
 ## Damage the stone and ore in [param area] has taken, in rock hit points (each cell's life
@@ -1130,19 +1167,19 @@ func _place_structure(slot: int, angle: float, record: PackedByteArray) -> void:
 	_nest_requests[slot] = angle
 
 
-# The underground world: every waiting nest and den goes straight into a pocket of the cave plan
-# (CaveLayout.claim_pocket; the first nest into the one past the shell), its agent record
-# written in this tick, and is reported placed like the GPU's own placements.
-func _place_in_pockets(tick: TickInput) -> void:
+# The cave and surface worlds: every waiting nest and den goes straight to a spot of the map's
+# plan (a cave pocket, the first nest into the one past the shell; a surface clearing), its
+# agent record written in this tick, and is reported placed like the GPU's own placements.
+func _place_at_sites(tick: TickInput, plan: StructureSites) -> void:
 	if _nest_requests.is_empty():
 		return
 	var placed: Dictionary[int, Vector2] = {}
 	var slots: Array[int] = _nest_requests.keys()
 	slots.sort()
 	for slot: int in slots:
-		var at: Vector2 = cave_layout.claim_pocket(slot, _nest_requests[slot], slot < NEST_SLOTS)
+		var at: Vector2 = plan.claim(slot, _nest_requests[slot], slot < NEST_SLOTS)
 		if at == Vector2.INF:
-			push_warning("No free pocket left for structure %d" % slot)
+			push_warning("No free site left for structure %d" % slot)
 			_nest_requests.erase(slot)
 			continue
 		var hp: float = _structure_records[slot].decode_float(0)
@@ -1369,8 +1406,13 @@ func save_map(path: String, meta: Dictionary) -> void:
 
 
 ## Replaces the generated world with a saved one (MapFile.read) once generation has run.
-func load_world(world: PackedByteArray, heights: PackedByteArray) -> void:
-	_world_load = [world, heights]
+## [param biome] is the biome image (empty for a map saved before biomes: the classic palette).
+func load_world(world: PackedByteArray, heights: PackedByteArray, biome: PackedByteArray = PackedByteArray()) -> void:
+	if biome.size() != world_size * world_size:
+		biome = PackedByteArray()
+		biome.resize(world_size * world_size)
+		biome.fill(BiomeCatalog.CLASSIC)
+	_world_load = [world, heights, biome]
 
 
 # One variant record (Variant in common.glslinc).
@@ -1532,6 +1574,12 @@ func set_light(direction: Vector3, color: Color, ambient: Color, glow: Color, ni
 	night_share = night
 
 
+# Bytes of the regions buffer: room for the grid at the smallest region size.
+func _regions_bytes() -> int:
+	var cells: int = ceili(world_size / MIN_REGION_SIZE)
+	return cells * cells * SurfaceLayout.REGION_BYTES
+
+
 func regenerate(new_seed: int) -> void:
 	world_seed = new_seed
 	_regenerate_requested = true
@@ -1595,6 +1643,14 @@ func _init_gpu() -> void:
 	_bullets_buf = _zero_buffer(16 + BULLET_SLOTS * BULLET_BYTES)
 	_variants_buf = _zero_buffer(VARIANT_HEADER + (VARIANT_SLOTS + STRUCTURE_SLOTS) * VARIANT_BYTES)
 	_cave_buf = _zero_buffer(MAX_CAVE_SHAPES * CaveLayout.SHAPE_BYTES)
+	_regions_buf = _zero_buffer(_regions_bytes())
+	_sites_buf = _zero_buffer(MAX_SURFACE_SITES * SurfaceLayout.SITE_BYTES)
+	var biome_table: PackedByteArray = BiomeCatalog.to_bytes()
+	_biome_table_buf = _rd.storage_buffer_create(biome_table.size(), biome_table)
+	var classic: PackedByteArray = PackedByteArray()
+	classic.resize(world_size * world_size)
+	classic.fill(BiomeCatalog.CLASSIC)
+	_biome_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8_UINT, storage, classic)
 	# Until the game loads a wave's variants, slots 0-3 hold the plain kinds (the perf scene's
 	# auto-respawn uses 0 and 1).
 	for kind: int in EnemyCatalog.count():
@@ -1664,12 +1720,14 @@ func _init_gpu() -> void:
 	_set_light_map = _make_set(light_map_shader, [_image(0, _world_tex), _image(1, _color_tex),
 		_image(2, _light_map_a), _image(3, _light_map_b)])
 
-	_set_generate = _make_set(generate_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _cave_buf)])
+	_set_generate = _make_set(generate_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _cave_buf),
+		_buffer(3, _regions_buf), _buffer(4, _sites_buf), _buffer(5, _biome_table_buf), _image(6, _biome_tex)])
 	_set_step = _make_set(step_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _stats_buf)])
 	_set_paint = _make_set(paint_shader, [_image(0, _world_tex)])
 	_set_mark = _make_set(mark_shader, [_image(0, _world_tex)])
 	_set_render = _make_set(render_shader, [_image(0, _world_tex), _image(1, _dist_a), _image(2, _color_tex),
-		_image(3, _height_tex), _image(4, _vis_tex), _image(5, _memory_tex)])
+		_image(3, _height_tex), _image(4, _vis_tex), _image(5, _memory_tex), _image(6, _biome_tex),
+		_buffer(7, _biome_table_buf)])
 	_set_cost = _make_set(cost_shader, [_image(0, _world_tex), _image(1, _cost_tex), _image(2, _height_tex),
 		_image(3, _occupancy_tex), _image(4, _sap_cost_tex), _image(5, _fly_cost_tex), _image(6, _dig_cost_tex)])
 	_set_relax_ab = _make_set(relax_shader, [_image(0, _cost_tex), _image(1, _dist_a), _image(2, _dist_b)])
@@ -1750,7 +1808,8 @@ func _save_map(path: String, meta: Dictionary) -> void:
 	if _rd != null and _world_tex.is_valid():
 		var world: PackedByteArray = _rd.texture_get_data(_world_tex, 0)
 		var heights: PackedByteArray = _rd.texture_get_data(_height_tex, 0)
-		ok = MapFile.write(path, meta, world, heights) == OK
+		var biome: PackedByteArray = _rd.texture_get_data(_biome_tex, 0)
+		ok = MapFile.write(path, meta, world, heights, biome) == OK
 	map_saved.emit.call_deferred(path, ok)
 
 
@@ -1808,10 +1867,14 @@ func _gpu_frame(tick: TickInput) -> void:
 		_rd.buffer_update(_agents_buf, slot * AGENT_BYTES, AGENT_BYTES, tick.structure_writes[slot])
 	if not tick.cave_bytes.is_empty():
 		_rd.buffer_update(_cave_buf, 0, tick.cave_bytes.size(), tick.cave_bytes)
+	if not tick.region_bytes.is_empty():
+		_rd.buffer_update(_regions_buf, 0, mini(tick.region_bytes.size(), _regions_bytes()), tick.region_bytes)
+	if not tick.site_bytes.is_empty():
+		_rd.buffer_update(_sites_buf, 0, tick.site_bytes.size(), tick.site_bytes)
 	for slot: int in tick.variant_uploads:
 		_rd.buffer_update(_variants_buf, VARIANT_HEADER + slot * VARIANT_BYTES, VARIANT_BYTES, tick.variant_uploads[slot])
 	if _horde != null:
-		if tick.regenerate or tick.kill_all or tick.world_load.size() == 2:
+		if tick.regenerate or tick.kill_all or tick.world_load.size() == 3:
 			_horde.clear()
 		_horde.clear_stats(not tick.view_only)
 		for kind: int in tick.horde_kinds:
@@ -1820,9 +1883,10 @@ func _gpu_frame(tick: TickInput) -> void:
 		# Every enemy but the nests.
 		var keep: int = _structure_slots() * AGENT_BYTES
 		_rd.buffer_clear(_agents_buf, keep, max_agents * AGENT_BYTES - keep)
-	if tick.world_load.size() == 2:
+	if tick.world_load.size() == 3:
 		_rd.texture_update(_world_tex, 0, tick.world_load[0])
 		_rd.texture_update(_height_tex, 0, tick.world_load[1])
+		_rd.texture_update(_biome_tex, 0, tick.world_load[2])
 	var spawn_bytes: PackedByteArray = tick.spawn_budget.to_byte_array()
 	_rd.buffer_update(_variants_buf, 0, spawn_bytes.size(), spawn_bytes)
 	_update_fog_textures(tick)
@@ -1834,7 +1898,10 @@ func _gpu_frame(tick: TickInput) -> void:
 			_push([ws, ws, world_seed, noise_scale, core_radius, clear_radius, t.hill_scale, t.hill_height,
 				t.cliff_amount, t.canyon_amount, t.water_level, t.plateau_height, t.dig_limit, t.ore_richness, t.cocoon_size, t.tunnel_count, t.tunnel_width,
 				floori(tick.cave_bytes.size() / float(CaveLayout.SHAPE_BYTES)), t.bedrock_border,
-				t.soft_dirt, t.hard_rock, t.hardness_depth, 0, 0]),
+				t.soft_dirt, t.hard_rock, t.hardness_depth,
+				surface_layout.region_size if surface_layout != null else 0.0,
+				surface_layout.side if surface_layout != null and not tick.region_bytes.is_empty() else 0,
+				floori(tick.site_bytes.size() / float(SurfaceLayout.SITE_BYTES)), t.border_warp, 0, 0]),
 			world_groups, world_groups)
 		# Let liquids and gases settle so the map starts at rest.
 		for pass_index: int in t.settle_passes:
@@ -2256,7 +2323,8 @@ func _free_gpu() -> void:
 	for rid: RID in [_world_tex, _height_tex, _color_tex, _lit_tex, _light_map_a, _light_map_b, _cost_tex, _dist_a, _dist_b, _sap_cost_tex, _sap_dist_a, _sap_dist_b, _fly_cost_tex, _fly_dist_a, _fly_dist_b,
 			_dig_cost_tex, _dig_dist_a, _dig_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
 			_xp_gain_buf, _blasts_buf, _debris_buf, _bullets_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
-			_occupancy_tex, _building_damage_buf, _status_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf]:
+			_occupancy_tex, _building_damage_buf, _status_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf,
+			_regions_buf, _sites_buf, _biome_table_buf, _biome_tex]:
 		if rid.is_valid():
 			_rd.free_rid(rid)
 	_shaders.clear()

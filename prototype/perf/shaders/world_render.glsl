@@ -2,6 +2,7 @@
 #version 450
 // Turns world cells into colors for display. Agents draw on top afterwards.
 #include "common.glslinc"
+#include "biome.glslinc"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, r32ui) uniform restrict readonly uimage2D world;
@@ -12,6 +13,12 @@ layout(set = 0, binding = 3, rg32f) uniform restrict readonly image2D height;
 // its alpha marks explored pixels.
 layout(set = 0, binding = 4, r32ui) uniform restrict readonly uimage2D vis;
 layout(set = 0, binding = 5, rgba8) uniform restrict image2D memory;
+// The surface world's biomes: each pixel's id (BIOME_CLASSIC = the classic palette) and the
+// table (BiomeCatalog).
+layout(set = 0, binding = 6, r8ui) uniform restrict readonly uimage2D biome_ids;
+layout(set = 0, binding = 7, std430) restrict readonly buffer Biomes {
+	Biome biomes[];
+};
 
 layout(push_constant, std430) uniform Params {
 	ivec2 size;
@@ -112,17 +119,31 @@ vec3 water_color(vec2 at) {
 	return PAL_WATER * (1.0 - WATER_RIPPLE * 0.5 + WATER_RIPPLE * w) + vec3(0.05, 0.07, 0.08) * crest;
 }
 
-// Colors come from the palette in common.glslinc; [param mottle] is broad value noise (0-1)
-// that varies soil and rock in patches; [param at] is the pixel (for water's ripples).
-vec3 material_color(uint m, uint life, float shade, uint flicker, float mottle, vec2 at) {
-	vec3 soil = mix(PAL_SOIL, PAL_SOIL_DRY, smoothstep(0.35, 0.85, mottle));
-	if (m == M_STONE) return mix(PAL_STONE, PAL_STONE_COOL, smoothstep(0.3, 0.8, mottle));
+// Ground, rock and grass of biome [param biome] (the classic palette for BIOME_CLASSIC).
+vec3 soil_color(uint biome, float mottle) {
+	if (biome == BIOME_CLASSIC) return mix(PAL_SOIL, PAL_SOIL_DRY, smoothstep(0.35, 0.85, mottle));
+	return mix(biomes[biome].ground.rgb, biomes[biome].ground_alt.rgb, smoothstep(0.35, 0.85, mottle));
+}
+vec3 stone_color(uint biome, float mottle) {
+	if (biome == BIOME_CLASSIC) return mix(PAL_STONE, PAL_STONE_COOL, smoothstep(0.3, 0.8, mottle));
+	return mix(biomes[biome].rock.rgb, biomes[biome].rock_alt.rgb, smoothstep(0.3, 0.8, mottle));
+}
+vec3 grass_color(uint biome) {
+	return biome == BIOME_CLASSIC ? PAL_GRASS : biomes[biome].grass.rgb;
+}
+
+// Colors come from the palette in common.glslinc and the pixel's biome; [param mottle] is broad
+// value noise (0-1) that varies soil and rock in patches; [param at] is the pixel (for water's
+// ripples).
+vec3 material_color(uint m, uint life, float shade, uint flicker, float mottle, vec2 at, uint biome) {
+	vec3 soil = soil_color(biome, mottle);
+	if (m == M_STONE) return stone_color(biome, mottle);
 	// Piles (life = units) get lighter and warmer as they grow: 1 unit plain, 255 the brightest.
 	float pile = clamp(log2(float(max(life, 1u))) / 8.0, 0.0, 1.0);
 	if (m == M_RUBBLE) return mix(PAL_RUBBLE_LO, PAL_RUBBLE_HI, pile);
 	if (m == M_ORE_BITS) return mix(PAL_BITS_LO, PAL_BITS_HI, pile);
 	if (m == M_ESSENCE) return mix(PAL_ESSENCE_LO, PAL_ESSENCE_HI, pile);
-	if (m == M_GRASS) return PAL_GRASS * (0.85 + 0.3 * mottle);
+	if (m == M_GRASS) return grass_color(biome) * (0.85 + 0.3 * mottle);
 	if (m == M_WATER) return water_color(at);
 	if (m == M_OIL) return PAL_OIL;
 	if (m == M_ACID) return mix(vec3(0.25, 0.75, 0.1), vec3(0.6, 1.0, 0.3), rand01(flicker) * 0.5) * (0.55 + 0.45 * min(float(life) / 60.0, 1.0));
@@ -148,12 +169,24 @@ void main() {
 	uint flicker = hash3(uint(g.x), uint(g.y), p.frame);
 	uint m = mat_of(c);
 	float mottle = value_noise(vec2(g), 14.0);
-	vec3 col = material_color(m, life_of(c), shade, flicker, mottle, vec2(g));
+	uint biome = imageLoad(biome_ids, g).r;
+	if (biome != BIOME_CLASSIC && biome >= uint(biomes.length())) {
+		biome = BIOME_CLASSIC;
+	}
+	vec3 col = material_color(m, life_of(c), shade, flicker, mottle, vec2(g), biome);
 	uint hard = hardness_of(c);
-	if (hard == HARD_DIRT) {
-		col = mix(PAL_DIRT, PAL_SOIL_DRY, smoothstep(0.3, 0.8, mottle) * 0.5); // Crumbly, warm.
+	if (biome == BIOME_CLASSIC) {
+		if (hard == HARD_DIRT) {
+			col = mix(PAL_DIRT, PAL_SOIL_DRY, smoothstep(0.3, 0.8, mottle) * 0.5); // Crumbly, warm.
+		} else if (hard == HARD_ROCK) {
+			col = shade > 0.42 ? PAL_HARD_FLECK : mix(PAL_HARD, PAL_STONE_COOL * 0.8, smoothstep(0.3, 0.8, mottle) * 0.4);
+		}
+	} else if (hard == HARD_DIRT) {
+		// Soft dirt: between the biome's ground and rock, warmer.
+		col = mix(biomes[biome].ground_alt.rgb, biomes[biome].rock.rgb, 0.45) * vec3(1.08, 1.0, 0.92);
 	} else if (hard == HARD_ROCK) {
-		col = shade > 0.42 ? PAL_HARD_FLECK : mix(PAL_HARD, PAL_STONE_COOL * 0.8, smoothstep(0.3, 0.8, mottle) * 0.4);
+		// Hard rock: the biome's rock darker, with pale crystal flecks.
+		col = shade > 0.42 ? mix(biomes[biome].rock.rgb, vec3(0.85), 0.45) : biomes[biome].rock_alt.rgb * 0.72;
 	}
 	col *= 1.0 + shade * 0.15;
 

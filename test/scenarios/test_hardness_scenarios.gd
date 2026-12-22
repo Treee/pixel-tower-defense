@@ -71,7 +71,7 @@ func _tier_shares(area: Rect2i) -> Vector2:
 
 
 func test_the_cave_world_hardens_away_from_the_core() -> void:
-	await start_game(false)
+	await start_cave_game()
 	await run_for(0.2)
 	var size: int = world.world_size
 	# A band round the hollow's shell, and the map's four outer corners (inside the bedrock).

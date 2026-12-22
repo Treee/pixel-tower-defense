@@ -13,12 +13,15 @@ signal paint_changed(on: bool, material: int, radius: int)
 signal map_save_requested(path: String)
 signal map_load_requested(path: String)
 
-## The underground world's entry in LAYOUTS (TerrainSettings.caves).
+## The underground world's entry in LAYOUTS (TerrainSettings.caves) and the surface world's
+## (TerrainSettings.surface_biomes).
 const CAVES: int = -1
-## Layouts: [label, tunnel count] (0 tunnels = Open: no cocoon; CAVES = the underground world).
+const SURFACE: int = -2
+## Layouts: [label, tunnel count] (0 tunnels = Open: no cocoon; CAVES = the underground world;
+## SURFACE = the surface world with biomes).
 const LAYOUTS: Array[Array] = [
-	["Open (no cocoon, no safe spot)", 0], ["Cocoon, 1 tunnel", 1], ["Cocoon, 2 tunnels", 2],
-	["Cocoon, 3 tunnels", 3], ["Cocoon, 4 tunnels", 4], ["Underground caves", CAVES],
+	["Surface with biomes", SURFACE], ["Open (no cocoon, no safe spot)", 0], ["Cocoon, 1 tunnel", 1],
+	["Cocoon, 2 tunnels", 2], ["Cocoon, 3 tunnels", 3], ["Cocoon, 4 tunnels", 4], ["Underground caves", CAVES],
 ]
 ## Brush materials: [label, material value]. Piles carry their units in bits 8-15, acid its life.
 const MATERIALS: Array[Array] = [
@@ -101,6 +104,7 @@ func edited_terrain() -> TerrainSettings:
 	var terrain: TerrainSettings = _terrain.duplicate()
 	var tunnels: int = LAYOUTS[_layout.selected][1]
 	terrain.caves = tunnels == CAVES
+	terrain.surface_biomes = tunnels == SURFACE
 	terrain.tunnel_count = maxi(tunnels, 1)
 	terrain.cocoon_size = 0.0 if tunnels <= 0 else _cocoon.value
 	terrain.tunnel_width = _width.value
@@ -109,8 +113,14 @@ func edited_terrain() -> TerrainSettings:
 
 
 func _show_terrain() -> void:
-	var tunnels: int = 0 if _terrain.cocoon_size <= 0.0 else _terrain.tunnel_count
-	_layout.select(LAYOUTS.size() - 1 if _terrain.caves else clampi(tunnels, 0, LAYOUTS.size() - 2))
+	var tunnels: int = 0 if _terrain.cocoon_size <= 0.0 else clampi(_terrain.tunnel_count, 1, 4)
+	if _terrain.caves:
+		tunnels = CAVES
+	elif _terrain.surface_biomes:
+		tunnels = SURFACE
+	for index: int in LAYOUTS.size():
+		if LAYOUTS[index][1] == tunnels:
+			_layout.select(index)
 	_cocoon.value = _terrain.cocoon_size if _terrain.cocoon_size > 0.0 else DEFAULT_COCOON
 	_width.value = _terrain.tunnel_width
 	_ore.value = _terrain.ore_richness

@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="TerrainSettings" format=3 uid="uid://50wt4irncej7"]
+
+[ext_resource type="Script" uid="uid://cw61gv2e3mmw1" path="res://game/data/terrain_settings.gd" id="1_terrain"]
+
+[resource]
+script = ExtResource("1_terrain")
+hill_scale = 56.0
+water_level = 0.12
+ore_richness = 0.3
+hardness_depth = 0.4
+surface_biomes = true

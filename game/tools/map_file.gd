@@ -1,6 +1,6 @@
 class_name MapFile
 extends RefCounted
-## Saved maps (debug map builder): the world's cells and heights exactly as they were, plus
+## Saved maps (debug map builder): the world's cells, heights and biomes exactly as they were, plus
 ## what made the map (generator settings, seed, hollow radius), so spawns still find the
 ## tunnels. One compressed file per map, in user://maps by default.
 
@@ -18,8 +18,9 @@ static func meta(terrain: TerrainSettings, map_seed: int, hollow: float, size: i
 	}
 
 
-## Writes a map; [param world] and [param heights] are the GPU images' bytes.
-static func write(path: String, info: Dictionary, world: PackedByteArray, heights: PackedByteArray) -> Error:
+## Writes a map; [param world], [param heights] and [param biome] are the GPU images' bytes.
+static func write(path: String, info: Dictionary, world: PackedByteArray, heights: PackedByteArray,
+		biome: PackedByteArray) -> Error:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var file: FileAccess = FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
@@ -27,12 +28,14 @@ static func write(path: String, info: Dictionary, world: PackedByteArray, height
 	file.store_var(info)
 	file.store_var(world)
 	file.store_var(heights)
+	file.store_var(biome)
 	file.close()
 	return OK
 
 
-## Reads a map: {"meta": Dictionary, "world": PackedByteArray, "heights": PackedByteArray},
-## or an empty Dictionary if the file is missing or not a map of this version.
+## Reads a map: {"meta": Dictionary, "world": PackedByteArray, "heights": PackedByteArray,
+## "biome": PackedByteArray}, or an empty Dictionary if the file is missing or not a map of this
+## version. A map saved before biomes has an empty "biome" (GpuWorld.load_world fills it in).
 static func read(path: String) -> Dictionary:
 	var file: FileAccess = FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
@@ -40,12 +43,15 @@ static func read(path: String) -> Dictionary:
 	var info: Variant = file.get_var()
 	var world: Variant = file.get_var()
 	var heights: Variant = file.get_var()
+	var biome: Variant = file.get_var() if file.get_position() < file.get_length() else PackedByteArray()
 	file.close()
 	if not (info is Dictionary and world is PackedByteArray and heights is PackedByteArray):
 		return {}
 	if info.get("version", 0) != VERSION:
 		return {}
-	return {"meta": info, "world": world, "heights": heights}
+	if not biome is PackedByteArray:
+		biome = PackedByteArray()
+	return {"meta": info, "world": world, "heights": heights, "biome": biome}
 
 
 ## The generator settings as plain values (only the exported settings).

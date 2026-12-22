@@ -70,6 +70,30 @@ const TIER_LEVELS: float = 4.0
 @export_range(0.0, 1.0) var soft_dirt: float = 0.4
 @export_range(0.0, 1.0) var hard_rock: float = 0.4
 @export_range(0.0, 1.5) var hardness_depth: float = 0.6
+@export_group("Surface")
+## The surface world with biome regions (user, 2026-12-21; DESIGN.md "Surface world and
+## biomes"): open land with height, split into regions whose biome (BiomeCatalog) depends on
+## the distance from the core; nests and dens stand in clearings on open ground (SurfaceLayout).
+## Ignored when caves is on.
+@export var surface_biomes: bool = false
+## World pixels per biome region (about how wide one is).
+@export_range(48.0, 256.0) var region_size: float = 112.0
+## How far noise bends the borders between regions, as a share of region_size.
+@export_range(0.0, 0.6) var border_warp: float = 0.35
+## Every region this close to the core (share of half the map) is Meadow.
+@export_range(0.0, 1.0) var meadow_share: float = 0.3
+## Clearings for nests and dens: how many of each, their radius and the least distance between
+## two (px). The first nests sit in the nearest band, at least 50° apart.
+@export_range(1, 24) var nest_sites: int = 10
+@export_range(1, 3) var first_nests: int = 3
+@export_range(0, 40) var den_sites: int = 18
+@export_range(6.0, 32.0) var site_radius: float = 14.0
+@export_range(20.0, 120.0) var site_spacing: float = 56.0
+## Distance bands from the core, as shares of half the map: nests between nest_near and
+## nest_far (the first ones near nest_near), dens from den_near out.
+@export_range(0.1, 1.0) var nest_near: float = 0.32
+@export_range(0.2, 1.4) var nest_far: float = 0.9
+@export_range(0.1, 1.4) var den_near: float = 0.42
 @export_group("")
 
 ## How far explosions may dig below the original ground, in levels.

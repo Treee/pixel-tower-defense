@@ -22,6 +22,8 @@ extends GutTest
 const MAIN_SCENE: String = "res://game/main.tscn"
 ## Flat land with nothing on it; the whole map is cleared ground (start_game sets a hollow past its corners).
 const BLANK_TERRAIN: TerrainSettings = preload("res://test/scenarios/blank_terrain.tres")
+## The underground cave world (main.tscn's default map until 2026-12-22, now the surface).
+const CAVE_TERRAIN: TerrainSettings = preload("res://game/data/cave_terrain.tres")
 ## The blank arena's side in px (user, 2026-12-21). Any size works; it is rounded up to a
 ## multiple of ARENA_STEP (the masks pack 4 px a word, the horde's bins are 16 px).
 const ARENA: int = 192
@@ -144,6 +146,12 @@ func start_game(blank: bool = true, waves_on: bool = false, configure: Callable 
 	# The map is generated on the GPU; placement needs the first masks (about a second).
 	var masks_ready: bool = await run_until(func() -> bool: return main.masks.is_ready(), 10.0)
 	assert_true(masks_ready, "the world masks arrived")
+
+
+## start_game on the cave world at full size (main.tscn's default map is the surface).
+func start_cave_game() -> void:
+	await start_game(false, false, func(game: Main) -> void:
+		(game.get_node("GpuWorld") as GpuWorld).terrain = CAVE_TERRAIN)
 
 
 func after_each() -> void:

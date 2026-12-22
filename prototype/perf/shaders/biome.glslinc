@@ -1,0 +1,27 @@
+// Biomes of the surface world (BiomeCatalog, which uploads the table: the numbers live there).
+// The includer declares the table buffer `biomes[]` of struct Biome. The biome image (r8ui)
+// holds each pixel's biome id, or BIOME_CLASSIC on maps without biome regions (the cave world,
+// cocoon layouts, test arenas, old saved maps), which keep the classic palette.
+
+#define BIOME_CLASSIC 255u
+
+// BiomeCatalog.BIOME_BYTES = 128: five colors (vec4, 16-byte aligned), ten floats, two pads.
+struct Biome {
+	vec4 ground;
+	vec4 ground_alt;
+	vec4 rock;
+	vec4 rock_alt;
+	vec4 grass;
+	float hill; // × TerrainSettings.hill_height
+	float cliff; // × cliff_amount
+	float canyon; // × canyon_amount
+	float water; // + water_level
+	float rock_amount; // 0 = bare land, 1 = rocky
+	float ridge; // Ridges with gaps (chokepoints)
+	float veg; // Grass
+	float ore; // × ore_richness
+	float soft; // Share of rock that is soft dirt
+	float hard; // Share that is hard rock
+	float pad0;
+	float pad1;
+};
