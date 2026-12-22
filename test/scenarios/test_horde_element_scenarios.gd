@@ -8,6 +8,11 @@ const TURRET_SPOT: Vector2 = Vector2(18, 8)
 const HORDE_SPOT: Vector2 = Vector2(64, 0)
 
 
+# A bigger arena: streams start up to 150 px out.
+func before_each() -> void:
+	arena = 352
+
+
 func _tough_core() -> void:
 	run_state.core_hp = 100000000
 

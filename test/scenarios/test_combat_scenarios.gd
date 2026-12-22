@@ -27,8 +27,7 @@ func test_a_gun_gets_ammo_and_kills_a_group() -> void:
 		return world.horde_spawned_total > 0 and kills >= world.horde_spawned_total, 30.0)
 	assert_true(all_dead, "the gun killed all %d (%d)" % [world.horde_spawned_total, kills])
 	assert_eq(core_damage, 0, "none reached the core")
-	# Horde kills drop their rubble as piles where they die (out of the core's pickup reach
-	# here: transmitters gather them).
+	# Horde kills drop their rubble as piles where they die (the core's pickup is off in tests).
 	var lane: Rect2i = Rect2i(Vector2i(core_at) + Vector2i(0, -12), Vector2i(48, 24))
 	var piles: int = 0
 	for material: int in world.debug_materials(lane):

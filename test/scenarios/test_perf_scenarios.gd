@@ -47,6 +47,11 @@ static func _spoke_spots() -> Array[Vector2]:
 	return spots
 
 
+# A bigger arena: networks at scale reach 220 px out: the full map.
+func before_each() -> void:
+	arena = 0
+
+
 # A network like a late run's: transmitters at [param spots] (built nearest the core first, so
 # each links to one already standing), turrets and generators round them; all built, every
 # turret empty and asking for ammo. Returns how many buildings stand.

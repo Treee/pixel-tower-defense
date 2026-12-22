@@ -12,12 +12,22 @@ extends GutTest
 ## Maps are blank unless a test asks for the slice's cocoon map (user, 2026-12-16): flat empty
 ## ground everywhere (the core's hollow covers the whole map), no water, ore, tunnels or dens,
 ## so only what the test puts there matters.
+##
+## Blank maps are a small bounded arena (user, 2026-12-21): ARENA px square round the core
+## unless a test sets [member arena] before start_game, so the GPU works only where the test
+## acts. The core's own pickup is off (drops stay where they fall unless a test sets
+## [member core_pickup]). The camera frames the arena with the HUD, input tools and lighting
+## off; a failing test saves a screenshot (snap() saves one on purpose) into SHOTS_DIR.
 
 const MAIN_SCENE: String = "res://game/main.tscn"
-## Flat land with nothing on it; with BLANK_HOLLOW the whole map is cleared ground.
+## Flat land with nothing on it; the whole map is cleared ground (start_game sets a hollow past its corners).
 const BLANK_TERRAIN: TerrainSettings = preload("res://test/scenarios/blank_terrain.tres")
-## A hollow reaching past the corners of the 512 px map.
-const BLANK_HOLLOW: float = 400.0
+## The blank arena's side in px (user, 2026-12-21). Any size works; it is rounded up to a
+## multiple of ARENA_STEP (the masks pack 4 px a word, the horde's bins are 16 px).
+const ARENA: int = 192
+const ARENA_STEP: int = 16
+## Where screenshots go (cleared at the start of each run); the log prints each file's path.
+const SHOTS_DIR: String = "user://scenario_shots"
 ## Frame cap for scenario runs (user, 2026-12-16): with --fixed-fps 60 that is 2x real time.
 const MAX_FPS: int = 120
 ## The cocoon map's seed and the run's seed when a test doesn't pick its own.
@@ -52,10 +62,20 @@ var game_time: float = 0.0
 ## Set before start_game to keep the run's turret locks (only for testing the locks
 ## themselves); otherwise every turret starts unlocked.
 var keep_locks: bool = false
+## Set before start_game to keep the core's pickup (it takes every pile in its hollow, 2% a
+## tick, which on a blank map is the whole arena); off, drops stay where they fall.
+var core_pickup: bool = false
+## Set before start_game for a blank arena of another size (px); 0 = main.tscn's full size
+## (perf tests at scale). Maps that aren't blank always keep main.tscn's size.
+var arena: int = ARENA
+## The world's side in px, set by start_game.
+var world_px: int = 0
+static var _shots_cleared: bool = false
 
 
 ## Starts a fresh game on a blank map, or with [param blank] false on the slice's cocoon map
-## (rock, tunnel, dens; [param hollow] overrides its hollow, world px). [param waves_on] keeps
+## (rock, tunnel, dens). [param hollow] overrides the hollow (world px; on a blank map it
+## otherwise covers the whole arena). [param waves_on] keeps
 ## the wave timer; [param configure] gets main before it enters the tree (before its _ready),
 ## to change exports such as den or nest counts.
 func start_game(blank: bool = true, waves_on: bool = false, configure: Callable = Callable(),
@@ -63,16 +83,22 @@ func start_game(blank: bool = true, waves_on: bool = false, configure: Callable 
 	MapSetup.clear()
 	MapSetup.map_seed = map_seed
 	MapSetup.run_seed = run_seed
-	MapSetup.hollow = BLANK_HOLLOW if blank else hollow
-	if blank:
-		MapSetup.terrain = BLANK_TERRAIN
 	BotPlayer.stay_on = false
 	var scene: PackedScene = load(MAIN_SCENE)
 	main = scene.instantiate()
+	var gpu: GpuWorld = main.get_node("GpuWorld") as GpuWorld
 	if blank:
+		if arena > 0:
+			gpu.world_size = ceili(arena / float(ARENA_STEP)) * ARENA_STEP
+		# The hollow reaches past the corners (the whole arena is cleared ground) unless the
+		# test picks one (the core picks up drops in all of its hollow).
+		MapSetup.hollow = hollow if hollow > 0.0 else gpu.world_size * 0.75
+		MapSetup.terrain = BLANK_TERRAIN
 		var dens: DenDirector = main.get_node("DenDirector") as DenDirector
 		dens.min_dens = 0
 		dens.max_dens = 0
+	else:
+		MapSetup.hollow = hollow
 	if configure.is_valid():
 		configure.call(main)
 	add_child(main)
@@ -81,7 +107,8 @@ func start_game(blank: bool = true, waves_on: bool = false, configure: Callable 
 	run_state = main.run_state
 	waves = main.wave_director
 	world = main.gpu_world
-	core_at = Vector2(world.world_size, world.world_size) * 0.5
+	world_px = world.world_size
+	core_at = Vector2(world_px, world_px) * 0.5
 	kills = 0
 	core_damage = 0
 	picked_rubble = 0
@@ -103,12 +130,25 @@ func start_game(blank: bool = true, waves_on: bool = false, configure: Callable 
 	if not keep_locks:
 		run_state.unlock_all()
 	Engine.max_fps = MAX_FPS
+	# Tests act through PlayerActions, not the mouse: the input tools are off (a mouse over the
+	# window can't place anything, no ghost is drawn). Lighting and post effects are only looks.
+	main.hud.visible = false
+	main.build_controller.process_mode = Node.PROCESS_MODE_DISABLED
+	main.build_controller.visible = false
+	main.sandbox_input.process_mode = Node.PROCESS_MODE_DISABLED
+	world.lighting = false
+	if not core_pickup:
+		world.collect_radius = 0.0
+	main.post_fx.visible = false
+	look_at(Vector2.ZERO, world_px * 0.5)
 	# The map is generated on the GPU; placement needs the first masks (about a second).
 	var masks_ready: bool = await run_until(func() -> bool: return main.masks.is_ready(), 10.0)
 	assert_true(masks_ready, "the world masks arrived")
 
 
 func after_each() -> void:
+	if is_instance_valid(main) and is_failing():
+		await snap("failed")
 	if is_instance_valid(main):
 		main.queue_free()
 		main = null
@@ -116,7 +156,37 @@ func after_each() -> void:
 		await get_tree().process_frame
 	MapSetup.clear()
 	keep_locks = false
+	core_pickup = false
+	arena = ARENA
 	Engine.time_scale = 1.0
+
+
+# --- Seeing it ----------------------------------------------------------------------------
+
+## Points the camera at [param offset] from the core, zoomed so [param radius] px each way
+## fit the window's height.
+func look_at(offset: Vector2, radius: float) -> void:
+	main.camera.position = core_at + offset
+	main.camera.zoom = Vector2.ONE * (main.get_viewport_rect().size.y / (radius * 2.0))
+
+
+## Saves what the window shows as SHOTS_DIR/<file>_<test>_<label>.png and prints its path.
+func snap(label: String = "") -> void:
+	if not _shots_cleared:
+		_shots_cleared = true
+		if DirAccess.dir_exists_absolute(SHOTS_DIR):
+			for file: String in DirAccess.get_files_at(SHOTS_DIR):
+				DirAccess.remove_absolute(SHOTS_DIR.path_join(file))
+		DirAccess.make_dir_recursive_absolute(SHOTS_DIR)
+	# The frame being shown is the last one drawn: wait for one with the current state.
+	await RenderingServer.frame_post_draw
+	var test_name: String = gut.get_current_test_object().name if gut.get_current_test_object() != null else "test"
+	var file: String = "%s_%s%s.png" % [get_script().resource_path.get_file().get_basename(), test_name,
+		"" if label.is_empty() else "_" + label]
+	var path: String = SHOTS_DIR.path_join(file)
+	var image: Image = get_viewport().get_texture().get_image()
+	if image.save_png(path) == OK:
+		gut.p("screenshot: %s" % ProjectSettings.globalize_path(path))
 
 
 # --- Time ---------------------------------------------------------------------------------

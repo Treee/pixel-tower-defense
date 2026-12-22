@@ -110,7 +110,6 @@ func test_a_drill_pierces_unmarked_rock_but_only_so_far() -> void:
 
 func test_a_transmitter_picks_up_rubble_and_ships_it_to_the_core() -> void:
 	await start_game()
-	world.collect_radius = 0.0 # The core's own pickup reaches the whole blank map: off.
 	var center: Vector2i = Vector2i(core_at + Vector2(40.0, 0.0))
 	world.paint(center, 3, PixelMaterial.RUBBLE + 4 * 256)
 	await run_for(0.2)

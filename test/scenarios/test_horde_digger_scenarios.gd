@@ -15,6 +15,11 @@ const TURRET_SPOT: Vector2 = Vector2(18, 8)
 const EAST_SPAWN: Vector2 = Vector2(64, 0)
 
 
+# A bigger arena: diggers start 75 px out.
+func before_each() -> void:
+	arena = 256
+
+
 func _tough_core() -> void:
 	run_state.core_hp = 100000000
 

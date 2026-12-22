@@ -19,6 +19,11 @@ const TURRET_NAMES: Dictionary[int, String] = {
 }
 
 
+# A bigger arena: streams start up to 150 px out.
+func before_each() -> void:
+	arena = 352
+
+
 # The core can't fall during these tests (the horde does damage, it is not what's measured).
 func _tough_core() -> void:
 	run_state.core_hp = 100000000
@@ -67,6 +72,7 @@ func test_horde_bites_a_building_in_its_way() -> void:
 
 
 func test_horde_perf_at_scale() -> void:
+	arena = 0 # At scale: the full map.
 	await start_game()
 	_tough_core()
 	world.time_passes = true
@@ -134,7 +140,8 @@ func test_horde_kills_drop_rubble_and_nobody_is_lost() -> void:
 	world.spawn_horde(core_at + HORDE_SPOT, 1500)
 	await run_for(15.0)
 	assert_gt(world.horde_killed_total, 100, "the turrets killed many (%d)" % world.horde_killed_total)
-	assert_gt(picked_rubble, 0, "horde kills dropped rubble the core picked up")
+	var lying: int = world.debug_debris_totals()["units"]
+	assert_gt(lying, 0, "horde kills dropped rubble piles (%d units on the ground)" % lying)
 	await _assert_conserved(60)
 
 
@@ -175,7 +182,7 @@ func test_frozen_horde_holds_still_then_walks_on() -> void:
 	gut.p("in the frozen box: %d, after 1.5 s frozen %d, after the thaw %d" % [before, frozen, thawed])
 	assert_gt(before, 1000, "the horde stood in the box when it froze")
 	assert_almost_eq(frozen, before, int(before * 0.03) + 5, "frozen stacks held still")
-	assert_lt(thawed, before / 2, "after the thaw the horde walked on")
+	assert_lt(thawed, before / 2.0, "after the thaw the horde walked on")
 	var statuses: Dictionary[String, int] = world.debug_horde_status(box)
 	assert_eq(statuses["frozen"], 0, "the frost wore off")
 
@@ -204,8 +211,8 @@ func test_a_shockwave_opens_a_hole_that_refills() -> void:
 	var after: int = world.debug_horde(hole)["enemies"]
 	gut.p("enemies at the blast point: before %d, during the shockwave %d, 2.5 s later %d" % [before, during, after])
 	assert_gt(before, 100, "the stream runs thick through the point")
-	assert_lt(during, before / 4, "the shockwave emptied the point")
-	assert_gt(after, before / 2, "the stream filled the hole again")
+	assert_lt(during, before / 4.0, "the shockwave emptied the point")
+	assert_gt(after, before / 2.0, "the stream filled the hole again")
 
 
 # What a turret of [param kind] with [param element] shots leaves on the horde's ground, read

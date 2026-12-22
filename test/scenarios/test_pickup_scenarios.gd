@@ -3,8 +3,8 @@ extends ScenarioTest
 ## duplicated"; extractors until 2026-12-21). Transmitters with overlapping reach run side by
 ## side on the GPU; each must only count what it really took off the ground.
 
-## Past the core's own pickup, which on blank maps reaches the whole hollow (BLANK_HOLLOW).
-const PATCH_AT: Vector2 = Vector2(BLANK_HOLLOW + 50.0, 0.0)
+## Where the essence patch lies (the core's own pickup is off in tests).
+const PATCH_AT: Vector2 = Vector2(60.0, 0.0)
 const PATCH_RADIUS: int = 4
 const UNITS_PER_PIXEL: int = 4
 

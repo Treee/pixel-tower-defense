@@ -15,7 +15,7 @@ param(
 
 $godot = "y:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe"
 $project = Resolve-Path "$PSScriptRoot\..\.."
-$gutArgs = @("-gconfig=", "-gdir=res://test/scenarios", "-gexit", "-glog=1")
+$gutArgs = @("-gconfig=", "-gdir=res://test/scenarios", "-gexit", "-glog=1", "-gcompact_mode")
 if ($Select -ne "") { $gutArgs += "-gselect=$Select" }
 if ($Test -ne "") { $gutArgs += "-gunit_test_name=$Test" }
 

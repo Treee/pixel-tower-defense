@@ -11,6 +11,11 @@ const FLOCK_SPOT: Vector2 = Vector2(64, 0)
 const TURRET_NAMES: Dictionary[int, String] = {BuildingCatalog.GUN: "Riveter", BuildingCatalog.FLAME: "Sprayer"}
 
 
+# A bigger arena: flocks start 90 px out.
+func before_each() -> void:
+	arena = 256
+
+
 func _tough_core() -> void:
 	run_state.core_hp = 100000000
 
