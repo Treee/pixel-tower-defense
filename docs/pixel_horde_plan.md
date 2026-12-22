@@ -257,6 +257,26 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
 - MCP look: five kinds side by side read clearly (fire orange-red, frost blue, electric yellow, acid
   green, plain grey). Not yet seen in a real fight or at low counts (dim stacks).
 
+## Phase E as built, part 2: diggers (2026-12-21)
+- **Kind 5** (`HordeLayer.KIND_DIGGER`, `HK_DIGGER`), cap 16, violet (`DIGGER_COLOR`; the Emitter's
+  glyph is a similar violet: ask the user). `routes_to_horde` takes a plain digger at its kind's size
+  (3 px as an agent, one pixel in the horde, HP and bite as the agent's); element or grown diggers
+  stay agents. Immune to poison, as the agents are.
+- **Their own field:** `flow_cost.glsl` writes `dig_cost` (rock and buildings +0.5 a cell over open
+  ground, bedrock and cliffs block), relaxed with the others while `pixel_horde` is on
+  (`_dig_dist_a/b`), bound into horde.glsl at 20.
+- **Moving and digging** (`propose_digger`): the best of the 8 neighbors by the dig field, where a
+  rock face, wall or building straight ahead (not diagonal) counts like open ground; when the best
+  is one of those the stack stays and digs (`dig_into`): stone and ore wear by `DIG_DPS` 1.0 per
+  digger per acting tick (~0.6 HP/s each; `wear_rock_by(..., loud = false)`: enemy digging makes no
+  noise), walls break by chance (`WALL_DIG_HP` 6), buildings take the kind's bite per digger.
+  Broken rock leaves rubble piles, which the horde walks over, so the tunnel becomes a lane.
+- Tests: `test_horde_digger_scenarios.gd` (3): 160 diggers broke 34 of a 49×8 stone bar's pixels
+  and all reached the core while 600 plain walked round it untouched; 12 diggers broke 5 stone in
+  8 s, 120 broke 29. Full scenario run 64/64.
+- **Not seen by eye** yet; not tried in the cave world (do they tunnel from a burrow toward the base?
+  does the tunnel draw the plain swarm after them?).
+
 ## Risks
 - GPU cost at 1024²: the prototype ran 0.47 ms a tick at 512². Expect about 2 ms at 1024² before
   tiles are skipped. If it runs over, skip 32 px tiles with no stacks (an active-tile list built

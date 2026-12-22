@@ -10,7 +10,9 @@ extends RefCounted
 ## bins turrets aim with. Phase C: ground statuses and pushes, [constant STATUS_WORDS] per pixel
 ## (horde_common.glslinc), raised by hitters and ticked down by the damage pass. Phase E: element
 ## kinds (kind = element id) with their own caps and colors; their kills set off the element's death
-## effect by chance, frost stacks chill buildings (element_effects.glslinc).
+## effect by chance, frost stacks chill buildings (element_effects.glslinc). Diggers (kind 5) follow
+## their own field, where rock and buildings cost little more than open ground, and dig through what
+## is in their way, faster the more of them are in the stack.
 
 const SHADER: RDShaderFile = preload("res://prototype/perf/shaders/horde.glsl")
 const MODE_SPAWN: int = 0
@@ -38,11 +40,17 @@ const WOUND_STEPS: int = 65536
 ## Plain enemies (HK_PLAIN). The element walkers' kinds are their ElementCatalog ids
 ## (FIRE 1 .. ACID 4): [method kind_for].
 const KIND_PLAIN: int = 0
-## Horde kinds in use: plain and the four element walkers.
-const KINDS_USED: int = 5
-## The most enemies of a kind one pixel holds (user, 2026-12-21): plain 255, element kinds 32.
+## Diggers (HK_DIGGER): plain 1 px diggers.
+const KIND_DIGGER: int = 5
+## Horde kinds in use: plain, the four element walkers, diggers.
+const KINDS_USED: int = 6
+## The most enemies of a kind one pixel holds (user, 2026-12-21): plain 255, element kinds 32,
+## diggers 16.
 const PLAIN_CAP: int = 255
 const ELEMENT_CAP: int = 32
+const DIGGER_CAP: int = 16
+## Diggers' color: violet, apart from the brown rock they dig in and the element colors.
+const DIGGER_COLOR: Color = Color(0.72, 0.42, 1.0)
 ## Ground status words per pixel (HORDE_STATUS_WORDS): status k is byte k % 4 of word k / 4, in
 ## ticks; word 1 bytes 2-3 hold a push.
 const STATUS_WORDS: int = 2
@@ -102,7 +110,8 @@ var _buffers: Array[RID] = []
 ## Call [method make_buffers] first: GpuWorld binds the cells, damage, kinds and bins into the
 ## turrets and bullets passes too.
 func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: RID, turrets: RID,
-		building_damage: RID, world_stats: RID, blasts: RID, xp_gain: RID, building_status: RID) -> void:
+		building_damage: RID, world_stats: RID, blasts: RID, xp_gain: RID, building_status: RID,
+		dig_dist: RID) -> void:
 	var spirv: RDShaderSPIRV = SHADER.get_spirv()
 	if spirv.compile_error_compute != "":
 		push_error("horde.glsl: %s" % spirv.compile_error_compute)
@@ -118,7 +127,7 @@ func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: R
 		_image(5, occupancy), _buffer(6, turrets), _buffer(7, building_damage), _buffer(8, world_stats),
 		_buffer(9, _cells), _buffer(10, intent), _buffer(11, accepted), _buffer(12, _stats),
 		_buffer(13, _damage), _buffer(14, _kinds), _buffer(15, _bins), _buffer(16, blasts), _buffer(17, xp_gain),
-		_buffer(18, _status), _buffer(19, building_status),
+		_buffer(18, _status), _buffer(19, building_status), _image(20, dig_dist),
 	] as Array[RDUniform], _shader, 0)
 
 
@@ -313,13 +322,17 @@ static func bin_words(size: int) -> int:
 	return side * side * 2
 
 
-## The horde kind [param variant] comes as (its element: plain 0, FIRE 1 .. ACID 4).
+## The horde kind [param variant] comes as: a digger, or its element (plain 0, FIRE 1 .. ACID 4).
 static func kind_for(variant: EnemyVariant) -> int:
-	return variant.element if variant != null else KIND_PLAIN
+	if variant == null:
+		return KIND_PLAIN
+	return KIND_DIGGER if variant.kind == EnemyCatalog.DIGGER else variant.element
 
 
 ## The most enemies of horde kind [param kind] one pixel holds.
 static func cap_of(kind: int) -> int:
+	if kind == KIND_DIGGER:
+		return DIGGER_CAP
 	return PLAIN_CAP if kind == KIND_PLAIN else ELEMENT_CAP
 
 
@@ -327,6 +340,8 @@ static func cap_of(kind: int) -> int:
 ## agents' blend with the Swarm's red came out muddy for frost and electric). Plain is drawn pale
 ## grey in the shader.
 static func kind_color(kind: int) -> Color:
+	if kind == KIND_DIGGER:
+		return DIGGER_COLOR
 	var element: Color = ElementCatalog.COLORS[clampi(kind, 0, ElementCatalog.COLORS.size() - 1)]
 	return Color.from_hsv(element.h, maxf(element.s, 0.75), element.v) if kind != KIND_PLAIN else element
 

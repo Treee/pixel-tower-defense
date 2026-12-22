@@ -20,7 +20,11 @@
 // caps and colors from the kind table. A kill sets off its element's death effect by chance
 // (element_effects.glslinc: fire ground, acid pool, EMP), more often from a fuller stack, so a
 // dense element stream stays dangerous without covering the whole chokepoint; frost stacks chill
-// the buildings round them while they live.
+// the buildings round them while they live. Diggers (HK_DIGGER) follow their own field (dig_dist),
+// where rock and buildings cost little more than open ground, so they head roughly straight for
+// the core and dig through what is in their way: a stack wears the rock face ahead of it by
+// DIG_DPS per digger (rock.glslinc, quiet), chews walls and bites buildings, so a fuller stack digs
+// faster (user, 2026-12-21: slow, and diggers piling up speed it up).
 #include "common.glslinc"
 #include "turret_common.glslinc"
 #include "horde_common.glslinc"
@@ -85,6 +89,8 @@ layout(set = 0, binding = 18, std430) restrict buffer HordeStatus { uint horde_s
 // Chill and EMP frames per building (STATUS_CHILL in common.glslinc): frost stacks and electric
 // kills mark them (element_effects.glslinc).
 layout(set = 0, binding = 19, std430) restrict buffer BuildingStatus { uint building_status[]; };
+// The diggers' distance field (flow_cost.glsl dig_cost_out, relaxed like the others).
+layout(set = 0, binding = 20, r32f) uniform restrict readonly image2D dig_dist;
 
 layout(push_constant, std430) uniform Params {
 	ivec2 world_size;
@@ -145,7 +151,14 @@ const float SPRAY_PUSH_CHANCE = 0.25;
 // most one effect a tick however many die on it.
 const float DEATH_EFFECT_CHANCE = 0.1;
 
+// Diggers: rock HP one digger wears off the face ahead of it per second while its stack acts
+// (stacks act on about 60% of ticks: ~0.6 HP/s, a stone pixel in ~7 s alone, under 0.5 s for a full
+// stack of 16), and how much rock HP a player's wall pixel counts as.
+const float DIG_DPS = 1.0;
+const float WALL_DIG_HP = 6.0;
+
 #include "element_effects.glslinc"
+#include "rock.glslinc"
 
 // --- Cells (layout in horde_common.glslinc) -------------------------------------
 
@@ -193,7 +206,8 @@ bool cliff_between(ivec2 a, ivec2 b) {
 
 // Distance to the core at pixel c, in pixels: the flow field (one cell per cell_px pixels)
 // sampled bilinearly from the open cells round it, so pixels inside one cell still spread out.
-float pixel_dist(ivec2 c) {
+// [param dig]: the diggers' field instead of the walkers'.
+float field_dist(ivec2 c, bool dig) {
 	vec2 f = (vec2(c) + 0.5) / float(p.cell_px) - 0.5;
 	ivec2 f0 = ivec2(floor(f));
 	vec2 t = f - vec2(f0);
@@ -205,7 +219,7 @@ float pixel_dist(ivec2 c) {
 		if (any(lessThan(g, ivec2(0))) || any(greaterThanEqual(g, p.flow_size))) {
 			continue;
 		}
-		float d = imageLoad(dist, g).r;
+		float d = dig ? imageLoad(dig_dist, g).r : imageLoad(dist, g).r;
 		float w = (o.x == 1 ? t.x : 1.0 - t.x) * (o.y == 1 ? t.y : 1.0 - t.y);
 		if (d < INF_DIST * 0.5 && w > 0.0) {
 			sum += d * w;
@@ -214,6 +228,7 @@ float pixel_dist(ivec2 c) {
 	}
 	return weight > 1e-4 ? sum / weight * float(p.cell_px) : INF_DIST;
 }
+float pixel_dist(ivec2 c) { return field_dist(c, false); }
 
 // --- Passes --------------------------------------------------------------------
 
@@ -305,6 +320,97 @@ bool pushed_move(ivec2 c, int i, uint cell, uint dir, bool strong) {
 	return false;
 }
 
+// Digs into pixel q (a rock face, a wall or a building) with a stack of [param n] diggers: stone
+// and ore wear by DIG_DPS each (quietly), a wall breaks by chance, a building is bitten.
+void dig_into(ivec2 q, uint n, HordeKind k) {
+	uint s = building_on(q);
+	if (s != 0u) {
+		atomicAdd(building_damage[s - 1u], int(k.bite * p.dt * 1000.0 * float(n)));
+		return;
+	}
+	float amount = DIG_DPS * float(n) * p.dt;
+	uint w = imageLoad(world, q).r;
+	uint m = mat_of(w);
+	if (m == M_STONE || m == M_ORE) {
+		wear_rock_by(q, w, amount, false);
+	} else if (m == M_WALL && rand_at(q, 35u) < amount / WALL_DIG_HP) {
+		imageAtomicCompSwap(world, q, w, make_cell(M_RUBBLE, 0u, shade_of(w)));
+	}
+}
+
+// A digger stack's move: down the diggers' field, where a rock face, wall or building ahead (never
+// diagonally, so the tunnel stays passable) counts like open ground. When the best way is through
+// one, the stack stays and digs into it; else it moves like any stack.
+void propose_digger(ivec2 c, int i, uint cell, uint n, uint cap) {
+	float here = field_dist(c, true);
+	float base = here < INF_DIST * 0.5 ? here : 1.0e8;
+	uint group = group_of(cell);
+	int best = -1;
+	float best_score = 0.0;
+	uint best_room = 0u;
+	bool best_dig = false;
+	for (int d = 0; d < 8; d++) {
+		ivec2 nb = c + DIRS[d];
+		if (!in_map(nb) || cliff_between(c, nb)) {
+			continue;
+		}
+		bool diagonal = (d & 1) == 1;
+		if (is_core(nb)) {
+			best = d;
+			best_score = -1.0e9;
+			best_room = 255u;
+			best_dig = false;
+			continue;
+		}
+		if (diagonal && !walkable(c + ivec2(DIRS[d].x, 0)) && !walkable(c + ivec2(0, DIRS[d].y))) {
+			continue;
+		}
+		float nd = field_dist(nb, true);
+		if (nd >= INF_DIST * 0.5) {
+			continue;
+		}
+		float score = (nd - base) / (diagonal ? 1.41421 : 1.0) - p.jitter * rand_at(c, 3u + uint(d));
+		if (!walkable(nb)) {
+			uint m = mat_at(nb);
+			bool diggable = building_on(nb) != 0u || m == M_STONE || m == M_ORE || m == M_WALL;
+			if (!diagonal && diggable && score < best_score) {
+				best = d;
+				best_score = score;
+				best_dig = true;
+			}
+			continue;
+		}
+		uint other = cells[idx(nb)];
+		uint other_n = count_of(other);
+		if (other_n > 0u && group_of(other) != group) {
+			continue;
+		}
+		uint room = cap - min(other_n, cap);
+		if (room == 0u) {
+			continue;
+		}
+		score += p.crowd * (float(other_n) - float(n)) / float(cap);
+		if (score < best_score) {
+			best = d;
+			best_score = score;
+			best_room = room;
+			best_dig = false;
+		}
+	}
+	if (best < 0) {
+		return;
+	}
+	if (best_dig) {
+		dig_into(c + DIRS[best], n, kind_of(cell));
+		return;
+	}
+	uint movable = wound_of(cell) > 0u ? n - 1u : n;
+	uint amount = min(min(uint(ceil(float(n) * p.move_share)), movable), best_room);
+	if (amount > 0u) {
+		intent[i] = INTENT_VALID | (group << 11u) | (amount << 3u) | uint(best);
+	}
+}
+
 // Each stack picks one neighbor to send part of itself to: down the flow field, toward emptier
 // pixels, with jitter so the horde seethes instead of marching in lines. A stack whose way
 // down is a building presses on it and bites it instead of moving.
@@ -339,6 +445,10 @@ void propose(ivec2 c) {
 		chance *= 0.5; // Wading.
 	}
 	if (rand_at(c, 2u) >= chance) {
+		return;
+	}
+	if (hkind_of(cell) == HK_DIGGER) {
+		propose_digger(c, i, cell, n, cap);
 		return;
 	}
 	float here = pixel_dist(c);
@@ -672,11 +782,12 @@ void take_damage(ivec2 c, bool inside) {
 		}
 		if (n > 0u) {
 			HordeKind k = kind_of(cell);
+			bool digger = hkind_of(cell) == HK_DIGGER; // Diggers shrug off poison, as the agents do.
 			float hp = max(k.hp, 1.0e-3);
 			float ground = m == M_BLAST ? BLAST_DPS * k.resist.z
-				: (m == M_FIRE ? FIRE_DPS * k.fire : (m == M_POISON ? POISON_DPS : 0.0));
+				: (m == M_FIRE ? FIRE_DPS * k.fire : (m == M_POISON && !digger ? POISON_DPS : 0.0));
 			ground *= p.dt * float(n);
-			float dot_loss = (burning && m != M_FIRE ? BURN_DPS * k.fire : 0.0) + (poisoned ? POISONED_DPS : 0.0);
+			float dot_loss = (burning && m != M_FIRE ? BURN_DPS * k.fire : 0.0) + (poisoned && !digger ? POISONED_DPS : 0.0);
 			float dealt = float(raw) / 1000.0 + ground + dot_loss * p.dt * float(n);
 			if (dealt > 0.0) {
 				float pool = hp * float(n);

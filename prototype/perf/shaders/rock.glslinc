@@ -1,11 +1,12 @@
-// Wearing and breaking rock. Shared by the turrets pass and the bullets pass (bullets.glsl),
-// which both declare before including this: the world image (writable), the Stats buffer
+// Wearing and breaking rock. Shared by the turrets pass, the bullets pass (bullets.glsl) and the
+// pixel horde's diggers (horde.glsl), which declare before including this: the world image (writable), the Stats buffer
 // (stats[]) and a push constant block p with world_size.
 
 // Wears stone or ore cell [param q] (read as [param c]) by [param amount] damage (rock_wear),
 // or breaks it into a pile once worn through. Compare-and-swap, so of two turrets hitting the
-// same pixel at once only one changes it. True when it broke.
-bool wear_rock(ivec2 q, uint c, float amount) {
+// same pixel at once only one changes it. True when it broke. [param loud]: the break adds to the
+// noise map (the player's rock breaking; enemies digging stays quiet).
+bool wear_rock_by(ivec2 q, uint c, float amount, bool loud) {
 	uint m = mat_of(c);
 	if ((m != M_STONE && m != M_ORE) || amount <= 0.0) {
 		return false;
@@ -17,10 +18,14 @@ bool wear_rock(ivec2 q, uint c, float amount) {
 	if (imageAtomicCompSwap(world, q, c, want) != c) {
 		return false;
 	}
-	if (broke) {
+	if (broke && loud) {
 		atomicAdd(stats[rock_cell(p.world_size, q)], rock_noise(c)); // Breaking rock is loud.
 	}
 	return broke;
+}
+
+bool wear_rock(ivec2 q, uint c, float amount) {
+	return wear_rock_by(q, c, amount, true);
 }
 
 // Hit points a rock cell has left before it breaks.

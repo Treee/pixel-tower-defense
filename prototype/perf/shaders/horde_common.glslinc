@@ -33,6 +33,8 @@ struct HordeKind {
 // Horde kinds (bits 8-11 of a cell; HordeLayer.KIND_*): plain, then the element walkers, whose
 // kind is their element id (EL_FIRE .. EL_ACID in common.glslinc).
 #define HK_PLAIN 0u
+// Diggers (phase E): their own field (horde.glsl dig_dist), they dig through rock and buildings.
+#define HK_DIGGER 5u
 
 // Ground statuses (phase C; user, 2026-12-21: statuses stay on the ground). Two words per pixel,
 // HORDE_STATUS_WORDS: a hit gives its status to the pixel it lands on and the timer runs down

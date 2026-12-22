@@ -198,9 +198,15 @@ func spawn(variant: EnemyVariant, count: int, offset: Vector2, level: int = 1) -
 ## as stacks round [param offset] from the core (at wave [param level]'s HP). The game's waves,
 ## nests and dens send Swarm this way.
 func spawn_horde(count: int, offset: Vector2, level: int = 1, element: int = ElementCatalog.NONE) -> void:
-	var swarm: EnemyVariant = enemy(EnemyCatalog.SWARM, element)
-	world.set_horde_kind(HordeLayer.kind_for(swarm), swarm, waves.plan_for(level).hp_scale)
-	world.spawn_horde(core_at + offset, count, HordeLayer.kind_for(swarm))
+	spawn_horde_of(enemy(EnemyCatalog.SWARM, element), count, offset, level)
+
+
+## Pixel horde: spawns about [param count] of [param variant] (one the horde holds: Swarm or a
+## plain digger, GpuWorld.routes_to_horde) as stacks round [param offset] from the core.
+func spawn_horde_of(variant: EnemyVariant, count: int, offset: Vector2, level: int = 1) -> void:
+	assert(GpuWorld.routes_to_horde(variant), "the horde holds this variant")
+	world.set_horde_kind(HordeLayer.kind_for(variant), variant, waves.plan_for(level).hp_scale)
+	world.spawn_horde(core_at + offset, count, HordeLayer.kind_for(variant))
 
 
 ## Spawns one [param variant] made still (it never moves: a target) exactly at [param offset]

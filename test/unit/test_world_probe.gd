@@ -149,6 +149,15 @@ func test_swarm_goes_to_the_horde_plain_or_with_an_element() -> void:
 	var frost_flyer: EnemyVariant = EnemyVariant.new(EnemyCatalog.FLYER)
 	frost_flyer.element = ElementCatalog.FROST
 	assert_false(GpuWorld.routes_to_horde(frost_flyer), "element flyers stay agents")
+	var digger: EnemyVariant = EnemyVariant.new(EnemyCatalog.DIGGER)
+	assert_true(GpuWorld.routes_to_horde(digger), "plain diggers are a horde kind")
+	assert_eq(HordeLayer.kind_for(digger), HordeLayer.KIND_DIGGER)
+	var frost_digger: EnemyVariant = EnemyVariant.new(EnemyCatalog.DIGGER)
+	frost_digger.element = ElementCatalog.FROST
+	assert_false(GpuWorld.routes_to_horde(frost_digger), "element diggers stay agents")
+	var big_digger: EnemyVariant = EnemyVariant.new(EnemyCatalog.DIGGER)
+	big_digger.size = 5
+	assert_false(GpuWorld.routes_to_horde(big_digger), "a grown digger stays an agent")
 	var fast: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
 	fast.affixes = EnemyVariant.FAST
 	assert_false(GpuWorld.routes_to_horde(fast), "affixes stay agents")
@@ -164,6 +173,7 @@ func test_swarm_goes_to_the_horde_plain_or_with_an_element() -> void:
 func test_element_kinds_hold_fewer_per_pixel_and_carry_their_color() -> void:
 	assert_eq(HordeLayer.cap_of(HordeLayer.KIND_PLAIN), 255)
 	assert_eq(HordeLayer.cap_of(ElementCatalog.FIRE), 32)
+	assert_eq(HordeLayer.cap_of(HordeLayer.KIND_DIGGER), 16)
 	var fire: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
 	fire.element = ElementCatalog.FIRE
 	var bytes: PackedByteArray = HordeLayer.kind_bytes(fire, 1.0)

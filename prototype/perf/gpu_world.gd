@@ -513,6 +513,12 @@ var _alive: int = 0
 var _routes_on: bool = false
 var _route_seed: int = 1
 var _fly_cost_tex: RID
+# The pixel horde's diggers' field: rock and buildings only a little dearer than open ground.
+var _dig_cost_tex: RID
+var _dig_dist_a: RID
+var _dig_dist_b: RID
+var _set_dig_relax_ab: RID
+var _set_dig_relax_ba: RID
 var _fly_dist_a: RID
 var _fly_dist_b: RID
 var _agents_buf: RID
@@ -951,14 +957,17 @@ func set_variants(variants: Array[EnemyVariant], hp_scale: float, wave: int) -> 
 		if routes_to_horde(variant):
 			by_kind[HordeLayer.kind_for(variant)] = variant
 	for kind: int in HordeLayer.KINDS_USED:
-		var swarm: EnemyVariant = by_kind[kind] if by_kind.has(kind) else _horde_swarm(kind)
+		var swarm: EnemyVariant = by_kind[kind] if by_kind.has(kind) else _horde_variant(kind)
 		if not by_kind.has(kind):
 			swarm.level = level
 		set_horde_kind(kind, swarm, hp_scale)
 
 
-# A plain 1 px Swarm of horde kind [param kind] (its element), for a kind no wave variant fills.
-static func _horde_swarm(kind: int) -> EnemyVariant:
+# What horde kind [param kind] holds when no wave variant fills it: a plain digger, or a Swarm of
+# that element.
+static func _horde_variant(kind: int) -> EnemyVariant:
+	if kind == HordeLayer.KIND_DIGGER:
+		return EnemyVariant.new(EnemyCatalog.DIGGER)
 	var swarm: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
 	swarm.element = kind
 	return swarm
@@ -1026,13 +1035,16 @@ func queue_den_spawns(group: int, counts: Array[int]) -> void:
 		_pending_spawns[slot] += counts[i]
 
 
-## Whether [param variant] comes as pixel horde stacks rather than agents: Swarm, 1 px, plain or
-## one of the four enemy elements (phase E: its horde kind), no affix, not a still test target.
+## Whether [param variant] comes as pixel horde stacks rather than agents (phase E): a Swarm
+## (1 px, plain or one of the four enemy elements) or a plain digger at its kind's size (a pixel in
+## the horde); no affix, not a still test target.
 static func routes_to_horde(variant: EnemyVariant) -> bool:
-	return variant != null and variant.kind == EnemyCatalog.SWARM \
-		and variant.size == EnemyCatalog.SIZES[EnemyCatalog.SWARM] \
-		and variant.element >= ElementCatalog.NONE and variant.element < HordeLayer.KINDS_USED \
-		and variant.affixes == 0 \
+	if variant == null or variant.size != EnemyCatalog.SIZES[variant.kind]:
+		return false
+	var body_ok: bool = (variant.kind == EnemyCatalog.SWARM and variant.element >= ElementCatalog.NONE
+		and variant.element <= ElementCatalog.ACID) \
+		or (variant.kind == EnemyCatalog.DIGGER and variant.element == ElementCatalog.NONE)
+	return body_ok and variant.affixes == 0 \
 		and not variant.still and variant.essence == 0
 
 
@@ -1547,6 +1559,9 @@ func _init_gpu() -> void:
 	_sap_dist_a = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
 	_sap_dist_b = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
 	_fly_cost_tex = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_dig_cost_tex = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_dig_dist_a = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
+	_dig_dist_b = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
 	_fly_dist_a = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
 	_fly_dist_b = _make_texture(fs, RenderingDevice.DATA_FORMAT_R32_SFLOAT, storage, inf_bytes)
 	_route_dist_a.clear()
@@ -1641,13 +1656,15 @@ func _init_gpu() -> void:
 	_set_render = _make_set(render_shader, [_image(0, _world_tex), _image(1, _dist_a), _image(2, _color_tex),
 		_image(3, _height_tex), _image(4, _vis_tex), _image(5, _memory_tex)])
 	_set_cost = _make_set(cost_shader, [_image(0, _world_tex), _image(1, _cost_tex), _image(2, _height_tex),
-		_image(3, _occupancy_tex), _image(4, _sap_cost_tex), _image(5, _fly_cost_tex)])
+		_image(3, _occupancy_tex), _image(4, _sap_cost_tex), _image(5, _fly_cost_tex), _image(6, _dig_cost_tex)])
 	_set_relax_ab = _make_set(relax_shader, [_image(0, _cost_tex), _image(1, _dist_a), _image(2, _dist_b)])
 	_set_relax_ba = _make_set(relax_shader, [_image(0, _cost_tex), _image(1, _dist_b), _image(2, _dist_a)])
 	_set_sap_relax_ab = _make_set(relax_shader, [_image(0, _sap_cost_tex), _image(1, _sap_dist_a), _image(2, _sap_dist_b)])
 	_set_sap_relax_ba = _make_set(relax_shader, [_image(0, _sap_cost_tex), _image(1, _sap_dist_b), _image(2, _sap_dist_a)])
 	_set_fly_relax_ab = _make_set(relax_shader, [_image(0, _fly_cost_tex), _image(1, _fly_dist_a), _image(2, _fly_dist_b)])
 	_set_fly_relax_ba = _make_set(relax_shader, [_image(0, _fly_cost_tex), _image(1, _fly_dist_b), _image(2, _fly_dist_a)])
+	_set_dig_relax_ab = _make_set(relax_shader, [_image(0, _dig_cost_tex), _image(1, _dig_dist_a), _image(2, _dig_dist_b)])
+	_set_dig_relax_ba = _make_set(relax_shader, [_image(0, _dig_cost_tex), _image(1, _dig_dist_b), _image(2, _dig_dist_a)])
 	_set_route_relax_ab.clear()
 	_set_route_relax_ba.clear()
 	for route: int in ROUTE_FIELDS:
@@ -1705,10 +1722,10 @@ func _init_gpu() -> void:
 	if pixel_horde:
 		_horde = _horde_buffers
 		_horde.init(_world_tex, _dist_a, _color_tex, _height_tex, _vis_tex, _occupancy_tex,
-			_turrets_buf, _building_damage_buf, _stats_buf, _blasts_buf, _xp_gain_buf, _status_buf)
+			_turrets_buf, _building_damage_buf, _stats_buf, _blasts_buf, _xp_gain_buf, _status_buf, _dig_dist_a)
 		# Every kind at wave HP scale 1 until a wave loads its own (set_variants).
 		for kind: int in HordeLayer.KINDS_USED:
-			_horde.set_kind(kind, HordeLayer.kind_bytes(_horde_swarm(kind), 1.0))
+			_horde.set_kind(kind, HordeLayer.kind_bytes(_horde_variant(kind), 1.0))
 
 
 # Reads the world and heights back (render thread) and writes the map file.
@@ -1938,6 +1955,9 @@ func _dispatch_sim(list: int, tick: TickInput) -> void:
 				relax_set = _set_sap_relax_ab if i % 2 == 0 else _set_sap_relax_ba
 				_dispatch(list, _p_relax, relax_set, _push([fs, fs]), flow_groups, flow_groups)
 				relax_set = _set_fly_relax_ab if i % 2 == 0 else _set_fly_relax_ba # Flyers' field.
+				_dispatch(list, _p_relax, relax_set, _push([fs, fs]), flow_groups, flow_groups)
+			if pixel_horde: # The horde's diggers' field.
+				relax_set = _set_dig_relax_ab if i % 2 == 0 else _set_dig_relax_ba
 				_dispatch(list, _p_relax, relax_set, _push([fs, fs]), flow_groups, flow_groups)
 			for route: int in tick.routes: # Alternate routes for big waves.
 				relax_set = _set_route_relax_ab[route] if i % 2 == 0 else _set_route_relax_ba[route]
@@ -2214,7 +2234,8 @@ func _free_gpu() -> void:
 	# Freeing a shader also frees its pipelines and uniform sets.
 	for shader: RID in _shaders:
 		_rd.free_rid(shader)
-	for rid: RID in [_world_tex, _height_tex, _color_tex, _lit_tex, _light_map_a, _light_map_b, _cost_tex, _dist_a, _dist_b, _sap_cost_tex, _sap_dist_a, _sap_dist_b, _fly_cost_tex, _fly_dist_a, _fly_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
+	for rid: RID in [_world_tex, _height_tex, _color_tex, _lit_tex, _light_map_a, _light_map_b, _cost_tex, _dist_a, _dist_b, _sap_cost_tex, _sap_dist_a, _sap_dist_b, _fly_cost_tex, _fly_dist_a, _fly_dist_b,
+			_dig_cost_tex, _dig_dist_a, _dig_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
 			_xp_gain_buf, _blasts_buf, _debris_buf, _bullets_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
 			_occupancy_tex, _building_damage_buf, _status_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf]:
 		if rid.is_valid():

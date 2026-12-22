@@ -17,6 +17,12 @@ layout(set = 0, binding = 4, r32f) uniform restrict writeonly image2D sap_cost_o
 // The flyers' cost map: open everywhere but rock (user, 2026-12-17: no sky underground). A cell
 // is blocked when mostly stone or ore, or by any bedrock pixel (so a thin lining can't leak).
 layout(set = 0, binding = 5, r32f) uniform restrict writeonly image2D fly_cost_out;
+// The pixel horde's diggers' cost map (phase E; user, 2026-12-21: diggers break up turtling, so
+// they prefer digging through rock and defenses to walking round): rock and buildings cost only
+// DIG_EXTRA more than open ground, so their field leads roughly straight at the core. Bedrock and
+// cliffs still block.
+layout(set = 0, binding = 6, r32f) uniform restrict writeonly image2D dig_cost_out;
+const float DIG_EXTRA = 0.5;
 
 // Extra cost of a cell fully covered by buildings: enemies take a detour around a base when
 // there is one and chew through it when there isn't (buildings never block outright).
@@ -87,4 +93,7 @@ void main() {
 	imageStore(cost_out, g, vec4(cost));
 	imageStore(sap_cost_out, g, vec4(sap_cost));
 	imageStore(fly_cost_out, g, vec4(goal ? -1.0 : ((bedrock || rock * 2.0 >= count) ? INF_DIST : 1.0)));
+	float dig_cost = goal ? -1.0 : ((bedrock || steepest > CLIFF_STEP) ? INF_DIST
+		: 1.0 + 3.0 * hazard / count + DIG_EXTRA * (solid + built) / count);
+	imageStore(dig_cost_out, g, vec4(dig_cost));
 }
