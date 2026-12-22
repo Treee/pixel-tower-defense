@@ -107,14 +107,30 @@ jobs:
           fi
           "$HOME/godot/godot" --version
 
+      # GUT unit tests (test/unit, per .gutconfig.json): a failure stops the build, nothing is
+      # published. The import first registers class_names and imports shaders (a headless run
+      # that loads an unimported .glsl hangs; the timeout catches that). GUT's command line runner
+      # doesn't need the plugin enabled. Scenario tests need a GPU window: run them locally.
+      - name: Unit tests (GUT)
+        if: steps.changes.outputs.build == 'true'
+        timeout-minutes: 10
+        run: |
+          "$HOME/godot/godot" --headless --path . --import || true
+          "$HOME/godot/godot" --headless --path . -s addons/gut/gut_cmdln.gd -gexit
+
       - name: Export
         if: steps.changes.outputs.build == 'true'
         run: |
           mkdir -p builds release
-          "$HOME/godot/godot" --headless --path . --import || true
           "$HOME/godot/godot" --headless --path . --export-release "Windows" builds/PixelTowerDefense.exe
           test -s builds/PixelTowerDefense.exe
           test -s builds/PixelTowerDefense.pck
+          # The preset's exclude_filter leaves out test/* and addons/gut/*. The pck stores file
+          # paths as plain text, so a leak shows up as the path.
+          if grep -qa "addons/gut/" builds/PixelTowerDefense.pck || grep -qa "res://test/unit" builds/PixelTowerDefense.pck; then
+            echo "GUT or test files ended up in the pck: check exclude_filter in export_presets.cfg"
+            exit 1
+          fi
           (cd builds && zip -9 ../release/PixelTowerDefense-windows.zip PixelTowerDefense.exe PixelTowerDefense.pck)
           cp builds/PixelTowerDefense.pck release/PixelTowerDefense.pck
           cp builds/PixelTowerDefense.exe release/PixelTowerDefense-engine.exe
