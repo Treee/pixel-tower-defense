@@ -277,6 +277,35 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
 - **Not seen by eye** yet; not tried in the cave world (do they tunnel from a burrow toward the base?
   does the tunnel draw the plain swarm after them?).
 
+## Phase E as built, part 3: flyers (2026-12-21)
+- **Kind 6** (`HordeLayer.KIND_FLYER`, `HK_FLYER`, `hflyer(cell)`), cap 64, pale teal (`FLYER_COLOR`).
+  `routes_to_horde` takes a plain flyer at its kind's size (2 px as an agent, one pixel in the horde);
+  element flyers stay agents.
+- **Same cells, not an air layer of their own** (deviation from the plan line above): a second cell
+  buffer would have doubled every hitter (bullets, beam, pulse, cone) and the damage/status code.
+  Flyers share the ground stacks' cells, but `open_for(c, group)` lets them into wall and building
+  pixels (`air_open`: anything but stone, ore, bedrock and the core), over water without wading and
+  across cliffs. Cost: a flyer stack and a ground stack can't share a pixel, so a flock crossing a
+  dense ground stream has to weave through it.
+- **Moving** (`propose_flyer`): the flyers' field `fly_dist` (binding 21, the agents' existing field:
+  open everywhere but rock), acting on `FLY_MOVE_CHANCE` 0.4 of ticks (about 20 px/s at the front:
+  60 px in ~3.2 s; agent flyers fly 32 px/s, walking stacks ~7), half the stack per move, a wide buzz
+  (`FLY_BUZZ` 1.4 flow px) and a pull toward fuller neighbors (`FLY_FLOCK` 1.2 × √fullness). They never
+  bite. The first try acted every tick: ~50 px/s, a single Riveter downed 4 of 300.
+- **Damage:** of the ground, only a blast reaches them (no water, fire, poison), as for agent flyers;
+  statuses given by hits still apply. Kills drop rubble as usual (spilling off wall pixels).
+- **Seen and hit:** fog bit 1 (the air) for render, hover (`probe.glsl`) and turrets
+  (`horde_can_hit`); sight checks at `FLYER_HEIGHT`; drawn with `TAG_FLYER` and a wing flicker. A
+  flyer stack needs the turret's whitelist flyer bit, so the Sprayer can't reach them; ground stacks
+  still ignore whitelists (the Drill's lacks Swarm but hits stacks since phase B). The bins' front
+  is measured on each stack's own field.
+- Tests: GUT 372 (routing, cap); `test_horde_flyer_scenarios.gd` (3): 300 flyers crossed a closed wall
+  ring (first at the core after 3.2 s, 100 after 6.3 s) where 600 walkers got none through; a stone
+  ring held all 300; Riveter 11 killed, Sprayer 0. Full scenario run 67/67.
+- MCP look (cave hollow, no obstacles): flyers come out teal and stream to the core as a thin line
+  like the walkers; **the teal is close to the core's cyan**; clumping isn't visible in the open
+  (biggest stack 9 of 64 in the wall test).
+
 ## Risks
 - GPU cost at 1024²: the prototype ran 0.47 ms a tick at 512². Expect about 2 ms at 1024² before
   tiles are skipped. If it runs over, skip 32 px tiles with no stacks (an active-tile list built

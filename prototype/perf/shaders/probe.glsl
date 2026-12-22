@@ -99,7 +99,9 @@ void find_stack(uint r) {
 			uint index = uint(c.y * p.size.x + c.x);
 			uint cell = horde_cells[index];
 			float d = distance(vec2(c) + 0.5, p.at);
-			if ((cell & 0xFFu) == 0u || d >= best || (imageLoad(vis, c).r & 1u) == 0u) {
+			// Flyers (horde kind 6) are seen in the air (fog bit 1), the rest on the ground.
+			uint seen_bit = ((cell >> 8u) & 0xFu) == 6u ? 2u : 1u;
+			if ((cell & 0xFFu) == 0u || d >= best || (imageLoad(vis, c).r & seen_bit) == 0u) {
 				continue;
 			}
 			best = d;

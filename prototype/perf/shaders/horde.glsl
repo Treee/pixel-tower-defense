@@ -25,6 +25,10 @@
 // the core and dig through what is in their way: a stack wears the rock face ahead of it by
 // DIG_DPS per digger (rock.glslinc, quiet), chews walls and bites buildings, so a fuller stack digs
 // faster (user, 2026-12-21: slow, and diggers piling up speed it up).
+// Flyers (HK_FLYER) share the cells but not the ground: they follow the flyers' field (fly_dist,
+// only rock blocks it), cross walls, buildings, water and cliffs, take no ground damage but blasts,
+// and buzz like hornets: every tick, half the stack at once, a wide random wander and a pull toward
+// fuller pixels so they clump into flocks (user, 2026-12-21). They never bite: they want the core.
 #include "common.glslinc"
 #include "turret_common.glslinc"
 #include "horde_common.glslinc"
@@ -91,6 +95,8 @@ layout(set = 0, binding = 18, std430) restrict buffer HordeStatus { uint horde_s
 layout(set = 0, binding = 19, std430) restrict buffer BuildingStatus { uint building_status[]; };
 // The diggers' distance field (flow_cost.glsl dig_cost_out, relaxed like the others).
 layout(set = 0, binding = 20, r32f) uniform restrict readonly image2D dig_dist;
+// The flyers' distance field (flow_cost.glsl fly_cost_out: open everywhere but rock).
+layout(set = 0, binding = 21, r32f) uniform restrict readonly image2D fly_dist;
 
 layout(push_constant, std430) uniform Params {
 	ivec2 world_size;
@@ -157,6 +163,21 @@ const float DEATH_EFFECT_CHANCE = 0.1;
 const float DIG_DPS = 1.0;
 const float WALL_DIG_HP = 6.0;
 
+// Flyers: they act on FLY_MOVE_CHANCE of ticks (about 20 px/s at the front, three times a walking
+// stream; agent flyers fly 32 px/s), send FLY_SHARE of the stack when they move, wander by FLY_BUZZ
+// flow pixels (walkers: p.jitter) and are pulled toward fuller neighbors by FLY_FLOCK times the
+// square root of the neighbor's fullness, so even a few flyers clump (walkers are pushed away from
+// crowds instead).
+const float FLY_MOVE_CHANCE = 0.4;
+const float FLY_SHARE = 0.5;
+const float FLY_BUZZ = 1.4;
+const float FLY_FLOCK = 1.2;
+
+// Which field a stack follows (field_dist).
+const uint FIELD_WALK = 0u;
+const uint FIELD_DIG = 1u;
+const uint FIELD_FLY = 2u;
+
 #include "element_effects.glslinc"
 #include "rock.glslinc"
 
@@ -200,14 +221,30 @@ bool walkable(ivec2 c) {
 	return in_map(c) && !is_solid(mat_at(c)) && building_on(c) == 0u;
 }
 
+// Air flyers can be in: anything but natural rock (stone, ore, bedrock) and the core itself.
+bool air_open(ivec2 c) {
+	if (!in_map(c)) {
+		return false;
+	}
+	uint m = mat_at(c);
+	return !is_opaque(m) && m != M_CORE;
+}
+
+bool is_flyer_group(uint group) { return (group & 0xFu) == HK_FLYER; }
+
+// Pixel c is open to a stack of [param group]: air for flyers, walkable ground for the rest.
+bool open_for(ivec2 c, uint group) {
+	return is_flyer_group(group) ? air_open(c) : walkable(c);
+}
+
 bool cliff_between(ivec2 a, ivec2 b) {
 	return abs(imageLoad(height, b).r - imageLoad(height, a).r) > CLIFF_STEP;
 }
 
 // Distance to the core at pixel c, in pixels: the flow field (one cell per cell_px pixels)
 // sampled bilinearly from the open cells round it, so pixels inside one cell still spread out.
-// [param dig]: the diggers' field instead of the walkers'.
-float field_dist(ivec2 c, bool dig) {
+// [param field]: FIELD_WALK, FIELD_DIG (the diggers') or FIELD_FLY (the flyers').
+float field_dist(ivec2 c, uint field) {
 	vec2 f = (vec2(c) + 0.5) / float(p.cell_px) - 0.5;
 	ivec2 f0 = ivec2(floor(f));
 	vec2 t = f - vec2(f0);
@@ -219,7 +256,8 @@ float field_dist(ivec2 c, bool dig) {
 		if (any(lessThan(g, ivec2(0))) || any(greaterThanEqual(g, p.flow_size))) {
 			continue;
 		}
-		float d = dig ? imageLoad(dig_dist, g).r : imageLoad(dist, g).r;
+		float d = field == FIELD_DIG ? imageLoad(dig_dist, g).r
+			: (field == FIELD_FLY ? imageLoad(fly_dist, g).r : imageLoad(dist, g).r);
 		float w = (o.x == 1 ? t.x : 1.0 - t.x) * (o.y == 1 ? t.y : 1.0 - t.y);
 		if (d < INF_DIST * 0.5 && w > 0.0) {
 			sum += d * w;
@@ -228,7 +266,11 @@ float field_dist(ivec2 c, bool dig) {
 	}
 	return weight > 1e-4 ? sum / weight * float(p.cell_px) : INF_DIST;
 }
-float pixel_dist(ivec2 c) { return field_dist(c, false); }
+float pixel_dist(ivec2 c) { return field_dist(c, FIELD_WALK); }
+// The distance a stack of [param group] on pixel c measures by: flyers by their field.
+float group_dist(ivec2 c, uint group) {
+	return field_dist(c, is_flyer_group(group) ? FIELD_FLY : FIELD_WALK);
+}
 
 // --- Passes --------------------------------------------------------------------
 
@@ -237,7 +279,7 @@ float pixel_dist(ivec2 c) { return field_dist(c, false); }
 bool in_spawn_ring(ivec2 c) {
 	float d = distance(vec2(c) + 0.5, p.spawn_at);
 	uint cell = cells[idx(c)];
-	return d <= p.spawn_radius && d >= p.spawn_inner && walkable(c)
+	return d <= p.spawn_radius && d >= p.spawn_inner && open_for(c, p.spawn_kind)
 		&& (count_of(cell) == 0u || group_of(cell) == p.spawn_kind);
 }
 
@@ -273,13 +315,15 @@ void spawn(ivec2 c) {
 }
 
 // Room for [param group] on the neighbor at DIRS[d] of c, by a stack's move rules (in the map, no
-// cliff, walkable, no squeezing between blocked corners, same group or empty); 0 = can't go.
+// cliff, open to the group, no squeezing between blocked corners, same group or empty; flyers
+// ignore cliffs); 0 = can't go.
 uint room_toward(ivec2 c, int d, uint group) {
 	ivec2 nb = c + DIRS[d];
-	if (!walkable(nb) || cliff_between(c, nb)) {
+	bool flyer = is_flyer_group(group);
+	if (!open_for(nb, group) || (!flyer && cliff_between(c, nb))) {
 		return 0u;
 	}
-	if ((d & 1) == 1 && !walkable(c + ivec2(DIRS[d].x, 0)) && !walkable(c + ivec2(0, DIRS[d].y))) {
+	if ((d & 1) == 1 && !open_for(c + ivec2(DIRS[d].x, 0), group) && !open_for(c + ivec2(0, DIRS[d].y), group)) {
 		return 0u;
 	}
 	uint other = cells[idx(nb)];
@@ -342,7 +386,7 @@ void dig_into(ivec2 q, uint n, HordeKind k) {
 // diagonally, so the tunnel stays passable) counts like open ground. When the best way is through
 // one, the stack stays and digs into it; else it moves like any stack.
 void propose_digger(ivec2 c, int i, uint cell, uint n, uint cap) {
-	float here = field_dist(c, true);
+	float here = field_dist(c, FIELD_DIG);
 	float base = here < INF_DIST * 0.5 ? here : 1.0e8;
 	uint group = group_of(cell);
 	int best = -1;
@@ -365,7 +409,7 @@ void propose_digger(ivec2 c, int i, uint cell, uint n, uint cap) {
 		if (diagonal && !walkable(c + ivec2(DIRS[d].x, 0)) && !walkable(c + ivec2(0, DIRS[d].y))) {
 			continue;
 		}
-		float nd = field_dist(nb, true);
+		float nd = field_dist(nb, FIELD_DIG);
 		if (nd >= INF_DIST * 0.5) {
 			continue;
 		}
@@ -411,6 +455,50 @@ void propose_digger(ivec2 c, int i, uint cell, uint n, uint cap) {
 	}
 }
 
+// A flyer stack's move: down the flyers' field over walls, buildings, water and cliffs, with a wide
+// buzz and a pull toward fuller neighbors (flocks). Half the stack goes, so a flock keeps together.
+void propose_flyer(ivec2 c, int i, uint cell, uint n, uint cap) {
+	float here = field_dist(c, FIELD_FLY);
+	float base = here < INF_DIST * 0.5 ? here : 1.0e8;
+	uint group = group_of(cell);
+	int best = -1;
+	float best_score = 1.0e9;
+	uint best_room = 0u;
+	for (int d = 0; d < 8; d++) {
+		ivec2 nb = c + DIRS[d];
+		if (is_core(nb)) {
+			best = d;
+			best_score = -1.0e9;
+			best_room = 255u;
+			continue;
+		}
+		uint room = room_toward(c, d, group);
+		if (room == 0u) {
+			continue;
+		}
+		float nd = field_dist(nb, FIELD_FLY);
+		if (nd >= INF_DIST * 0.5) {
+			continue;
+		}
+		uint other_n = count_of(cells[idx(nb)]);
+		float score = (nd - base) / ((d & 1) == 1 ? 1.41421 : 1.0)
+			- FLY_FLOCK * sqrt(float(other_n) / float(cap)) - FLY_BUZZ * rand_at(c, 40u + uint(d));
+		if (score < best_score) {
+			best = d;
+			best_score = score;
+			best_room = room;
+		}
+	}
+	if (best < 0) {
+		return;
+	}
+	uint movable = wound_of(cell) > 0u ? n - 1u : n;
+	uint amount = min(min(uint(ceil(float(n) * FLY_SHARE)), movable), best_room);
+	if (amount > 0u) {
+		intent[i] = INTENT_VALID | (group << 11u) | (amount << 3u) | uint(best);
+	}
+}
+
 // Each stack picks one neighbor to send part of itself to: down the flow field, toward emptier
 // pixels, with jitter so the horde seethes instead of marching in lines. A stack whose way
 // down is a building presses on it and bites it instead of moving.
@@ -436,15 +524,20 @@ void propose(ivec2 c) {
 	}
 	uint group = group_of(cell);
 	uint cap = cap_of(group);
+	bool flyer = is_flyer_group(group);
 	float fullness = float(n) / float(cap);
-	float chance = p.move_chance * (0.6 + 0.4 * fullness);
+	float chance = flyer ? FLY_MOVE_CHANCE : p.move_chance * (0.6 + 0.4 * fullness);
 	if (hstatus_ticks(w0, w1, ST_CHILLED) > 0u) {
 		chance *= CHILL_SPEED;
 	}
-	if (is_liquid(mat_at(c))) {
+	if (!flyer && is_liquid(mat_at(c))) {
 		chance *= 0.5; // Wading.
 	}
 	if (rand_at(c, 2u) >= chance) {
+		return;
+	}
+	if (flyer) {
+		propose_flyer(c, i, cell, n, cap);
 		return;
 	}
 	if (hkind_of(cell) == HK_DIGGER) {
@@ -530,9 +623,10 @@ void accept(ivec2 c) {
 	int i = idx(c);
 	accepted[i] = 0u;
 	bool core_cell = is_core(c);
-	if (!core_cell && !walkable(c)) {
-		return;
+	if (!core_cell && !air_open(c)) {
+		return; // Rock: nobody comes in. Walls and buildings take flyers only (below).
 	}
+	bool ground_open = core_cell || walkable(c);
 	uint cell = cells[i];
 	uint taken = count_of(cell);
 	uint group = group_of(cell);
@@ -556,6 +650,9 @@ void accept(ivec2 c) {
 		}
 		uint amount = (it >> 3u) & 0xFFu;
 		uint their_group = (it >> 11u) & 0xFFu;
+		if (!ground_open && !is_flyer_group(their_group)) {
+			continue;
+		}
 		if (!has_group) {
 			group = their_group;
 			has_group = true;
@@ -624,7 +721,7 @@ void apply(ivec2 c, bool inside) {
 		cells[i] = make_stack(n, group, wound);
 		alive = n;
 		if (n > 0u) {
-			atomicMax(s_front, horde_front_key(pixel_dist(c), uvec2(c) % HORDE_BIN));
+			atomicMax(s_front, horde_front_key(group_dist(c, group), uvec2(c) % HORDE_BIN));
 		}
 	}
 	s_alive[lane] = alive;
@@ -767,6 +864,10 @@ void take_damage(ivec2 c, bool inside) {
 		uint w0 = horde_status[si];
 		uint w1 = horde_status[si + 1u];
 		uint m = mat_at(c);
+		bool flyer = n > 0u && hflyer(cell);
+		if (flyer && m != M_BLAST) {
+			m = M_EMPTY; // Flyers are above the ground: of what lies on it, only a blast reaches them.
+		}
 		if (n > 0u && m == M_WATER) {
 			uint wet = hstatus_ticks_for(WATER_WET_SECONDS, p.dt);
 			w0 = (w0 & ~0xFFu) | max(w0 & 0xFFu, wet);
@@ -851,7 +952,9 @@ vec3 kind_color(uint kind) {
 void render(ivec2 c) {
 	uint cell = cells[idx(c)];
 	uint n = count_of(cell);
-	if (n == 0u || (imageLoad(vis, c).r & 1u) == 0u) {
+	bool flyer = hflyer(cell);
+	// Fog: ground stacks need the ground seen (bit 0), flyers the air above it (bit 1).
+	if (n == 0u || (imageLoad(vis, c).r & (flyer ? 2u : 1u)) == 0u) {
 		return;
 	}
 	float level = log2(1.0 + float(n)) / log2(1.0 + float(cap_of(group_of(cell))));
@@ -886,7 +989,10 @@ void render(ivec2 c) {
 			break;
 		}
 	}
-	imageStore(color_out, c, vec4(color, TAG_UNIT));
+	if (flyer) {
+		color *= 0.8 + 0.4 * rand_at(c, 23u); // Wings: a quick flicker.
+	}
+	imageStore(color_out, c, vec4(color, flyer ? TAG_FLYER : TAG_UNIT));
 }
 
 void main() {

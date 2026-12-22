@@ -35,6 +35,10 @@ struct HordeKind {
 #define HK_PLAIN 0u
 // Diggers (phase E): their own field (horde.glsl dig_dist), they dig through rock and buildings.
 #define HK_DIGGER 5u
+// Flyers (phase E): their own field (horde.glsl fly_dist, only rock blocks it), over walls and
+// buildings, seen in the air (fog bit 1) and drawn as flyers; the Sprayer can't reach them.
+#define HK_FLYER 6u
+bool hflyer(uint cell) { return hkind_of(cell) == HK_FLYER; }
 
 // Ground statuses (phase C; user, 2026-12-21: statuses stay on the ground). Two words per pixel,
 // HORDE_STATUS_WORDS: a hit gives its status to the pixel it lands on and the timer runs down

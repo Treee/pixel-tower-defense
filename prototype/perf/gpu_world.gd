@@ -963,11 +963,13 @@ func set_variants(variants: Array[EnemyVariant], hp_scale: float, wave: int) -> 
 		set_horde_kind(kind, swarm, hp_scale)
 
 
-# What horde kind [param kind] holds when no wave variant fills it: a plain digger, or a Swarm of
-# that element.
+# What horde kind [param kind] holds when no wave variant fills it: a plain digger or flyer, or a
+# Swarm of that element.
 static func _horde_variant(kind: int) -> EnemyVariant:
 	if kind == HordeLayer.KIND_DIGGER:
 		return EnemyVariant.new(EnemyCatalog.DIGGER)
+	if kind == HordeLayer.KIND_FLYER:
+		return EnemyVariant.new(EnemyCatalog.FLYER)
 	var swarm: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
 	swarm.element = kind
 	return swarm
@@ -1036,14 +1038,15 @@ func queue_den_spawns(group: int, counts: Array[int]) -> void:
 
 
 ## Whether [param variant] comes as pixel horde stacks rather than agents (phase E): a Swarm
-## (1 px, plain or one of the four enemy elements) or a plain digger at its kind's size (a pixel in
+## (1 px, plain or one of the four enemy elements) or a plain digger or flyer at its kind's size (a pixel in
 ## the horde); no affix, not a still test target.
 static func routes_to_horde(variant: EnemyVariant) -> bool:
 	if variant == null or variant.size != EnemyCatalog.SIZES[variant.kind]:
 		return false
 	var body_ok: bool = (variant.kind == EnemyCatalog.SWARM and variant.element >= ElementCatalog.NONE
 		and variant.element <= ElementCatalog.ACID) \
-		or (variant.kind == EnemyCatalog.DIGGER and variant.element == ElementCatalog.NONE)
+		or ((variant.kind == EnemyCatalog.DIGGER or variant.kind == EnemyCatalog.FLYER)
+			and variant.element == ElementCatalog.NONE)
 	return body_ok and variant.affixes == 0 \
 		and not variant.still and variant.essence == 0
 
@@ -1722,7 +1725,8 @@ func _init_gpu() -> void:
 	if pixel_horde:
 		_horde = _horde_buffers
 		_horde.init(_world_tex, _dist_a, _color_tex, _height_tex, _vis_tex, _occupancy_tex,
-			_turrets_buf, _building_damage_buf, _stats_buf, _blasts_buf, _xp_gain_buf, _status_buf, _dig_dist_a)
+			_turrets_buf, _building_damage_buf, _stats_buf, _blasts_buf, _xp_gain_buf, _status_buf, _dig_dist_a,
+			_fly_dist_a)
 		# Every kind at wave HP scale 1 until a wave loads its own (set_variants).
 		for kind: int in HordeLayer.KINDS_USED:
 			_horde.set_kind(kind, HordeLayer.kind_bytes(_horde_variant(kind), 1.0))

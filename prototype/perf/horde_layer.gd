@@ -12,7 +12,8 @@ extends RefCounted
 ## kinds (kind = element id) with their own caps and colors; their kills set off the element's death
 ## effect by chance, frost stacks chill buildings (element_effects.glslinc). Diggers (kind 5) follow
 ## their own field, where rock and buildings cost little more than open ground, and dig through what
-## is in their way, faster the more of them are in the stack.
+## is in their way, faster the more of them are in the stack. Flyers (kind 6) share the cells but fly:
+## their own field (only rock blocks it), over walls and buildings, buzzing and clumping into flocks.
 
 const SHADER: RDShaderFile = preload("res://prototype/perf/shaders/horde.glsl")
 const MODE_SPAWN: int = 0
@@ -42,15 +43,20 @@ const WOUND_STEPS: int = 65536
 const KIND_PLAIN: int = 0
 ## Diggers (HK_DIGGER): plain 1 px diggers.
 const KIND_DIGGER: int = 5
-## Horde kinds in use: plain, the four element walkers, diggers.
-const KINDS_USED: int = 6
+## Flyers (HK_FLYER): plain 2 px flyers, one pixel in the horde.
+const KIND_FLYER: int = 6
+## Horde kinds in use: plain, the four element walkers, diggers, flyers.
+const KINDS_USED: int = 7
 ## The most enemies of a kind one pixel holds (user, 2026-12-21): plain 255, element kinds 32,
-## diggers 16.
+## diggers 16, flyers 64.
 const PLAIN_CAP: int = 255
 const ELEMENT_CAP: int = 32
 const DIGGER_CAP: int = 16
+const FLYER_CAP: int = 64
 ## Diggers' color: violet, apart from the brown rock they dig in and the element colors.
 const DIGGER_COLOR: Color = Color(0.72, 0.42, 1.0)
+## Flyers' color: a pale teal, apart from the element colors and the grey walkers below them.
+const FLYER_COLOR: Color = Color(0.45, 0.95, 0.85)
 ## Ground status words per pixel (HORDE_STATUS_WORDS): status k is byte k % 4 of word k / 4, in
 ## ticks; word 1 bytes 2-3 hold a push.
 const STATUS_WORDS: int = 2
@@ -111,7 +117,7 @@ var _buffers: Array[RID] = []
 ## turrets and bullets passes too.
 func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: RID, turrets: RID,
 		building_damage: RID, world_stats: RID, blasts: RID, xp_gain: RID, building_status: RID,
-		dig_dist: RID) -> void:
+		dig_dist: RID, fly_dist: RID) -> void:
 	var spirv: RDShaderSPIRV = SHADER.get_spirv()
 	if spirv.compile_error_compute != "":
 		push_error("horde.glsl: %s" % spirv.compile_error_compute)
@@ -128,6 +134,7 @@ func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: R
 		_buffer(9, _cells), _buffer(10, intent), _buffer(11, accepted), _buffer(12, _stats),
 		_buffer(13, _damage), _buffer(14, _kinds), _buffer(15, _bins), _buffer(16, blasts), _buffer(17, xp_gain),
 		_buffer(18, _status), _buffer(19, building_status), _image(20, dig_dist),
+		_image(21, fly_dist),
 	] as Array[RDUniform], _shader, 0)
 
 
@@ -322,10 +329,12 @@ static func bin_words(size: int) -> int:
 	return side * side * 2
 
 
-## The horde kind [param variant] comes as: a digger, or its element (plain 0, FIRE 1 .. ACID 4).
+## The horde kind [param variant] comes as: a flyer, a digger, or its element (plain 0, FIRE 1 .. ACID 4).
 static func kind_for(variant: EnemyVariant) -> int:
 	if variant == null:
 		return KIND_PLAIN
+	if variant.kind == EnemyCatalog.FLYER:
+		return KIND_FLYER
 	return KIND_DIGGER if variant.kind == EnemyCatalog.DIGGER else variant.element
 
 
@@ -333,6 +342,8 @@ static func kind_for(variant: EnemyVariant) -> int:
 static func cap_of(kind: int) -> int:
 	if kind == KIND_DIGGER:
 		return DIGGER_CAP
+	if kind == KIND_FLYER:
+		return FLYER_CAP
 	return PLAIN_CAP if kind == KIND_PLAIN else ELEMENT_CAP
 
 
@@ -342,6 +353,8 @@ static func cap_of(kind: int) -> int:
 static func kind_color(kind: int) -> Color:
 	if kind == KIND_DIGGER:
 		return DIGGER_COLOR
+	if kind == KIND_FLYER:
+		return FLYER_COLOR
 	var element: Color = ElementCatalog.COLORS[clampi(kind, 0, ElementCatalog.COLORS.size() - 1)]
 	return Color.from_hsv(element.h, maxf(element.s, 0.75), element.v) if kind != KIND_PLAIN else element
 

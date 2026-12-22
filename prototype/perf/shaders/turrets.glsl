@@ -433,6 +433,17 @@ bool horde_visible(ivec2 q) {
 	return (imageLoad(vis, clamp(q, ivec2(0), p.world_size - 1)).r & 1u) != 0u;
 }
 
+// Turret [param t] may shoot the stack on pixel [param q]: seen (flyers in the air, fog bit 1,
+// the rest on the ground) and, for flyers, on its whitelist (the Sprayer can't reach the air).
+// Ground stacks ignore the whitelist: every turret kind hits them (phase B).
+bool horde_can_hit(Turret t, ivec2 q) {
+	if (hflyer(horde_cell_at(q))) {
+		return ((t.whitelist >> 3u) & 1u) != 0u
+			&& (imageLoad(vis, clamp(q, ivec2(0), p.world_size - 1)).r & 2u) != 0u;
+	}
+	return horde_visible(q);
+}
+
 // The closest horde front in reach of turret [param t]: each bin's front stack (the one nearest
 // the core) is a candidate, checked like an agent (range at its tier, seen, in sight). Only
 // candidates closer than [param best_dist] count. True when one was found: [param at] is that
@@ -453,7 +464,7 @@ bool find_horde(Turret t, float reach, float own_h, bool needs_sight, inout floa
 			}
 			vec2 d = front - t.pos;
 			float dist_sq = dot(d, d);
-			if (dist_sq >= best_dist || dist_sq > reach * reach || !horde_visible(ivec2(front))) {
+			if (dist_sq >= best_dist || dist_sq > reach * reach || !horde_can_hit(t, ivec2(front))) {
 				continue;
 			}
 			float f = high_ground_factor(own_h, height_at(ivec2(front)));
@@ -465,7 +476,7 @@ bool find_horde(Turret t, float reach, float own_h, bool needs_sight, inout floa
 					continue;
 				}
 				sight_checks++;
-				if (!can_see(t.pos, front, TARGET_HEIGHT)) {
+				if (!can_see(t.pos, front, hflyer(horde_cell_at(ivec2(front))) ? FLYER_HEIGHT : TARGET_HEIGHT)) {
 					continue;
 				}
 			}
@@ -766,7 +777,7 @@ void main() {
 			for (int y = -r; y <= r; y++) {
 				for (int x = -r; x <= r; x++) {
 					ivec2 q = pc + ivec2(x, y);
-					if (x * x + y * y > r * r || count_of(horde_cell_at(q)) == 0u || !horde_visible(q)) {
+					if (x * x + y * y > r * r || count_of(horde_cell_at(q)) == 0u || !horde_can_hit(t, q)) {
 						continue;
 					}
 					t.xp += horde_hit(q, T_DAMAGE[T_PULSE] * damage_scale, DT_AREA, true);
@@ -853,7 +864,7 @@ void main() {
 		return;
 	}
 	vec2 target = on_horde ? horde_at : agents[best].pos;
-	float lift = on_horde ? TARGET_HEIGHT : target_lift(agents[best]);
+	float lift = on_horde ? (hflyer(horde_cell_at(ivec2(horde_at))) ? FLYER_HEIGHT : TARGET_HEIGHT) : target_lift(agents[best]);
 	t.timer = cooldown * (0.9 + 0.2 * rand01(h));
 	t.ammo -= 1.0;
 	spend_element(t);
@@ -965,7 +976,7 @@ void main() {
 				for (int s = -half_w; s <= half_w; s++) {
 					vec2 at = t.pos + aim * float(r) + across * float(s);
 					ivec2 q = ivec2(at);
-					if (count_of(horde_cell_at(q)) == 0u || !horde_visible(q)) {
+					if (count_of(horde_cell_at(q)) == 0u || !horde_can_hit(t, q)) {
 						continue;
 					}
 					t.xp += horde_hit(q, damage, DT_AREA, true);
