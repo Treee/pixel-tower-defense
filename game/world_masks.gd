@@ -64,7 +64,7 @@ static func from_terrain(terrain: PackedByteArray, world_size: int) -> WorldMask
 					var qx: int = x + dx
 					var qy: int = y + dy
 					if qx < 0 or qy < 0 or qx >= world_size or qy >= world_size \
-							or PixelMaterial.is_solid(terrain[(qy * world_size + qx) * 4]):
+							or PixelMaterial.blocks_building(terrain[(qy * world_size + qx) * 4]):
 						blocked = true
 			if blocked:
 				data[y * world_size + x] = BODY_ON_ROCK

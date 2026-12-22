@@ -11,7 +11,7 @@
 #define BIOME_TUNDRA 3u
 #define BIOME_VOLCANIC 4u
 
-// BiomeCatalog.BIOME_BYTES = 128: five colors (vec4, 16-byte aligned), ten floats, two pads.
+// BiomeCatalog.BIOME_BYTES = 144: five colors (vec4, 16-byte aligned), fifteen floats, a pad.
 struct Biome {
 	vec4 ground;
 	vec4 ground_alt;
@@ -28,6 +28,13 @@ struct Biome {
 	float ore; // × ore_richness
 	float soft; // Share of rock that is soft dirt
 	float hard; // Share that is hard rock
+	float liquid; // What fills basins: LIQUID_* (BiomeCatalog.LIQUID)
+	float trees; // Tree trunks, in groves
+	float brush; // Dry brush
+	float mud; // Mud in wet lowlands
+	float snow; // Snow over the open floor
 	float pad0;
-	float pad1;
 };
+#define LIQUID_WATER 0u
+#define LIQUID_ICE 1u
+#define LIQUID_LAVA 2u

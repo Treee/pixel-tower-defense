@@ -603,6 +603,8 @@ void run_nest(uint slot) {
 const float WATER_WET_SECONDS = 1.5;
 const float BURN_SECONDS = 2.0;
 const float BURN_DPS = 1.0; // Times the enemy's fire factor (fire enemies are immune).
+const float LAVA_BURN = 4.0; // Damage per second standing in lava (fire: 2), times the fire factor.
+const float ICE_STEER = 0.03; // How fast a heading turns toward the path on ice (0.15 elsewhere).
 const float POISON_DPS = 0.6;
 const float CORRODE_TAKEN = 1.25;
 const float CHILL_SPEED = 0.5;
@@ -860,10 +862,12 @@ void main() {
 			want = wobble(a, want);
 		}
 	}
-	vec2 jitter = vec2(rand01(h), rand01(hash(h))) - 0.5;
-	a.dir = normalize(mix(a.dir, want, 0.15) + jitter * 0.3 + vec2(1e-5));
-
 	uint here_m = material_at(a.pos);
+	// On ice a ground enemy steers badly: it turns slowly and skids (phase 3, "fast but sloppy").
+	bool on_ice = a.kind != 3u && here_m == M_ICE;
+	vec2 jitter = vec2(rand01(h), rand01(hash(h))) - 0.5;
+	a.dir = normalize(mix(a.dir, want, on_ice ? ICE_STEER : 0.15) + jitter * (on_ice ? 0.6 : 0.3) + vec2(1e-5));
+
 	Variant v = variants[a.variant];
 	// Water wets a ground enemy; fire sets a dry one burning (it burns on after stepping out);
 	// wet puts burning out.
@@ -874,7 +878,7 @@ void main() {
 	if (wet) {
 		agent_status[sbase + ST_BURNING] = 0u;
 		burning = false;
-	} else if (a.kind != 3u && here_m == M_FIRE && v.color.a > 0.0) {
+	} else if (a.kind != 3u && is_hot(here_m) && v.color.a > 0.0) {
 		set_status(idx, ST_BURNING, status_ticks(BURN_SECONDS));
 	}
 	float speed = v.speed * p.speed_scale * (1.0 + WOBBLE_SPEED_SPREAD * (rand01(hash(a.seed + 1301u)) * 2.0 - 1.0));
@@ -884,7 +888,7 @@ void main() {
 		speed *= CHILL_SPEED;
 	}
 	if (a.kind != 3u) {
-		speed *= is_liquid(here_m) ? 0.5 : 1.0;
+		speed *= ground_speed(here_m); // Wading and mud halve it, snow slows, ice speeds up.
 		// Slower uphill, faster downhill.
 		float rise = height_at(a.pos + a.dir) - height_at(a.pos);
 		speed *= clamp(1.0 - 0.4 * rise, 0.5, 1.3);
@@ -962,7 +966,8 @@ void main() {
 	// Terrain damage (flyers only take blast damage: fire and poison sit on the ground). Blast
 	// and fire near a recent mortar blast earn that mortar XP.
 	if (a.kind != 3u || here_m == M_BLAST) {
-		float burn = here_m == M_FIRE ? 2.0 * p.dt * v.color.a : (here_m == M_BLAST ? 20.0 * p.dt * v.resist.z : 0.0);
+		float burn = here_m == M_FIRE ? 2.0 * p.dt * v.color.a
+			: (here_m == M_LAVA ? LAVA_BURN * p.dt * v.color.a : (here_m == M_BLAST ? 20.0 * p.dt * v.resist.z : 0.0));
 		if (burn > 0.0 && a.hp > 0.0) {
 			uint mortar = blast_credit(a.pos);
 			if (mortar > 0u) {
@@ -974,7 +979,7 @@ void main() {
 		if (here_m == M_POISON && a.kind != 2u) a.hp -= 0.8 * p.dt;
 	}
 	// Burning (off the fire: standing in it already burns) and poison wear HP down.
-	float dot_loss = (burning && here_m != M_FIRE ? BURN_DPS * v.color.a : 0.0)
+	float dot_loss = (burning && !is_hot(here_m) ? BURN_DPS * v.color.a : 0.0)
 		+ (poisoned && a.kind != 2u ? POISON_DPS : 0.0);
 	if (dot_loss > 0.0 && a.hp > 0.0) {
 		a.hp -= dot_loss * p.dt;

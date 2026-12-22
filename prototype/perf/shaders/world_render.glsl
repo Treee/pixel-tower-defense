@@ -197,6 +197,19 @@ vec3 deco_color(uint d, vec3 floor_col, uint biome, float mottle, ivec2 g, out b
 	return floor_col;
 }
 
+// Lava: hot and cooler streams drifting slowly, a dark crust where it has cooled (no glow there).
+const vec3 PAL_LAVA_DULL = vec3(0.55, 0.08, 0.02);
+const vec3 PAL_LAVA_HOT = vec3(1.0, 0.55, 0.1);
+const vec3 PAL_LAVA_CRUST = vec3(0.12, 0.05, 0.04);
+const float LAVA_CRUST = 0.25;
+float lava_flow(vec2 at) {
+	return value_noise(at + vec2(p.time * 2.0, p.time * 1.2), 7.0);
+}
+vec3 lava_color(vec2 at) {
+	float flow = lava_flow(at);
+	return flow < LAVA_CRUST ? PAL_LAVA_CRUST : mix(PAL_LAVA_DULL, PAL_LAVA_HOT, (flow - LAVA_CRUST) / (1.0 - LAVA_CRUST));
+}
+
 // Colors come from the palette in common.glslinc and the pixel's biome; [param mottle] is broad
 // value noise (0-1) that varies soil and rock in patches; [param at] is the pixel (for water's
 // ripples).
@@ -221,6 +234,16 @@ vec3 material_color(uint m, uint life, float shade, uint flicker, float mottle, 
 	if (m == M_CORE) return p.core_color.rgb;
 	if (m == M_SMOKE) return mix(soil, PAL_SMOKE, 0.6);
 	if (m == M_ORE) return PAL_ORE + 0.15 * step(0.4, shade); // Copper with glints.
+	// Surface materials (phase 3).
+	if (m == M_WOOD) return mix(PAL_BARK, PAL_BARK_LIGHT, step(0.15, shade)) * (0.9 + 0.2 * mottle);
+	if (m == M_BRUSH) {
+		vec3 straw = biome == BIOME_CLASSIC ? PAL_STRAW : mix(grass_color(biome), PAL_STRAW, 0.6);
+		return straw * (0.8 + 0.3 * mottle) * (shade > 0.2 ? 1.15 : 0.95); // Lighter blades.
+	}
+	if (m == M_MUD) return mix(mix(soil * 0.6, PAL_MUD, 0.6), PAL_MUD_WET, smoothstep(0.6, 0.8, mottle) * 0.6);
+	if (m == M_ICE) return mix(PAL_ICE, PAL_ICE_LIGHT, mottle) + (shade > 0.45 ? 0.08 : 0.0);
+	if (m == M_SNOW) return PAL_SNOW * (0.92 + 0.1 * mottle) + shade * 0.04;
+	if (m == M_LAVA) return lava_color(at);
 	return soil;
 }
 
@@ -261,11 +284,11 @@ void main() {
 	col *= 1.0 + shade * 0.15;
 
 	// Stone and ore marked for mining: warm diagonal stripes.
-	if (is_marked(c) && (m == M_STONE || m == M_ORE) && (g.x + g.y) % 4 < 2) {
+	if (is_marked(c) && is_wearable(m) && (g.x + g.y) % 4 < 2) {
 		col = mix(col, PAL_MARK, 0.4);
 	}
 	// Rock being dug: dark cracks spread over it as it wears (rock_wear).
-	if ((m == M_STONE || m == M_ORE) && life_of(c) > 0u
+	if (is_wearable(m) && life_of(c) > 0u
 			&& rand01(hash3(uint(g.x), uint(g.y), 31u)) < rock_wear(c) * 0.8) {
 		col *= 0.55;
 	}
@@ -274,7 +297,7 @@ void main() {
 	float hx = height_at(g + ivec2(1, 0)) - height_at(g - ivec2(1, 0));
 	float hy = height_at(g + ivec2(0, 1)) - height_at(g - ivec2(0, 1));
 	float slope = max(abs(hx), abs(hy)) * 0.5;
-	if (m == M_EMPTY || m == M_GRASS || is_debris(m)) {
+	if (m == M_EMPTY || m == M_GRASS || m == M_BRUSH || m == M_MUD || is_debris(m)) {
 		float rel = clamp(h / max(p.hill_height, 0.001), 0.0, 1.5);
 		col = mix(col * 0.6, col * 1.5 + vec3(0.04, 0.04, 0.02), rel);
 	}
@@ -299,8 +322,8 @@ void main() {
 	float tag = TAG_TERRAIN;
 	if ((imageLoad(vis, g).r & 1u) != 0u) {
 		imageStore(memory, g, vec4(col, 1.0));
-		if (deco_glow) {
-			tag = TAG_GLOW;
+		if (deco_glow || (m == M_LAVA && lava_flow(vec2(g)) >= LAVA_CRUST)) {
+			tag = TAG_GLOW; // The lighting pass leaves it bright, even at night.
 		}
 		// Ore glints.
 		float spark = sparkle_near(g) * SPARKLE_STRENGTH;

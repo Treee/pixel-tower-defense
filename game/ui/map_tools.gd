@@ -32,6 +32,8 @@ const MATERIALS: Array[Array] = [
 	["Water", PixelMaterial.WATER], ["Wall", PixelMaterial.WALL], ["Grass", PixelMaterial.GRASS],
 	["Rubble pile (50)", PixelMaterial.RUBBLE + 50 * 256], ["Ore bits (20)", PixelMaterial.ORE_BITS + 20 * 256],
 	["Fire", PixelMaterial.FIRE], ["Acid", PixelMaterial.ACID + 255 * 256],
+	["Tree", PixelMaterial.WOOD], ["Dry brush", PixelMaterial.BRUSH], ["Mud", PixelMaterial.MUD],
+	["Ice", PixelMaterial.ICE], ["Snow", PixelMaterial.SNOW], ["Lava", PixelMaterial.LAVA],
 ]
 ## Paint bit: may paint over bedrock (PAINT_FORCE in common.glslinc).
 const FORCE: int = 1 << 30

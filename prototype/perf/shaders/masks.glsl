@@ -5,7 +5,7 @@
 // WorldMasks). Each bit answers one question for the pixel, already spread over a building's
 // body, so the CPU checks a spot with one byte instead of many pixels:
 //   bit 0 MASK_BODY_ON_ROCK: a building centered here would stand on rock (stone, ore, walls,
-//         bedrock, the core) or off the map.
+//         bedrock, the core, tree trunks), lava or off the map.
 //   bit 1 MASK_SOLID: the pixel itself is solid (rock, walls, the core): noise is damped here
 //         (NoiseMap.update_openness).
 // Later bits go here (keep WorldMasks in step).
@@ -38,8 +38,9 @@ uint mask_at(ivec2 g) {
 			if (q.x < 0 || q.y < 0 || q.x >= p.world_size.x || q.y >= p.world_size.y) {
 				return MASK_BODY_ON_ROCK;
 			}
-			if (is_solid(mat_of(imageLoad(world, q).r))) {
-				return MASK_BODY_ON_ROCK;
+			uint m = mat_of(imageLoad(world, q).r);
+			if (is_solid(m) || m == M_LAVA) {
+				return MASK_BODY_ON_ROCK; // No building stands on rock, trunks or lava.
 			}
 		}
 	}

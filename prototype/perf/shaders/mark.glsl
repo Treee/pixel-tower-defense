@@ -24,7 +24,7 @@ void main() {
 	}
 	uint c = imageLoad(world, g).r;
 	uint m = mat_of(c);
-	uint marked = (p.on != 0u && (m == M_STONE || m == M_ORE)) ? (c | MARK_BIT) : (c & ~MARK_BIT);
+	uint marked = (p.on != 0u && is_wearable(m)) ? (c | MARK_BIT) : (c & ~MARK_BIT);
 	if (marked != c) {
 		imageStore(world, g, uvec4(marked));
 	}

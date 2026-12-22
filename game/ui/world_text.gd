@@ -28,6 +28,8 @@ static func ground(result: ProbeResult) -> Dictionary:
 	var hp: float = PixelMaterial.rock_hp(result.material | (result.hardness << PixelMaterial.HARDNESS_SHIFT))
 	if hp > 0.0:
 		lines.append("%d HP a pixel" % roundi(hp))
+	if PixelMaterial.HINTS.has(result.material):
+		lines.append(PixelMaterial.HINTS[result.material])
 	var status: String = "" if result.is_seen() else "Out of sight: as last seen"
 	return _text(title, status, BuildingInfo.Severity.OK, lines)
 

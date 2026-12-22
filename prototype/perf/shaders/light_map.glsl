@@ -29,6 +29,7 @@ const int CELL = 4;
 const vec3 FIRE_LIGHT = vec3(1.0, 0.5, 0.16);
 const vec3 ACID_LIGHT = vec3(0.3, 0.8, 0.18);
 const vec3 BLAST_LIGHT = vec3(2.2, 1.8, 1.2);
+const vec3 LAVA_LIGHT = vec3(0.9, 0.32, 0.06);
 // Blur weights for offsets 0..4 cells (a Gaussian, sums to 1 over -4..4).
 const float WEIGHTS[5] = float[5](0.20, 0.175, 0.12, 0.065, 0.0275);
 
@@ -45,6 +46,9 @@ vec3 emission(ivec2 q, vec4 drawn) {
 	}
 	if (m == M_BLAST) {
 		return BLAST_LIGHT;
+	}
+	if (m == M_LAVA) {
+		return LAVA_LIGHT;
 	}
 	if (drawn.a < 0.4) {
 		return drawn.rgb * 1.5; // Beams and pulse rings.

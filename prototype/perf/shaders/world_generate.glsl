@@ -244,6 +244,36 @@ float height_at(vec2 q) {
 	return h;
 }
 
+// Bare ground round lava pools, in px (phase 3): nothing next to lava catches fire at the start.
+const int LAVA_RIM = 3;
+
+// Surface trees (phase 3): one candidate trunk per TREE_CELL px cell, at a random spot, kept
+// with a chance of [param amount] (the biome's trees) inside groves (broad noise), so forests
+// come as stands with glades between. True when q is inside a trunk.
+const float TREE_CELL = 6.0;
+bool tree_at(vec2 q, float amount) {
+	if (amount <= 0.0) {
+		return false;
+	}
+	ivec2 cell = ivec2(floor(q / TREE_CELL));
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 c = cell + ivec2(dx, dy);
+			uint h = hash3(uint(c.x), uint(c.y), p.seed + 5100u);
+			vec2 at = (vec2(c) + 0.2 + 0.6 * vec2(rand01(h), rand01(hash(h + 1u)))) * TREE_CELL;
+			float grove = smoothstep(0.38, 0.6, fbm(at / 40.0, p.seed + 5200u, 3));
+			if (rand01(hash(h + 2u)) >= amount * grove * 0.8) {
+				continue;
+			}
+			float radius = 0.9 + 0.9 * rand01(hash(h + 3u));
+			if (distance(q + 0.5, at) < radius) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 float tunnel_angle(uint i, float d) {
 	return tunnel_angle(i, d, p.seed, p.tunnel_count);
 }
@@ -539,15 +569,59 @@ void main() {
 		// Ore in long, thin veins through the rock (the classic map's fine veins break into dots).
 		float vein = 1.0 - abs(fbm(q / 28.0 + 73.0, p.seed + 61u, 3) * 2.0 - 1.0);
 
+		// Surface materials (phase 3): the pixel's own biome fills basins (water, ice or lava);
+		// mud, snow, brush and trees by the blended amounts.
+		Biome own = biomes[biome];
+		uint liquid = uint(own.liquid + 0.5);
+		// Lava fills a basin only where a lava biome is the pixel's own and the stronger side of
+		// the blend; every pixel with a lava biome on either side keeps a bare rim round basins, so
+		// no fire starts on its own when the map is made.
+		bool lava_side = uint(a.liquid + 0.5) == LIQUID_LAVA || uint(b.liquid + 0.5) == LIQUID_LAVA;
+		uint strong = uint(biomes[bm.t < 0.5 ? bm.a : bm.b].liquid + 0.5);
+		if (liquid == LIQUID_LAVA && strong != LIQUID_LAVA) {
+			liquid = LIQUID_WATER;
+		}
+		bool lava_rim = false;
+		if (lava_side && rel_land >= land.water) {
+			// Bare within LAVA_RIM px of a basin, however steep its edge; sampled at every pixel
+			// distance, so a thin lava stream in a canyon isn't jumped over.
+			for (int k = 0; k < 8 * LAVA_RIM && !lava_rim; k++) {
+				vec2 o = vec2(cos(float(k % 8) * 0.7854), sin(float(k % 8) * 0.7854)) * float(k / 8 + 1);
+				Land near = land_at(q + o);
+				lava_rim = height_at(q + o) / max(near.hill, 0.001) < near.water;
+			}
+		}
+		float mud_amount = mix(a.mud, b.mud, bm.t);
+		float snow_amount = mix(a.snow, b.snow, bm.t);
+		float brush_amount = mix(a.brush, b.brush, bm.t);
+		float trees_amount = mix(a.trees, b.trees, bm.t);
+		// 1 at the shore, 0 from 0.3 of the hill height above the water: mud keeps to lowlands.
+		float lowness = clamp(1.0 - (rel_land - land.water) / 0.3, 0.0, 1.0);
+		float mud_noise = fbm(q / 22.0, p.seed + 5300u, 3);
+		float snow_noise = fbm(q / 30.0, p.seed + 5400u, 3);
+		float brush_noise = fbm(q / 10.0, p.seed + 5500u, 3);
+
 		m = M_EMPTY;
 		if (rel_land < land.water) {
-			m = M_WATER;
+			m = liquid == LIQUID_ICE ? M_ICE : (liquid == LIQUID_LAVA ? M_LAVA : M_WATER);
 		} else if (rocky) {
 			m = ore > 0.0 && vein > 1.0 - 0.09 * ore ? M_ORE : M_STONE;
-		} else if (rel_land < land.water + 0.1 && wet < 0.25) {
-			m = M_OIL; // Seeps in the lowlands.
+		} else if (lava_rim) {
+			m = M_EMPTY; // Bare, scorched rims round lava: nothing there to catch fire.
+		} else if (rel_land < land.water + 0.1 && wet < 0.25 && !lava_side) {
+			m = M_OIL; // Seeps in the lowlands (none near lava: oil runs downhill into it and burns).
+		} else if (mud_amount > 0.0 && mud_noise * 0.7 + lowness * 0.5 > 1.0 - 0.25 * mud_amount) {
+			m = M_MUD;
+		} else if (snow_amount > 0.0 && snow_noise > 1.0 - 0.75 * snow_amount) {
+			m = M_SNOW;
+		} else if (brush_amount > 0.0 && brush_noise > 1.0 - 0.35 * brush_amount) {
+			m = M_BRUSH;
 		} else if (veg > 0.8 - 0.3 * veg_amount) {
 			m = M_GRASS;
+		}
+		bool open_floor = m == M_EMPTY || m == M_GRASS || m == M_BRUSH || m == M_SNOW || m == M_MUD;
+		if (open_floor && d > p.clear_radius * 1.4 && !lava_rim && tree_at(q, trees_amount)) {
+			m = M_WOOD;
 		}
 		// Clearings for nests and dens: open ground.
 		for (uint i = 0u; i < p.site_count; i++) {

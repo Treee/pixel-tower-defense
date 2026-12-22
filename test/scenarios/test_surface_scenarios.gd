@@ -73,6 +73,7 @@ func test_every_biome_has_its_own_floor_decoration() -> void:
 	floor_px.resize(BiomeCatalog.count())
 	decorated.resize(BiomeCatalog.count())
 	var strays: int = 0
+	var stray_kinds: Dictionary[int, int] = {}
 	for i: int in biomes.size():
 		var kind: int = DecoCatalog.kind_of(deco[i])
 		var material: int = ground[i]
@@ -85,6 +86,7 @@ func test_every_biome_has_its_own_floor_decoration() -> void:
 		decorated[id] += 1
 		if not DecoCatalog.BY_BIOME[id].has(kind):
 			strays += 1
+			stray_kinds[kind] = stray_kinds.get(kind, 0) + 1
 	for id: int in BiomeCatalog.count():
 		if floor_px[id] < 2000:
 			continue # Too little of this biome on this seed to judge.
@@ -92,7 +94,7 @@ func test_every_biome_has_its_own_floor_decoration() -> void:
 		gut.p("%s: %.0f%% of %d floor px decorated" % [BiomeCatalog.name_of(id), share * 100.0, floor_px[id]])
 		assert_gt(share, 0.05, "%s has floor decoration" % BiomeCatalog.name_of(id))
 		assert_lt(share, 0.8, "%s keeps some bare floor" % BiomeCatalog.name_of(id))
-	assert_eq(strays, 0, "every deco belongs to its pixel's biome")
+	assert_eq(strays, 0, "every deco belongs to its pixel's biome (strays by kind: %s)" % stray_kinds)
 
 
 func test_fire_leaves_scorch_marks() -> void:
@@ -132,3 +134,4 @@ func test_scorch_marks_fade() -> void:
 	gut.p("scorch strength %d fresh, %d after 30 s" % [fresh, later])
 	assert_gt(fresh, 0, "the fire left marks")
 	assert_clearly_more(fresh, later, 1.15, "scorch marks fade")
+

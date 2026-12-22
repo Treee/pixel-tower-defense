@@ -32,6 +32,7 @@ layout(push_constant, std430) uniform Params {
 
 // Heights in world pixels above the ground.
 const float WALL_H = 2.5;
+const float TRUNK_H = 2.0; // Tree trunks (phase 3).
 const float BUILDING_H = 1.5;
 const float UNIT_H = 1.0;
 const float FLYER_H = 6.0;
@@ -61,7 +62,7 @@ vec4 light_map_at(ivec2 g) {
 }
 
 bool is_glow_material(uint m) {
-	return m == M_FIRE || m == M_ACID || m == M_BLAST || m == M_CORE;
+	return m == M_FIRE || m == M_ACID || m == M_BLAST || m == M_CORE || m == M_LAVA;
 }
 
 // The surface height at [param q]. Enemies and debris count only when [param with_units] (for
@@ -102,6 +103,15 @@ float surface_at(ivec2 q, bool with_units) {
 	}
 	if (m == M_GRASS) {
 		return h + bump * 0.35;
+	}
+	if (m == M_WOOD) {
+		return h + TRUNK_H + bump * 0.3; // Trunks stand tall and cast shadows.
+	}
+	if (m == M_BRUSH) {
+		return h + 0.3 + bump * 0.5;
+	}
+	if (m == M_SNOW) {
+		return h + 0.15 + bump * 0.15;
 	}
 	if (m == M_EMPTY) {
 		return h + bump * 0.2;
@@ -214,8 +224,10 @@ void main() {
 		shine = 0.3;
 	} else if (terrain && m == M_ORE) {
 		shine = 0.6;
-	} else if (terrain && m == M_WATER) {
-		shine = 0.7;
+	} else if (terrain && (m == M_WATER || m == M_ICE)) {
+		shine = m == M_ICE ? 0.8 : 0.7;
+	} else if (terrain && m == M_MUD) {
+		shine = 0.3;
 	} else if (terrain && m == M_WALL) {
 		shine = 0.25;
 	}

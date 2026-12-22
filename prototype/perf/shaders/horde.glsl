@@ -146,6 +146,9 @@ shared uint s_front;
 // and in poison gas: as for the agents (agents.glsl).
 const float BLAST_DPS = 20.0;
 const float FIRE_DPS = 2.0;
+const float LAVA_DPS = 4.0; // Standing in lava, times the kind's fire factor.
+// On ice a stack picks its step sloppily: this many times the usual jitter (phase 3).
+const float ICE_SLIP = 4.0;
 const float POISON_DPS = 0.8;
 // Ground statuses, as for the agents (agents.glsl): burning (away from fire, times the fire
 // factor) and poisoned take HP each tick, chilled stacks move CHILL_SPEED as often; standing in
@@ -400,7 +403,7 @@ void dig_into(ivec2 q, uint n, HordeKind k) {
 	float amount = DIG_DPS * float(n) * p.dt;
 	uint w = imageLoad(world, q).r;
 	uint m = mat_of(w);
-	if (m == M_STONE || m == M_ORE) {
+	if (is_wearable(m)) {
 		wear_rock_by(q, w, amount, false);
 	} else if (m == M_WALL && rand_at(q, 35u) < amount / WALL_DIG_HP) {
 		imageAtomicCompSwap(world, q, w, make_cell(M_RUBBLE, 0u, shade_of(w)));
@@ -441,7 +444,7 @@ void propose_digger(ivec2 c, int i, uint cell, uint n, uint cap) {
 		float score = (nd - base) / (diagonal ? 1.41421 : 1.0) - p.jitter * rand_at(c, 3u + uint(d));
 		if (!walkable(nb)) {
 			uint m = mat_at(nb);
-			bool diggable = building_on(nb) != 0u || m == M_STONE || m == M_ORE || m == M_WALL;
+			bool diggable = building_on(nb) != 0u || is_wearable(m) || m == M_WALL;
 			if (!diagonal && diggable && score < best_score) {
 				best = d;
 				best_score = score;
@@ -632,7 +635,7 @@ void surface(ivec2 c) {
 	}
 	uint w = imageLoad(world, c).r;
 	uint m = mat_of(w);
-	if ((m == M_STONE || m == M_ORE) && !wear_rock_by(c, w, 1.0e6, false)) {
+	if (is_wearable(m) && !wear_rock_by(c, w, 1.0e6, false)) {
 		return; // Someone else changed the pixel this tick: try again next tick.
 	}
 	uint up = min(n, room);
@@ -677,8 +680,9 @@ void propose(ivec2 c) {
 	if (hstatus_ticks(w0, w1, ST_CHILLED) > 0u) {
 		chance *= CHILL_SPEED;
 	}
-	if (!flyer && is_liquid(mat_at(c))) {
-		chance *= 0.5; // Wading.
+	uint ground_m = mat_at(c);
+	if (!flyer) {
+		chance = min(chance * ground_speed(ground_m), 1.0); // Wading and mud halve it, snow slows, ice speeds up.
 	}
 	if (rand_at(c, 2u) >= chance) {
 		return;
@@ -738,7 +742,7 @@ void propose(ivec2 c) {
 			continue;
 		}
 		float score = slope + p.crowd * (float(other_n) - float(n)) / float(cap);
-		score -= p.jitter * rand_at(c, 3u + uint(d));
+		score -= p.jitter * (ground_m == M_ICE ? ICE_SLIP : 1.0) * rand_at(c, 3u + uint(d));
 		if (score < best_score) {
 			best_score = score;
 			best = d;
@@ -1029,9 +1033,9 @@ void take_damage(ivec2 c, bool inside) {
 			bool digger = hkind_of(cell) == HK_DIGGER; // Diggers shrug off poison, as the agents do.
 			float hp = max(k.hp, 1.0e-3);
 			float ground = m == M_BLAST ? BLAST_DPS * k.resist.z
-				: (m == M_FIRE ? FIRE_DPS * k.fire : (m == M_POISON && !digger ? POISON_DPS : 0.0));
+				: (m == M_FIRE ? FIRE_DPS * k.fire : (m == M_LAVA ? LAVA_DPS * k.fire : (m == M_POISON && !digger ? POISON_DPS : 0.0)));
 			ground *= p.dt * float(n);
-			float dot_loss = (burning && m != M_FIRE ? BURN_DPS * k.fire : 0.0) + (poisoned && !digger ? POISONED_DPS : 0.0);
+			float dot_loss = (burning && !is_hot(m) ? BURN_DPS * k.fire : 0.0) + (poisoned && !digger ? POISONED_DPS : 0.0);
 			float dealt = float(raw) / 1000.0 + ground + dot_loss * p.dt * float(n);
 			if (dealt > 0.0) {
 				float pool = hp * float(n);

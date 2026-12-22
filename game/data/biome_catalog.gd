@@ -29,7 +29,7 @@ const WEIGHT: Array[float] = [1.0, 1.3, 0.7, 0.8, 1.0]
 const HILL: Array[float] = [0.7, 1.0, 1.25, 1.1, 1.3]
 const CLIFF: Array[float] = [0.3, 0.7, 1.6, 0.9, 1.3]
 const CANYON: Array[float] = [0.2, 0.6, 1.8, 0.7, 1.4]
-const WATER: Array[float] = [0.0, 0.03, -0.1, 0.02, -0.12]
+const WATER: Array[float] = [0.0, 0.03, -0.1, 0.02, 0.0]
 ## How much rock (0 = bare land, 1 = rocky), ridges with gaps for chokepoints, grass, ore.
 const ROCK: Array[float] = [0.2, 0.4, 0.75, 0.55, 0.85]
 const RIDGE: Array[float] = [0.25, 0.4, 0.9, 0.6, 0.8]
@@ -38,6 +38,19 @@ const ORE: Array[float] = [0.8, 1.0, 1.2, 1.1, 1.4]
 ## Share of the rock that is soft dirt / hard rock (the rest stone; DESIGN.md "Hardness tiers").
 const SOFT: Array[float] = [0.6, 0.5, 0.3, 0.3, 0.15]
 const HARD: Array[float] = [0.15, 0.25, 0.45, 0.5, 0.65]
+
+## Surface materials (phase 3, 2026-12-22). What fills a biome's basins: LIQUID_WATER, frozen
+## LIQUID_ICE or LIQUID_LAVA.
+const LIQUID_WATER: int = 0
+const LIQUID_ICE: int = 1
+const LIQUID_LAVA: int = 2
+const LIQUID: Array[int] = [LIQUID_WATER, LIQUID_WATER, LIQUID_WATER, LIQUID_ICE, LIQUID_LAVA]
+## How much of each (0 = none, 1 = a lot): tree trunks (in groves), dry brush, mud (wet lowlands),
+## snow (covers the open floor).
+const TREES: Array[float] = [0.15, 1.0, 0.0, 0.25, 0.0]
+const BRUSH: Array[float] = [0.3, 0.1, 0.7, 0.0, 0.2]
+const MUD: Array[float] = [0.3, 0.8, 0.0, 0.0, 0.0]
+const SNOW: Array[float] = [0.0, 0.0, 0.0, 1.0, 0.0]
 
 ## Colors. Kept dull (DESIGN.md palette rule): enemies and buildings keep the strong ones.
 const GROUND: Array[Color] = [
@@ -63,8 +76,8 @@ const GRASS_COLOR: Array[Color] = [
 ]
 
 ## Bytes per biome in the GPU buffer (struct Biome in biome.glslinc): five vec4 colors, then
-## ten floats and two pads.
-const BIOME_BYTES: int = 128
+## fifteen floats and a pad.
+const BIOME_BYTES: int = 144
 
 
 static func count() -> int:
@@ -94,7 +107,7 @@ static func to_bytes() -> PackedByteArray:
 			bytes.encode_float(at + i * 16 + 8, colors[i].b)
 			bytes.encode_float(at + i * 16 + 12, 1.0)
 		var values: Array[float] = [HILL[id], CLIFF[id], CANYON[id], WATER[id], ROCK[id], RIDGE[id],
-			GRASS[id], ORE[id], SOFT[id], HARD[id]]
+			GRASS[id], ORE[id], SOFT[id], HARD[id], float(LIQUID[id]), TREES[id], BRUSH[id], MUD[id], SNOW[id]]
 		for i: int in values.size():
 			bytes.encode_float(at + 80 + i * 4, values[i])
 	return bytes

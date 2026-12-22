@@ -68,8 +68,11 @@ void main() {
 			if (p.buildings_block != 0u) {
 				built += imageLoad(occupancy, q).r != 0u ? 1.0 : 0.0;
 			}
-			slow += is_liquid(m) ? 1.0 : 0.0;
-			hazard += (m == M_FIRE || m == M_BLAST) ? 4.0 : (m == M_POISON ? 1.5 : 0.0);
+			slow += 2.0 * (1.0 - min(ground_speed(m), 1.0)); // Liquids and mud 1, snow 0.4.
+			// Lava costs about what mud does (a full cell 4): paths go round pools but cross a band
+			// when they must. Costlier, the horde's per-pixel field gets ridges where the cheapest
+			// crossing cuts a corner, and stacks stall at the edge (phase 3 ring test).
+			hazard += (m == M_FIRE || m == M_BLAST) ? 4.0 : (m == M_LAVA ? 1.0 : (m == M_POISON ? 1.5 : 0.0));
 		}
 	}
 	float count = float(n * n);

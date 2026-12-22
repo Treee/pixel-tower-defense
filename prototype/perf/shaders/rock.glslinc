@@ -8,7 +8,7 @@
 // noise map (the player's rock breaking; enemies digging stays quiet).
 bool wear_rock_by(ivec2 q, uint c, float amount, bool loud) {
 	uint m = mat_of(c);
-	if ((m != M_STONE && m != M_ORE) || amount <= 0.0) {
+	if (!is_wearable(m) || amount <= 0.0) {
 		return false;
 	}
 	float worn = float(life_of(c)) + amount * ROCK_WEAR_UNITS / rock_hp(c);

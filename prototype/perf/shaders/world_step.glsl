@@ -50,6 +50,18 @@ const float CRATER_SLOPE = 1.0;
 // passes a second a fresh mark is gone in about two minutes.
 const float SCORCH_FADE = 0.0005;
 
+// Surface materials (phase 3): chance per pass that fire (or lava) in the block catches each.
+const float BRUSH_CATCH = 0.45; // Dry brush flares up...
+const uint BRUSH_FIRE = 14u; // ...and burns out fast.
+const float WOOD_CATCH = 0.03; // Trunks are slow to catch...
+const uint WOOD_FIRE = 220u; // ...then burn long (over LONG_FIRE: at half speed).
+const float SNOW_MELT = 0.15; // Snow melts into a puddle that dries (sprayed water's life)...
+const uint SNOW_PUDDLE = 30u;
+const float ICE_MELT = 0.05; // ...ice into lake water, which stays.
+// Lava and water in one block: chance per pass the water boils off (smoke) and the lava cools
+// into hard rock.
+const float LAVA_QUENCH = 0.2;
+
 // Neighbors may be lowered by other threads in this pass; heights only go down, so a
 // stale read is the higher value and only makes the crater shallower.
 float highest_neighbor(ivec2 q) {
@@ -99,13 +111,15 @@ void main() {
 	bool dug = false;
 	uint h = hash3(uint(o.x), uint(o.y), p.frame);
 
-	bool fire = false;
+	bool fire = false; // Fire, a blast or lava: lights what burns.
+	bool lava = false;
 	bool water = false;
 	int acid = -1; // One acid cell in the block (it eats the rock next to it).
 	uint blast_life = 0u;
 	for (int i = 0; i < 4; i++) {
 		uint m = mat_of(c[i]);
-		fire = fire || m == M_FIRE || m == M_BLAST;
+		fire = fire || m == M_FIRE || m == M_BLAST || m == M_LAVA;
+		lava = lava || m == M_LAVA;
 		water = water || m == M_WATER;
 		if (m == M_ACID) {
 			acid = i;
@@ -130,6 +144,12 @@ void main() {
 			} else if (life <= LONG_FIRE || rv < 0.5) {
 				c[i] = make_cell(m, life - 1u, sh); // Burning ground (life > LONG_FIRE) burns down at half speed.
 			}
+		} else if (m == M_LAVA) {
+			if (water && rv < LAVA_QUENCH) {
+				c[i] = with_hardness(make_cell(M_STONE, 0u, sh), HARD_ROCK); // Cooled into hard rock.
+			}
+		} else if (m == M_WATER && lava && rv < LAVA_QUENCH) {
+			c[i] = make_cell(M_SMOKE, 40u, sh); // Boiled off.
 		} else if (m == M_WATER && life > 0u) {
 			if (life <= 1u) {
 				c[i] = make_cell(M_EMPTY, 0u, sh);
@@ -174,8 +194,14 @@ void main() {
 					atomicAdd(stats[rock_cell(p.size, pos[i])], rock_noise(c[i])); // A blast breaking rock is loud.
 				}
 				c[i] = make_cell(M_RUBBLE, 0u, sh);
-			} else if (m == M_GRASS) {
+			} else if (m == M_GRASS || m == M_BRUSH) {
 				c[i] = make_cell(M_FIRE, 30u, sh);
+			} else if (m == M_WOOD) {
+				c[i] = rv < 0.5 ? make_cell(M_FIRE, WOOD_FIRE, sh) : make_cell(M_RUBBLE, 0u, sh);
+			} else if (m == M_SNOW && rv < 0.5) {
+				c[i] = make_cell(M_EMPTY, 0u, sh);
+			} else if (m == M_ICE) {
+				c[i] = make_cell(M_WATER, 0u, sh);
 			} else if ((m == M_EMPTY || m == M_SMOKE || m == M_POISON) && blast_life > 2u) {
 				c[i] = make_cell(M_BLAST, blast_life - 2u, sh);
 			}
@@ -186,6 +212,14 @@ void main() {
 				c[i] = make_cell(M_FIRE, 60u, sh);
 			} else if (m == M_GRASS && rv < 0.12) {
 				c[i] = make_cell(M_FIRE, 30u, sh);
+			} else if (m == M_BRUSH && rv < BRUSH_CATCH) {
+				c[i] = make_cell(M_FIRE, BRUSH_FIRE + (r >> 8) % 8u, sh);
+			} else if (m == M_WOOD && rv < WOOD_CATCH) {
+				c[i] = make_cell(M_FIRE, WOOD_FIRE, sh);
+			} else if (m == M_SNOW && rv < SNOW_MELT) {
+				c[i] = make_cell(M_WATER, SNOW_PUDDLE, sh);
+			} else if (m == M_ICE && rv < ICE_MELT) {
+				c[i] = make_cell(M_WATER, 0u, sh);
 			}
 		} else if (m == M_POISON && rv < 0.0005) {
 			c[i] = make_cell(M_EMPTY, 0u, sh);

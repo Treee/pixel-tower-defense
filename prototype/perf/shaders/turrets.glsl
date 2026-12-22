@@ -237,7 +237,7 @@ float rail_beam(vec2 from, float eye, vec2 target, float aim, float max_len, flo
 		if (m == M_BEDROCK) {
 			return s - 1.0;
 		}
-		if (m == M_STONE || m == M_ORE) {
+		if (is_wearable(m)) {
 			if (marked_only && !is_marked(c)) {
 				return s - 1.0;
 			}
@@ -309,7 +309,7 @@ void ignite(vec2 at, vec2 from, uint h) {
 	}
 	uint c = imageLoad(world, g).r;
 	uint m = mat_of(c);
-	if (m == M_EMPTY || m == M_SMOKE || m == M_GRASS || (m == M_FIRE && life_of(c) < FLAME_FIRE_LIFE)) {
+	if (m == M_EMPTY || m == M_SMOKE || m == M_GRASS || m == M_BRUSH || (m == M_FIRE && life_of(c) < FLAME_FIRE_LIFE)) {
 		imageStore(world, g, uvec4(make_cell(M_FIRE, FLAME_FIRE_LIFE, shade_of(c))));
 	}
 }
@@ -575,7 +575,7 @@ bool dig_ray(vec2 from, float eye, float ang, float reach, out ivec2 face, out v
 			return false;
 		}
 		uint c = imageLoad(world, q).r;
-		if (is_opaque(mat_of(c))) {
+		if (is_opaque(mat_of(c)) || mat_of(c) == M_WOOD) {
 			face = q;
 			return mat_of(c) != M_BEDROCK && is_marked(c);
 		}
@@ -612,7 +612,7 @@ bool pulse_dig(Turret t, float damage) {
 			}
 			uint cell = imageLoad(world, q).r;
 			uint m = mat_of(cell);
-			if ((m == M_STONE || m == M_ORE) && is_marked(cell) && exposed(q)) {
+			if (is_wearable(m) && is_marked(cell) && exposed(q)) {
 				hit_rock(q, damage);
 				any_hit = true;
 			}
@@ -1086,7 +1086,7 @@ void main() {
 					}
 					uint cell = imageLoad(world, g).r;
 					uint m = mat_of(cell);
-					if (m == M_EMPTY || m == M_SMOKE || m == M_GRASS) { // Piles never burn away.
+					if (m == M_EMPTY || m == M_SMOKE || m == M_GRASS || m == M_BRUSH) { // Piles never burn away.
 						imageStore(world, g, uvec4(make_cell(M_FIRE, FLAME_FIRE_LIFE, shade_of(cell))));
 					}
 				}
