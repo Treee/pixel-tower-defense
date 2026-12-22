@@ -145,6 +145,7 @@ The biggest-scale tower defense ever. Top-down, board-game/RTS-like view (not is
 - **Build order:** elevation + generation + density first; then high-ground bonuses and line of sight; then fog.
 
 ## Underground world, projectiles and erosion (user, 2026-12-16; agreed, not built)
+*Superseded for the default map (user, 2026-12-21): the world goes back to the surface (see "Surface world and biomes"). The underground rules here and in "Stream, surges and noise" (closed shell, sealed pockets, dormant-until-opened nests, the sealed clock and pour-out, rock blocking flyers) stay valid only on the cave map, kept as a Map tab layout. Projectiles, misses chipping rock, momentum and hardness tiers carry over.*
 Came out of the railgun beam question. Inspiration: 10 Million Pixels (every pixel minable, each weapon breaks terrain its own way); ours differs because enemies come through the holes you make.
 - **The whole map is underground:** solid rock with tunnels and caverns out to the edge, no open surface. Nests and dens sit in pockets, so breaking into one is a decision.
 - **Height stays** (user): underground elevation (ledges, terraces, pits) keeps high ground as a placement choice, cliffs as walls enemies can't climb, and fake depth for lighting and looks.
@@ -230,6 +231,18 @@ The 2026-12-16 proposal (tiers every 50 waves worth ×1.5, a billion around W940
 - **Why:** a run lasts until its wall, and a wave takes about a minute, so a run is 3-6 h (W120-W450) whatever the knobs. 9 ascensions in 110 h needs ~12 h rings; with 3-6 h runs a ring must hold 2-3 runs, i.e. plain restarts. The user chose one saved world per ring (above).
 - **Holding at the wall** (`hold_at_wall`): at the wall the player keeps beating the last wave they can (earning its kills, researching) until the next ascension opens; the run never ends in a loss. No plain restarts in any setting, and total hours move smoothly with the knobs (64-464 h in the tries).
 - **New default preset** (`progression_default.tres`; **accepted by the user 2026-12-17:** "works and is reasonable for an idling game", including the long late rings held at the wall and the ~15 h last milestone gaps): hold at the wall, rings of 3 levels per track, spike ×1.75 damage ×1.1 worth, worth per tier 1.2, gates at 2M, 6M, 15M, 35M, 70M, 130M, 250M, 450M, 700M: **1B at 110 h, 9 ascensions.** Rings last 3.6, 3.7, 4.2, 4.7, 8, 10, 17, 22, 19 h, then 19 h to the goal; each ring pushes ~30-40 waves deeper (W126 → W485). Late rings spend 60-70% of their time held at the wall (the sideways exploring: other directions, hidden nests, relics). Milestones: 1M at 2.2 h, 100M at 29 h; the longest gap is 15 h (the last blocks).
+
+## Surface world and biomes (user, 2026-12-21; decided, not built)
+Moving away from the underground cave world to a "normal" surface world: standard terrain generation, so height (hills, cliffs, canyons, water) is a main feature again. Plan and build phases: `docs/surface_world_plan.md`.
+- **Enemy homes:** nests and dens sit on open ground at a distance and are found by exploring. Nests stream from the start; dens sleep until noise or the player gets close. Digging stays for mining and making chokepoints, not for opening nests. Sealed-burrow rules apply only on the cave map.
+- **Biome layout:** organic regions with noise-warped borders; which biomes can appear depends on distance from the core (gentle near it, harsher farther out), so it feels like a world but still escalates.
+- **First biomes:** Meadow (the start round the core), Forest, Badlands, Tundra, Volcanic. (Crystal fields not chosen for now.)
+- **Floor detail: lots, mostly looks**, in its own layer (flowers, leaf litter, cracked earth, frost, ash...). A few become real materials with rules: tall grass/dry brush burn, mud slows, ice slides, lava burns, tree trunks are solid and burn. Deco stays low-contrast so enemies and buildings keep the strong colors.
+- **Rock:** mostly open land, cut by ridges, massifs and outcrops that form chokepoints and hold ore; the amount varies by biome.
+- **Air layer decoration:** tree canopies, overhangs and mist that turn see-through over enemies, buildings and the cursor, plus ambient touches (drifting leaves, cloud shadows). They never hide what matters.
+- **Telegraphing hidden things:** cracks, stains and faint glows hint at hidden things (sleeping dens, later hazard pockets). Visible for now while testing; later gated behind the unexplored shroud.
+- **Cave world** stays selectable as a Map tab layout; the surface becomes main.tscn's default.
+- The sun and day/night fit again (they didn't underground), so lighting stays as it is.
 
 ## Stream, surges and noise: no more waves (user, 2026-12-17; decided, not built)
 Waves fight the billion feeling: each break empties the map and tells the player "you killed them all". The horde should never feel cleared, only held back. The feeling comes from three things: pressure that never stops, seeing the horde that isn't attacking yet, and killing that feels huge.
