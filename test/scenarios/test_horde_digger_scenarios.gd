@@ -139,4 +139,4 @@ func test_a_fuller_stack_digs_faster() -> void:
 		broken.append(before - _stone_in(_ring_rect()))
 		gut.p("%d diggers broke %d stone in 12 s" % [count, broken[-1]])
 		await _restart()
-	assert_gt(broken[1], broken[0] * 2, "ten times the diggers dig much faster (%s)" % str(broken))
+	assert_clearly_more(broken[1], broken[0], 2.0, "ten times the diggers dig much faster")

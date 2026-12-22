@@ -132,7 +132,7 @@ func test_a_frost_enemy_close_by_chills_the_gun() -> void:
 	# near one stands 5 px from the gun's footprint, the far one 13 px.
 	var near: Array[float] = await _hits_on(BuildingCatalog.GUN, ElementCatalog.FROST, TURRET_SPOT + Vector2(8, 0), 3.0)
 	var far: Array[float] = await _hits_on(BuildingCatalog.GUN, ElementCatalog.FROST, TURRET_SPOT + Vector2(16, 0), 3.0)
-	assert_lt(near.size(), far.size() * 0.7, "the chilled gun fired about half as often (%d vs %d hits)" % [near.size(), far.size()])
+	assert_clearly_more(far.size(), near.size(), 1.4, "the chilled gun fired about half as often (unchilled vs chilled hits)")
 
 
 # A gun kills a still multipixel of [param element] standing against it (its body just clear of the
@@ -181,8 +181,9 @@ func test_an_electric_death_darkens_the_gun() -> void:
 
 
 # A gun kills a still fire multipixel whose neighbors of [param element] stand outside the gun's
-# reach but inside the burning ground it leaves; returns how many neighbors died in it.
-func _burning_ground(element: int) -> int:
+# reach but inside the burning ground it leaves; returns how many fire pixels its death left and
+# how many neighbors died in them.
+func _burning_ground(element: int) -> Vector2i:
 	await start_game()
 	await _armed(BuildingCatalog.GUN)
 	for spot: Vector2 in NEIGHBOR_SPOTS:
@@ -190,21 +191,29 @@ func _burning_ground(element: int) -> int:
 	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL, ElementCatalog.FIRE), FIRE_SPOT)
 	var shot: bool = await run_until(func() -> bool: return kills >= 1, 10.0)
 	assert_true(shot, "the gun killed the fire multipixel")
+	await run_for(0.25)
+	var area: Rect2i = Rect2i(Vector2i(core_at + FIRE_SPOT) - Vector2i(6, 6), Vector2i(13, 13))
+	var fire_cells: int = world.debug_materials(area).count(PixelMaterial.FIRE)
 	await run_for(8.0)
 	var burned: int = kills - 1
-	gut.p("%s neighbors burned to death: %d of %d" % [_name(element), burned, NEIGHBOR_SPOTS.size()])
+	gut.p("%s neighbors: %d fire pixels, %d of %d burned to death" % [_name(element), fire_cells, burned,
+		NEIGHBOR_SPOTS.size()])
 	main.queue_free()
 	await get_tree().process_frame
-	return burned
+	return Vector2i(fire_cells, burned)
 
 
+# Behavior, not a share (user, 2026-12-21): how many of the five die depends on which cells
+# caught, so the test checks that the ground burns, kills, and spares fire enemies.
 func test_burning_ground_kills_enemies_standing_in_it() -> void:
-	var plain: int = await _burning_ground(ElementCatalog.NONE)
-	var frost: int = await _burning_ground(ElementCatalog.FROST)
-	var fire: int = await _burning_ground(ElementCatalog.FIRE)
-	assert_gt(plain * 2, NEIGHBOR_SPOTS.size(), "most plain multipixels burned to death in it")
-	assert_gt(frost * 2, NEIGHBOR_SPOTS.size(), "most frost multipixels burned to death in it")
-	assert_eq(fire, 0, "fire multipixels are immune to it")
+	var plain: Vector2i = await _burning_ground(ElementCatalog.NONE)
+	var frost: Vector2i = await _burning_ground(ElementCatalog.FROST)
+	var fire: Vector2i = await _burning_ground(ElementCatalog.FIRE)
+	assert_gt(plain.x, 0, "the fire multipixel's death left burning ground")
+	assert_gt(plain.y, 0, "plain multipixels standing in it burned to death")
+	assert_gt(frost.y, 0, "frost multipixels standing in it burned to death")
+	assert_gt(fire.x, 0, "burning ground lay under the fire multipixels too")
+	assert_eq(fire.y, 0, "fire multipixels are immune to it")
 
 
 func _water_near(center: Vector2, half: int) -> int:

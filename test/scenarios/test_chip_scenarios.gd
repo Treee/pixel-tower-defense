@@ -69,4 +69,4 @@ func test_strays_chip_far_rock_less() -> void:
 	var near: float = await _rock_damage_in_a_fight(true, 24.0)
 	var far: float = await _rock_damage_in_a_fight(true, 24.0, 34.0)
 	assert_gt(near, 0.0, "strays chip the rock right behind the fight")
-	assert_lt(far, near * 0.6, "and far less the rock far behind it")
+	assert_clearly_more(near, far, 1.6, "and far less the rock far behind it (near vs far wear)")

@@ -412,6 +412,9 @@ var _clear_bullets: bool = false
 # [tick id, slot, Vector4 change (ammo, ore, 0, wear)].
 var _ammo_pending: Array[Array] = []
 var _tick_id: int = 0
+# CPU-side dice (which nest gets a spawn's remainder), seeded from the map on each new map so a
+# run on the same seed rolls the same (scenario tests, 2026-12-21).
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 # Agents waiting to spawn, per EnemyCatalog kind.
 # Spawns asked for since the last tick, per variant table slot.
 var _pending_spawns: PackedInt32Array = _no_spawns()
@@ -750,6 +753,7 @@ func _run_tick(delta: float, view_only: bool) -> void:
 				horde_killed_total = 0
 	if _regenerate_requested or not _world_load.is_empty():
 		_ticks_since_map = 0
+		_rng.seed = hash([world_seed, "spawns"])
 		structure_positions.clear()
 		# The same seed always lays out the same caves, so a saved map gets its plan back too.
 		cave_layout = CaveLayout.generate(terrain, world_seed, world_size, clear_radius) if terrain.caves else null
@@ -1077,7 +1081,7 @@ func _spawn_wave_horde(count: int, kind: int) -> bool:
 	var share: int = floori(count / float(nests.size()))
 	var extra: int = count - share * nests.size()
 	for i: int in nests.size():
-		var n: int = share + (1 if randi_range(0, nests.size() - 1 - i) < extra else 0)
+		var n: int = share + (1 if _rng.randi_range(0, nests.size() - 1 - i) < extra else 0)
 		extra -= n - share
 		if n > 0:
 			_spawn_round_structure(nests[i], n, kind)

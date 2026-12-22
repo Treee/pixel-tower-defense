@@ -49,8 +49,8 @@ func test_dirt_digs_fastest_and_hard_rock_slowest() -> void:
 	var stone: int = await _dug(PixelMaterial.HARD_STONE, 15.0)
 	var hard: int = await _dug(PixelMaterial.HARD_ROCK, 15.0)
 	assert_gt(stone, 0, "the gun digs stone")
-	assert_gt(float(dirt), stone * 1.4, "dirt (2 HP) digs much faster than stone (4 HP)")
-	assert_gt(float(stone), hard * 1.8, "stone digs much faster than hard rock (12 HP)")
+	assert_clearly_more(dirt, stone, 1.4, "dirt (2 HP) digs much faster than stone (4 HP)")
+	assert_clearly_more(stone, hard, 1.8, "stone digs much faster than hard rock (12 HP)")
 
 
 ## Shares of dirt and hard rock among the stone cells of [param area].

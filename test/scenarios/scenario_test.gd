@@ -349,6 +349,12 @@ static func enemy(kind: int = EnemyCatalog.SWARM, element: int = ElementCatalog.
 	return variant
 
 
+## Asserts [param more] is clearly above [param less]: at least [param factor] times it (runs
+## aren't deterministic, so compare with a wide margin, never on a borderline count). Prints both.
+func assert_clearly_more(more: float, less: float, factor: float, text: String) -> void:
+	assert_gt(more, less * factor, "%s (%s vs %s, wanted %.1fx)" % [text, str(more), str(less), factor])
+
+
 ## The actions of one name taken so far (their details).
 func actions_named(action: StringName) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
