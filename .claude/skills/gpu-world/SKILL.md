@@ -41,7 +41,7 @@ A new world-sized image (like the biome image `_biome_tex` or the deco image `_d
 ## GLSL traps
 - **No nested includes:** Godot doesn't expand an `#include` inside an included file. A shader that includes `horde_hit.glslinc` must include `horde_common.glslinc` before it itself. Same for anything that depends on `common.glslinc`.
 - Functions must be defined before use (no forward use), so include order matters: helpers that call shader-local functions go after them.
-- Reserved words: `active`, `input`, `output`, `filter`, `sample`, `buffer`, `shared` and others can't be names.
+- Reserved words: `active`, `input`, `output`, `filter`, `sample`, `buffer`, `shared`, `patch` and others can't be names (`patch` cost a compile round, 2026-12-22).
 - `uint` vs `int`: mixing them is an error, not a conversion. Write `0u`, `uint(x)`.
 - Random dice: `hash3(x, y, frame)` → `rand01`. Use the push's `frame` (per tick, set from `_frame`), never `time`, for anything that changes the sim: tests rely on runs being nearly repeatable. `time` only drives looks.
 - Races: pixels written by more than one invocation need either a Margolus-style block pass (like `world_step.glsl`, alternating offsets) or atomics (`atomicAdd`, `atomicCompSwap` as in `extract.glsl` claiming cells). Atomics make counts vary slightly between runs; tests check behavior, not exact numbers.
@@ -60,7 +60,8 @@ A new world-sized image (like the biome image `_biome_tex` or the deco image `_d
 | `TIER`, `CLIFF_STEP` | `TerrainSettings.TIER_LEVELS` |
 | Probe output words | **ProbeResult** (`WORDS`, `decode`) |
 | Stats buffer slots (`STAT_*`) | GpuWorld `STAT_*`, `_on_stats_read` |
-| `struct Biome` (`biome.glslinc`, 160 bytes: six colors, fifteen floats, a pad) | **BiomeCatalog** (`BIOME_BYTES`, `COLORS_BYTES`, `to_bytes`) |
+| `struct Biome` (`biome.glslinc`, 176 bytes: six colors, seventeen floats, three pads) | **BiomeCatalog** (`BIOME_BYTES`, `COLORS_BYTES`, `to_bytes`) |
+| Deco ids `DECO_*` (`deco.glslinc`, incl. hint kinds 18-22) | **DecoCatalog** (`HINTS`) |
 | Canopy cell bits (`canopy.glsl` `make_crown`: offset to the trunk, dome, tone) | `GpuWorld.debug_canopy_share` |
 | Color alpha tags `TAG_*` (incl. `TAG_CANOPY` 0.93-0.98) | thresholds in `light.glsl`, `canopy.glsl` REVEAL, `light_map.glsl` |
 

@@ -11,7 +11,7 @@
 #define BIOME_TUNDRA 3u
 #define BIOME_VOLCANIC 4u
 
-// BiomeCatalog.BIOME_BYTES = 160: six colors (vec4, 16-byte aligned), fifteen floats, a pad.
+// BiomeCatalog.BIOME_BYTES = 176: six colors (vec4, 16-byte aligned), seventeen floats, three pads.
 struct Biome {
 	vec4 ground;
 	vec4 ground_alt;
@@ -34,7 +34,11 @@ struct Biome {
 	float brush; // Dry brush
 	float mud; // Mud in wet lowlands
 	float snow; // Snow over the open floor
+	float pockets; // Chance a pocket cell holds a hazard pocket (phase 5)
+	float explosive; // Share of pockets with explosive gas (the rest poison)
 	float pad0;
+	float pad1;
+	float pad2;
 };
 #define LIQUID_WATER 0u
 #define LIQUID_ICE 1u

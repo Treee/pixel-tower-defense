@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bi28gvkvpt4gl"
+path="res://.godot/imported/pockets.glsl-79f8d93dbfcf06966019e3b86220b2ca.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/pockets.glsl"
+dest_files=["res://.godot/imported/pockets.glsl-79f8d93dbfcf06966019e3b86220b2ca.res"]
+
+[params]
+

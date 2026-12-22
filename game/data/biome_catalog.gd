@@ -51,6 +51,11 @@ const TREES: Array[float] = [0.15, 1.0, 0.0, 0.25, 0.0]
 const BRUSH: Array[float] = [0.3, 0.1, 0.7, 0.0, 0.2]
 const MUD: Array[float] = [0.3, 0.8, 0.0, 0.0, 0.0]
 const SNOW: Array[float] = [0.0, 0.0, 0.0, 1.0, 0.0]
+## Hazard pockets (phase 5, 2026-12-22; DESIGN.md "Phase 5 decisions"): the chance that a 56 px
+## cell holds a sealed pocket of gas (in rock or under the floor), and the share of them that hold
+## explosive gas (the rest poison gas).
+const POCKETS: Array[float] = [0.08, 0.2, 0.3, 0.2, 0.35]
+const EXPLOSIVE: Array[float] = [0.5, 0.25, 0.6, 0.5, 0.85]
 
 ## Colors. Kept dull (DESIGN.md palette rule): enemies and buildings keep the strong ones.
 const GROUND: Array[Color] = [
@@ -83,8 +88,8 @@ const CANOPY_COLOR: Array[Color] = [
 ]
 
 ## Bytes per biome in the GPU buffer (struct Biome in biome.glslinc): six vec4 colors, then
-## fifteen floats and a pad.
-const BIOME_BYTES: int = 160
+## seventeen floats and three pads.
+const BIOME_BYTES: int = 176
 const COLORS_BYTES: int = 96
 
 
@@ -116,7 +121,8 @@ static func to_bytes() -> PackedByteArray:
 			bytes.encode_float(at + i * 16 + 8, colors[i].b)
 			bytes.encode_float(at + i * 16 + 12, 1.0)
 		var values: Array[float] = [HILL[id], CLIFF[id], CANYON[id], WATER[id], ROCK[id], RIDGE[id],
-			GRASS[id], ORE[id], SOFT[id], HARD[id], float(LIQUID[id]), TREES[id], BRUSH[id], MUD[id], SNOW[id]]
+			GRASS[id], ORE[id], SOFT[id], HARD[id], float(LIQUID[id]), TREES[id], BRUSH[id], MUD[id], SNOW[id],
+			POCKETS[id], EXPLOSIVE[id]]
 		for i: int in values.size():
 			bytes.encode_float(at + COLORS_BYTES + i * 4, values[i])
 	return bytes

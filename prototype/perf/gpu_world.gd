@@ -96,6 +96,14 @@ const CANOPY_BUILD: int = 0
 const CANOPY_REVEAL: int = 1
 const CANOPY_DRAW: int = 2
 const CANOPY_REVEAL_CELL: int = 4
+const SHADER_POCKETS: RDShaderFile = preload("res://prototype/perf/shaders/pockets.glsl")
+# pockets.glsl modes; hazard pockets burst-check every POCKET_TICKS ticks.
+const POCKETS_BURST: int = 0
+const POCKETS_DEN: int = 1
+const POCKETS_STAMP: int = 2
+const POCKET_TICKS: int = 2
+## How far the cracks round a sleeping den reach, in px (pockets.glsl MODE_DEN).
+const DEN_HINT_RADIUS: float = 22.0
 ## World pixels per light map cell (CELL in light_map.glsl).
 const LIGHT_MAP_CELL: int = 4
 
@@ -471,6 +479,15 @@ var _canopy_tex: RID
 var _reveal_tex: RID
 var _p_canopy: RID
 var _set_canopy: RID
+## Hidden things (surface phase 5): hazard pockets burst, den cracks (pockets.glsl).
+var _p_pockets: RID
+var _set_pockets: RID
+## Den slots whose cracks glow (asleep); a den waking puts its glow out.
+var _den_hints: Dictionary[int, Vector2] = {}
+## Den crack stamps waiting for the next tick: x, y in world px, z = 1 asleep / 0 awake.
+var _den_hint_ops: Array[Vector3] = []
+## Pockets stamped by tests: x, y, radius, deco kind.
+var _pocket_stamps: Array[Vector4] = []
 var _p_probe: RID
 var _set_probe: RID
 # The enemy variant table: spawn counts per slot (VARIANT_HEADER), then VARIANT_SLOTS
@@ -705,6 +722,9 @@ class TickInput:
 	var horde_kinds: Dictionary[int, PackedByteArray]
 	var canopies: bool
 	var cursor: Vector3 # Canopy reveal: x, y in world px, z = radius (0 = none).
+	var pockets: bool # Check hazard pockets for bursting this tick.
+	var den_hints: Array[Vector3] # Den cracks to stamp: x, y, z = 1 asleep / 0 awake.
+	var pocket_stamps: Array[Vector4] # Test pockets: x, y, radius, deco kind.
 
 
 func _ready() -> void:
@@ -775,6 +795,13 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	tick.kill_all = _kill_all_requested
 	_kill_all_requested = false
 	tick.canopies = canopies
+	# Every map: pockets come with the surface world, saved maps and test stamps (one deco read a
+	# pixel when there are none).
+	tick.pockets = not view_only and _tick_id % POCKET_TICKS == 0
+	tick.den_hints = _den_hint_ops
+	_den_hint_ops = []
+	tick.pocket_stamps = _pocket_stamps
+	_pocket_stamps = []
 	tick.cursor = Vector3(probe_at.x, probe_at.y, canopy_cursor_radius if probing else 0.0)
 	if pixel_horde:
 		tick.horde_settings = horde_settings()
@@ -801,6 +828,7 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		_ticks_since_map = 0
 		_rng.seed = hash([world_seed, "spawns"])
 		structure_positions.clear()
+		_den_hints.clear()
 		# The same seed always lays out the same caves, so a saved map gets its plan back too.
 		cave_layout = CaveLayout.generate(terrain, world_seed, world_size, clear_radius) if terrain.caves else null
 		surface_layout = (SurfaceLayout.generate(terrain, world_seed, world_size, clear_radius)
@@ -923,6 +951,30 @@ func debug_materials(area: Rect2i) -> PackedByteArray:
 ## row (sync readback: tests and debugging only).
 func debug_biomes(area: Rect2i) -> PackedByteArray:
 	return _debug_bytes(_biome_tex, area)
+
+
+## Tests: makes every pixel within [param radius] of [param center] a sealed hazard pocket of
+## explosive gas ([param explosive]) or poison gas, whatever lies there (paint stone first for a
+## pocket in rock). Applied after this tick's paints.
+func debug_stamp_pocket(center: Vector2, radius: float, explosive: bool) -> void:
+	_pocket_stamps.append(Vector4(center.x, center.y, radius,
+		DecoCatalog.POCKET_GAS if explosive else DecoCatalog.POCKET_POISON))
+
+
+## Where deco of [param kinds] lies: the middle of each [param cell] px square holding any,
+## nearest the core first (sync readback: tests and playtests only, e.g. to find pockets).
+func debug_deco_spots(kinds: Array[int], cell: int = 32) -> Array[Vector2i]:
+	var deco: PackedByteArray = _rd.texture_get_data(_deco_tex, 0)
+	var found: Dictionary[Vector2i, bool] = {}
+	for i: int in deco.size():
+		if DecoCatalog.kind_of(deco[i]) in kinds:
+			var at: Vector2i = Vector2i(i % world_size, floori(i / float(world_size)))
+			found[Vector2i((Vector2(at) / cell).floor()) * cell + Vector2i.ONE * floori(cell * 0.5)] = true
+	var spots: Array[Vector2i] = found.keys()
+	var center: Vector2 = Vector2.ONE * world_size * 0.5
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return center.distance_squared_to(a) < center.distance_squared_to(b))
+	return spots
 
 
 ## Each pixel's floor decoration in [param area] (DecoCatalog: kind in bits 0-4, variant in 5-7),
@@ -1119,6 +1171,11 @@ func set_den_state(index: int, hp: float, size: int, worth: float, awake: bool, 
 	if index < 0 or index >= DEN_SLOTS:
 		return
 	var color: Color = DEN_EMPTY_COLOR if empty else DEN_COLOR
+	var slot: int = NEST_SLOTS + index
+	if awake and _den_hints.has(slot):
+		var at: Vector2 = _den_hints[slot]
+		_den_hint_ops.append(Vector3(at.x, at.y, 0.0))
+		_den_hints.erase(slot)
 	_variant_uploads[VARIANT_SLOTS + NEST_SLOTS + index] = structure_bytes(hp, size, worth,
 		VF_DEN | (VF_AWAKE if awake else 0) | (VF_EMPTY if empty else 0), color)
 
@@ -1262,6 +1319,9 @@ func _place_at_sites(tick: TickInput, plan: StructureSites) -> void:
 		bytes.encode_u32(28, VARIANT_SLOTS + slot)
 		tick.structure_writes[slot] = bytes
 		placed[slot] = at
+		if slot >= NEST_SLOTS and plan == surface_layout:
+			_den_hints[slot] = at
+			tick.den_hints.append(Vector3(at.x, at.y, 1.0))
 	# Cleared now: several ticks can run before the deferred report.
 	_nest_requests.clear()
 	_on_nests_read.call_deferred(0, placed)
@@ -1868,6 +1928,10 @@ func _init_gpu() -> void:
 	var horde_hit: Array[RDUniform] = [_buffer(25, _horde_buffers.cells_rid()), _buffer(26, _horde_buffers.damage_rid()),
 		_buffer(27, _horde_buffers.kinds_rid()), _buffer(28, _horde_buffers.bins_rid()),
 		_buffer(29, _horde_buffers.status_rid())]
+	var pockets_shader: RID = _make_shader(SHADER_POCKETS)
+	_p_pockets = _rd.compute_pipeline_create(pockets_shader)
+	_set_pockets = _make_set(pockets_shader, [_image(0, _world_tex), _image(1, _deco_tex), _image(2, _occupancy_tex),
+		_buffer(3, _horde_buffers.cells_rid())])
 	_set_turrets = _make_set(turrets_shader, _joined(horde_hit, [
 		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
 		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(7, _turrets_buf), _image(8, _height_tex),
@@ -2010,6 +2074,17 @@ func _gpu_frame(tick: TickInput) -> void:
 	# Tree crowns follow the trunks: rebuilt after the map is made, loaded or painted.
 	if tick.regenerate or tick.world_load.size() == 4 or not tick.paint_ops.is_empty():
 		_dispatch(list, _p_canopy, _set_canopy, _canopy_push(tick, CANOPY_BUILD), world_groups, world_groups)
+	# Cracks round dens placed or woken this tick (after the generator, which clears the deco).
+	for hint: Vector3 in tick.den_hints:
+		var reach: int = ceili(DEN_HINT_RADIUS) + 1
+		var groups: int = ceili((reach * 2 + 1) / 8.0)
+		_dispatch(list, _p_pockets, _set_pockets, _push([ws, ws, POCKETS_DEN, _frame, floori(hint.x) - reach,
+			floori(hint.y) - reach, hint.x, hint.y, DEN_HINT_RADIUS, int(hint.z), 0, 0]), groups, groups)
+	for stamp: Vector4 in tick.pocket_stamps:
+		var reach: int = ceili(stamp.z) + 1
+		var groups: int = ceili((reach * 2 + 1) / 8.0)
+		_dispatch(list, _p_pockets, _set_pockets, _push([ws, ws, POCKETS_STAMP, _frame, floori(stamp.x) - reach,
+			floori(stamp.y) - reach, stamp.x, stamp.y, stamp.z, int(stamp.w), 0, 0]), groups, groups)
 	if tick.occupancy_dirty and tick.turrets > 0:
 		_dispatch(list, _p_occupancy, _set_occupancy, _push([ws, ws, tick.turrets, 0]), tick.turrets, 1)
 	_dispatch_sim(list, tick)
@@ -2055,6 +2130,10 @@ func _gpu_frame(tick: TickInput) -> void:
 	if tick.bullets:
 		_dispatch(list, _p_bullets, _set_bullets, _push([ws, ws, bins, bin_px, bin_cap, _frame, tick.dt, int(tick.view_only), int(tick.horde)]),
 			ceili(BULLET_SLOTS / 64.0), 1)
+	# Hazard pockets burst under buildings, fire and the horde (surface world).
+	if tick.pockets:
+		_dispatch(list, _p_pockets, _set_pockets, _push([ws, ws, POCKETS_BURST, _frame, 0, 0, 0.0, 0.0, 0.0, 0, int(pixel_horde), 0]),
+			world_groups, world_groups)
 	# Tree crowns over everything drawn so far, see-through round enemies and buildings.
 	if time_passes:
 		list = _split_list(list, TIMESTAMP_CANOPY)

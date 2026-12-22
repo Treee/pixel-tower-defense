@@ -316,6 +316,110 @@ uint hardness_at(vec2 q, float d, float soft_dirt, float hard_rock) {
 	return HARD_STONE;
 }
 
+// Surface rock at q: small outcrops, big massifs, long ridges broken by gaps (chokepoints), and
+// steep slopes; none on the core's plateau. [param rock] is the classic rock noise at q.
+bool rocky_from(vec2 q, float slope, float rock, float rock_amount, float ridge_amount, float d) {
+	float ridge_noise = 1.0 - abs(fbm(q / (p.region_size * 0.9), p.seed + 3500u, 3) * 2.0 - 1.0);
+	float gaps = fbm(q / 36.0, p.seed + 3600u, 3);
+	float massif = fbm(q / 90.0, p.seed + 3700u, 4);
+	// Outcrops from a smoother noise than the classic map's, so they come as solid lumps.
+	float outcrop = fbm(q / 16.0, p.seed + 3800u, 3);
+	bool rocky = outcrop > 0.72 - 0.14 * rock_amount
+		|| massif > 0.72 - 0.1 * rock_amount
+		|| (ridge_noise > 1.0 - 0.06 * ridge_amount && gaps > 0.44)
+		|| (slope > 0.9 && rock > 0.55 - 0.1 * rock_amount);
+	return rocky && d > p.clear_radius * 1.4;
+}
+
+// Surface: whether q is solid rock above the water (what main makes stone or ore there).
+bool solid_rock_at(vec2 q) {
+	BiomeMix bm = biome_mix(q);
+	Biome a = biomes[bm.a];
+	Biome b = biomes[bm.b];
+	float h = height_at(q);
+	Land land = land_at(q);
+	if (h / max(land.hill, 0.001) < land.water) {
+		return false;
+	}
+	float slope = max(abs(height_at(q + vec2(1.0, 0.0)) - h), abs(height_at(q + vec2(0.0, 1.0)) - h));
+	float rock = fbm(q / p.noise_scale, p.seed, 5);
+	return rocky_from(q, slope, rock, mix(a.rock_amount, b.rock_amount, bm.t), mix(a.ridge, b.ridge, bm.t),
+		distance(q, vec2(p.size) * 0.5));
+}
+
+// ---- Hazard pockets (surface world phase 5; DESIGN.md "Phase 5 decisions") ----
+// One candidate per POCKET_CELL square, its middle kept POCKET_MARGIN px from the cell's edge so a
+// pocket and its hint never spill into the next cell (a pixel only looks at its own cell).
+// A rock pocket is a cavity of radius r inside a POCKET_SHELL px shell of solid rock (both forced
+// to stone), stained over the whole patch; a floor pocket is the open floor within r, with a
+// faint stain POCKET_STAIN px further out.
+const float POCKET_CELL = 56.0;
+const float POCKET_MARGIN = 15.0;
+const float POCKET_SHELL = 3.0;
+const float POCKET_STAIN = 3.0;
+const uint POCKET_NONE = 0u;
+const uint POCKET_ROCK = 1u;
+const uint POCKET_FLOOR = 2u;
+struct Pocket {
+	vec2 pos;
+	float radius;
+	uint place; // POCKET_NONE, POCKET_ROCK or POCKET_FLOOR.
+	bool explosive; // Else poison.
+};
+
+// The pocket of q's cell (place POCKET_NONE when the cell has none).
+Pocket pocket_of(vec2 q) {
+	Pocket pk;
+	pk.place = POCKET_NONE;
+	pk.explosive = false;
+	pk.radius = 0.0;
+	ivec2 cell = ivec2(floor(q / POCKET_CELL));
+	uint h = hash3(uint(cell.x), uint(cell.y), p.seed + 6100u);
+	pk.pos = (vec2(cell) + vec2(rand01(h), rand01(hash(h + 1u))) * (1.0 - 2.0 * POCKET_MARGIN / POCKET_CELL))
+		* POCKET_CELL + POCKET_MARGIN;
+	if (distance(q, pk.pos) > POCKET_MARGIN) {
+		return pk; // Too far to be part of it: skip the costly checks.
+	}
+	BiomeMix bm = biome_mix(pk.pos);
+	Biome own = biomes[bm.a];
+	if (rand01(hash(h + 2u)) >= own.pockets) {
+		return pk;
+	}
+	// Away from the core's plateau and the nest and den clearings.
+	float d = distance(pk.pos, vec2(p.size) * 0.5);
+	if (d < p.clear_radius * 2.5) {
+		return pk;
+	}
+	for (uint i = 0u; i < p.site_count; i++) {
+		if (distance(pk.pos, sites[i].pos) < sites[i].radius * SITE_FLATTEN + POCKET_MARGIN) {
+			return pk;
+		}
+	}
+	pk.explosive = rand01(hash(h + 3u)) < own.explosive;
+	if (solid_rock_at(pk.pos)) {
+		pk.radius = 3.0 + 3.0 * rand01(hash(h + 4u));
+		// Solid rock all round the shell's outside, so forcing the shell to stone stays a lump of
+		// the outcrop rather than a stone ring on open ground.
+		for (int k = 0; k < 8; k++) {
+			float ang = float(k) * 0.7854;
+			if (!solid_rock_at(pk.pos + vec2(cos(ang), sin(ang)) * (pk.radius + POCKET_SHELL))) {
+				return pk;
+			}
+		}
+		pk.place = POCKET_ROCK;
+		return pk;
+	}
+	// A floor pocket: dry ground, and none where lava (fire) could set it off at the start.
+	Land land = land_at(pk.pos);
+	if (height_at(pk.pos) / max(land.hill, 0.001) < land.water + 0.05 || uint(own.liquid + 0.5) == LIQUID_LAVA
+			|| uint(biomes[bm.b].liquid + 0.5) == LIQUID_LAVA) {
+		return pk;
+	}
+	pk.radius = 4.0 + 3.0 * rand01(hash(h + 4u));
+	pk.place = POCKET_FLOOR;
+	return pk;
+}
+
 // ---- Floor decoration (surface world phase 2) ----
 // Noise stretched to roughly fill 0-1 (fbm sits near 0.5), so thresholds read as shares.
 float patchy(vec2 q, float scale, uint s) {
@@ -498,6 +602,43 @@ uint deco_at(ivec2 g, uint biome) {
 	return d != DECO_NONE ? d : field_deco(g, biome);
 }
 
+// The deco of pixel [param g] (material [param m], deco so far [param deco]) near [param pk]:
+// pocket pixels (variant = how strongly the hint shows) and the stain round them. The hint is
+// patchy: a broad noise decides where it shows, a fine one thins it out.
+uint pocket_deco(ivec2 g, Pocket pk, uint m, uint deco) {
+	float dist = distance(vec2(g) + 0.5, pk.pos);
+	uint pocket_kind = pk.explosive ? DECO_POCKET_GAS : DECO_POCKET_POISON;
+	uint stain_kind = pk.explosive ? DECO_STAIN_GAS : DECO_STAIN_POISON;
+	float spots = patchy(vec2(g), 5.0, p.seed + 6200u);
+	float grain = rand01(hash3(uint(g.x), uint(g.y), p.seed + 6300u));
+	bool floor_px = m == M_EMPTY || m == M_GRASS || m == M_BRUSH || m == M_SNOW || m == M_MUD;
+	if (pk.place == POCKET_ROCK) {
+		float reach = pk.radius + POCKET_SHELL;
+		// Fades out toward the patch's edge.
+		float strength = clamp(spots * 1.3 - dist / (reach + POCKET_STAIN) * 0.7, 0.0, 1.0);
+		uint v = grain < 0.75 ? uint(strength * 7.0) : 0u;
+		if (dist < pk.radius && m == M_STONE) {
+			return make_deco(pocket_kind, v);
+		}
+		if (dist < reach + POCKET_STAIN && (m == M_STONE || floor_px) && v > 0u) {
+			return make_deco(stain_kind, v);
+		}
+		return deco;
+	}
+	if (!floor_px) {
+		return deco;
+	}
+	float strength = clamp(spots * 1.4 - dist / (pk.radius + POCKET_STAIN) * 0.6, 0.0, 1.0);
+	uint v = grain < 0.7 ? uint(strength * 7.0) : 0u;
+	if (dist < pk.radius) {
+		return make_deco(pocket_kind, v);
+	}
+	if (dist < pk.radius + POCKET_STAIN && v > 1u) {
+		return make_deco(stain_kind, v - 1u);
+	}
+	return deco;
+}
+
 void main() {
 	ivec2 g = ivec2(gl_GlobalInvocationID.xy);
 	if (g.x >= p.size.x || g.y >= p.size.y) {
@@ -537,6 +678,8 @@ void main() {
 
 	// Surface: the biome decides; see surface_material.
 	uint biome = BIOME_CLASSIC;
+	Pocket pocket;
+	pocket.place = POCKET_NONE;
 	float soft_dirt = p.soft_dirt;
 	float hard_rock = p.hard_rock;
 	if (p.region_side > 0u) {
@@ -554,18 +697,7 @@ void main() {
 		// Pixel-art borders: each pixel in the soft band takes one of the two biomes, dithered.
 		biome = rand01(hash3(uint(g.x), uint(g.y), p.seed + 4100u)) < bm.t ? bm.b : bm.a;
 
-		// Rock: small outcrops, big massifs, long ridges broken by gaps (chokepoints), and
-		// steep slopes; none on the core's plateau.
-		float ridge_noise = 1.0 - abs(fbm(q / (p.region_size * 0.9), p.seed + 3500u, 3) * 2.0 - 1.0);
-		float gaps = fbm(q / 36.0, p.seed + 3600u, 3);
-		float massif = fbm(q / 90.0, p.seed + 3700u, 4);
-		// Outcrops from a smoother noise than the classic map's, so they come as solid lumps.
-		float outcrop = fbm(q / 16.0, p.seed + 3800u, 3);
-		bool rocky = outcrop > 0.72 - 0.14 * rock_amount
-			|| massif > 0.72 - 0.1 * rock_amount
-			|| (ridge_noise > 1.0 - 0.06 * ridge_amount && gaps > 0.44)
-			|| (slope > 0.9 && rock > 0.55 - 0.1 * rock_amount);
-		rocky = rocky && d > p.clear_radius * 1.4;
+		bool rocky = rocky_from(q, slope, rock, rock_amount, ridge_amount, d);
 		// Ore in long, thin veins through the rock (the classic map's fine veins break into dots).
 		float vein = 1.0 - abs(fbm(q / 28.0 + 73.0, p.seed + 61u, 3) * 2.0 - 1.0);
 
@@ -629,6 +761,11 @@ void main() {
 				m = M_EMPTY;
 			}
 		}
+		// Hazard pockets (phase 5): a sealed cavity in the rock, or gas under the open floor.
+		pocket = pocket_of(q);
+		if (pocket.place == POCKET_ROCK && distance(q + 0.5, pocket.pos) < pocket.radius + POCKET_SHELL) {
+			m = M_STONE;
+		}
 	}
 
 	if (p.cocoon_size > 0.0 && d < cocoon_radius(q)) {
@@ -682,6 +819,9 @@ void main() {
 	uint deco = DECO_NONE;
 	if (biome != BIOME_CLASSIC && (m == M_EMPTY || m == M_GRASS) && d > p.core_radius + 3.0) {
 		deco = deco_at(g, biome);
+	}
+	if (pocket.place != POCKET_NONE) {
+		deco = pocket_deco(g, pocket, m, deco);
 	}
 	imageStore(world, g, uvec4(cell));
 	imageStore(biome_out, g, uvec4(biome));

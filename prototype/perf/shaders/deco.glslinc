@@ -29,7 +29,18 @@
 #define DECO_EMBER 16u // Glowing cracks; variant = heat (0-1 cooled crust, 7 white-hot).
 // Anywhere
 #define DECO_SCORCH 17u // Left by fire and blasts; variant = strength (7 fresh), fades to none.
+// Hidden things (phase 5; DESIGN.md "Phase 5 decisions"). A pocket pixel holds sealed gas (in rock
+// or under the floor) until pockets.glsl bursts it; its variant is how strongly the hint shows
+// (0 = not at all). A stain is only the hint (round a pocket, or left where one burst).
+#define DECO_POCKET_GAS 18u
+#define DECO_POCKET_POISON 19u
+#define DECO_STAIN_GAS 20u
+#define DECO_STAIN_POISON 21u
+// Cracks round a den: variant 0-3 = dark crack depth; 4-7 = the same, glowing (the den sleeps).
+#define DECO_DEN_CRACK 22u
 
 uint deco_kind(uint d) { return d & 31u; }
 uint deco_variant(uint d) { return d >> 5; }
 uint make_deco(uint kind, uint variant) { return kind | (min(variant, 7u) << 5); }
+bool is_pocket_deco(uint kind) { return kind == DECO_POCKET_GAS || kind == DECO_POCKET_POISON; }
+bool is_stain_deco(uint kind) { return kind == DECO_STAIN_GAS || kind == DECO_STAIN_POISON; }

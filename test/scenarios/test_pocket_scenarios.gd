@@ -1,0 +1,105 @@
+extends ScenarioTest
+## Hazard pockets and den hints (surface world phase 5, 2026-12-22; DESIGN.md "Phase 5
+## decisions"): sealed gas stays put until something opens it: a building standing on a floor
+## pocket, fire, the horde trampling it, or the rock round a cavity being dug open. The default
+## surface map has pockets of both gases that stay sealed on their own, and cracks round its dens.
+
+
+func _count(area: Rect2i, material: int) -> int:
+	var found: int = 0
+	for m: int in world.debug_materials(area):
+		if m == material:
+			found += 1
+	return found
+
+
+## Pixels in [param area] whose deco is one of [param kinds] (variant at least [param min_variant]).
+func _deco_count(area: Rect2i, kinds: Array[int], min_variant: int = 0) -> int:
+	var found: int = 0
+	for d: int in world.debug_deco(area):
+		if DecoCatalog.kind_of(d) in kinds and DecoCatalog.variant_of(d) >= min_variant:
+			found += 1
+	return found
+
+
+func _area_at(offset: Vector2, half: int) -> Rect2i:
+	return Rect2i(Vector2i(core_at + offset) - Vector2i(half, half), Vector2i.ONE * (2 * half + 1))
+
+
+const POCKETS: Array[int] = [DecoCatalog.POCKET_GAS, DecoCatalog.POCKET_POISON]
+
+
+func test_floor_pocket_bursts_under_a_building() -> void:
+	await start_game()
+	var at: Vector2 = Vector2(40.0, 0.0)
+	world.debug_stamp_pocket(core_at + at, 5.0, false)
+	await run_for(1.0)
+	var area: Rect2i = _area_at(at, 14)
+	assert_eq(_count(area, PixelMaterial.POISON), 0, "a sealed pocket lets nothing out")
+	assert_gt(_deco_count(area, POCKETS), 40, "the pocket is there")
+	place_built(at, BuildingCatalog.TRANSMITTER)
+	await run_for(1.0)
+	var gas: int = _count(area, PixelMaterial.POISON)
+	gut.p("poison after a building stood on the pocket: %d px, pocket left %d px" % [gas, _deco_count(area, POCKETS)])
+	assert_gt(gas, 20, "the pocket burst into poison gas")
+	assert_eq(_deco_count(area, POCKETS), 0, "the whole pocket burst")
+	assert_gt(_deco_count(area, [DecoCatalog.STAIN_POISON]), 20, "it left a stain")
+
+
+func test_rock_pocket_bursts_when_dug_open() -> void:
+	await start_game()
+	var at: Vector2 = Vector2(-45.0, 0.0)
+	world.paint(Vector2i(core_at + at), 9, PixelMaterial.STONE)
+	world.debug_stamp_pocket(core_at + at, 4.0, true)
+	await run_for(1.0)
+	var area: Rect2i = _area_at(at, 20)
+	assert_eq(_count(area, PixelMaterial.EXPLOSIVE), 0, "sealed in rock")
+	# Dig a channel in from the east, up to the cavity's rim.
+	for x: int in range(-30, -41, -1):
+		world.paint(Vector2i(core_at + Vector2(x, 0.0)), 1, PixelMaterial.EMPTY)
+	await run_for(1.0)
+	var gas: int = _count(area, PixelMaterial.EXPLOSIVE)
+	gut.p("explosive gas after digging in: %d px" % gas)
+	assert_gt(gas, 20, "the opened cavity let its gas out")
+	assert_eq(_deco_count(area, POCKETS), 0, "the whole cavity burst")
+
+
+func test_fire_sets_off_a_gas_pocket() -> void:
+	await start_game()
+	var at: Vector2 = Vector2(0.0, 45.0)
+	world.debug_stamp_pocket(core_at + at, 5.0, true)
+	await run_for(0.5)
+	world.paint(Vector2i(core_at + at + Vector2(6.0, 0.0)), 1, PixelMaterial.FIRE)
+	await run_for(1.5)
+	var area: Rect2i = _area_at(at, 10)
+	var scorched: int = _deco_count(area, [DecoCatalog.SCORCH])
+	gut.p("scorched after the spark: %d px, gas left %d px" % [scorched, _count(area, PixelMaterial.EXPLOSIVE)])
+	assert_eq(_deco_count(area, POCKETS), 0, "the pocket burst")
+	assert_gt(scorched, 40, "the gas blew up")
+
+
+func test_horde_tramples_a_pocket() -> void:
+	await start_game()
+	var at: Vector2 = Vector2(55.0, 0.0)
+	world.debug_stamp_pocket(core_at + at, 6.0, false)
+	await run_for(0.5)
+	spawn_horde(300, Vector2(85.0, 0.0))
+	var area: Rect2i = _area_at(at, 12)
+	var burst: bool = await run_until(func() -> bool: return _deco_count(area, POCKETS) == 0, 20.0)
+	assert_true(burst, "the stream crossing it set the pocket off")
+
+
+func test_surface_map_has_sealed_pockets_and_den_cracks() -> void:
+	await start_game(false)
+	var whole: Rect2i = Rect2i(0, 0, world_px, world_px)
+	var gas_pockets: int = _deco_count(whole, [DecoCatalog.POCKET_GAS])
+	var poison_pockets: int = _deco_count(whole, [DecoCatalog.POCKET_POISON])
+	var glowing: int = _deco_count(whole, [DecoCatalog.DEN_CRACK], 4)
+	gut.p("pocket pixels: gas %d, poison %d; glowing den cracks %d px" % [gas_pockets, poison_pockets, glowing])
+	assert_gt(gas_pockets, 100, "explosive pockets on the map")
+	assert_gt(poison_pockets, 100, "poison pockets on the map")
+	assert_gt(glowing, 50, "cracks glow round the sleeping dens")
+	await run_for(3.0)
+	var left: int = _deco_count(whole, POCKETS)
+	gut.p("pocket pixels after 3 s: %d of %d" % [left, gas_pockets + poison_pockets])
+	assert_gt(left, (gas_pockets + poison_pockets) * 0.97, "pockets stay sealed on their own")

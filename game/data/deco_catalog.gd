@@ -23,11 +23,21 @@ const ASH: int = 14
 const CINDER: int = 15
 const EMBER: int = 16
 const SCORCH: int = 17
+## Hidden things (phase 5): sealed gas pockets (variant = hint strength), their stains, den cracks
+## (variant 4-7 glowing while the den sleeps).
+const POCKET_GAS: int = 18
+const POCKET_POISON: int = 19
+const STAIN_GAS: int = 20
+const STAIN_POISON: int = 21
+const DEN_CRACK: int = 22
+## Hints at hidden things: placed by what they hint at, not by biome.
+const HINTS: Array[int] = [POCKET_GAS, POCKET_POISON, STAIN_GAS, STAIN_POISON, DEN_CRACK]
 
 const NAMES: Array[String] = [
 	"", "Flowers", "Grass tuft", "Pebbles", "Clover", "Leaf litter", "Roots", "Mushrooms", "Fern",
 	"Cracked earth", "Sand ripples", "Bones", "Frost", "Snow drift", "Ash", "Cinders",
-	"Glowing cracks", "Scorch marks",
+	"Glowing cracks", "Scorch marks", "Gas pocket", "Poison pocket", "Yellowed ground", "Sickly stain",
+	"Den cracks",
 ]
 
 ## The kinds each biome's generator may stamp (BiomeCatalog ids; scorch comes from fire anywhere).

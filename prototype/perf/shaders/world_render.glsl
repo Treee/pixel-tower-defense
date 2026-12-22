@@ -149,6 +149,12 @@ const vec3 DECO_CRUST = vec3(0.13, 0.06, 0.05);
 const vec3 DECO_EMBER_DULL = vec3(0.45, 0.08, 0.03);
 const vec3 DECO_EMBER_COLOR = vec3(0.88, 0.34, 0.08);
 const vec3 DECO_EMBER_HOT = vec3(1.0, 0.82, 0.45);
+// Hints (phase 5): dead grass over gas, a sickly stain over poison, a den's breathing glow; the
+// chance per sealed pocket pixel and beat (0.4 s) of a pale wisp.
+const vec3 DECO_DEAD_GRASS = vec3(0.78, 0.68, 0.30);
+const vec3 DECO_SICKLY = vec3(0.66, 0.66, 0.54); // Pale, washed out: stands out on green grass too.
+const vec3 DECO_DEN_GLOW = vec3(0.62, 0.22, 0.50);
+const float POCKET_WISP = 0.006;
 
 // Floor pixel color [param floor_col] with decoration [param d] on it; [param glow] is set for
 // deco that stays bright at night (ember cracks).
@@ -188,6 +194,32 @@ vec3 deco_color(uint d, vec3 floor_col, uint biome, float mottle, ivec2 g, out b
 		float flow = value_noise(vec2(g) + vec2(p.time * 3.0, p.time * 1.7), 9.0);
 		glow = true;
 		return lava * (0.6 + 0.55 * flow * (0.5 + heat));
+	}
+	if (kind == DECO_POCKET_GAS || kind == DECO_STAIN_GAS || kind == DECO_POCKET_POISON || kind == DECO_STAIN_POISON) {
+		// Hints at a hazard pocket (phase 5): yellowed, dead ground over gas, a sickly green-grey
+		// stain over poison; on rock a duller tint of the same. Sealed pockets let out a pale
+		// wisp now and then.
+		bool gas = kind == DECO_POCKET_GAS || kind == DECO_STAIN_GAS;
+		float strength = float(v) / 7.0;
+		vec3 tint = gas ? DECO_DEAD_GRASS : DECO_SICKLY;
+		vec3 col = mix(floor_col, tint * (0.6 + 0.8 * dot(floor_col, vec3(0.33))), strength * 0.6);
+		if (is_pocket_deco(kind) && v >= 3u) {
+			uint beat = uint(p.time * 2.5);
+			if (rand01(hash3(uint(g.x), uint(g.y), beat * 7u + 5u)) < POCKET_WISP * strength) {
+				col = mix(col, gas ? vec3(0.85, 0.82, 0.62) : vec3(0.66, 0.76, 0.58), 0.55);
+			}
+		}
+		return col;
+	}
+	if (kind == DECO_DEN_CRACK) {
+		// Cracks round a den: dark, and while it sleeps a slow, faint glow breathing in them.
+		float depth = float(v & 3u) / 3.0;
+		vec3 dark = floor_col * (0.7 - 0.25 * depth);
+		if (v < 4u) return dark;
+		float phase = rand01(hash3(uint(g.x) / 6u, uint(g.y) / 6u, 91u)) * 0.6;
+		float pulse = 0.5 + 0.5 * sin(p.time * 1.3 + phase);
+		glow = pulse > 0.6;
+		return mix(dark, DECO_DEN_GLOW, (0.25 + 0.45 * depth) * pulse);
 	}
 	if (kind == DECO_SCORCH) {
 		// Darker while fresh (variant 7), with a patchy grain.
@@ -278,7 +310,10 @@ void main() {
 	}
 	bool deco_glow = false;
 	uint deco = imageLoad(deco_ids, g).r;
-	if ((m == M_EMPTY || m == M_GRASS) && deco_kind(deco) != DECO_NONE) {
+	uint dk = deco_kind(deco);
+	bool hint_ground = m == M_BRUSH || m == M_SNOW || m == M_MUD || m == M_STONE || m == M_ORE;
+	if (((m == M_EMPTY || m == M_GRASS) && dk != DECO_NONE)
+			|| (hint_ground && (is_pocket_deco(dk) || is_stain_deco(dk) || (dk == DECO_DEN_CRACK && m != M_STONE && m != M_ORE)))) {
 		col = deco_color(deco, col, biome, mottle, g, deco_glow);
 	}
 	col *= 1.0 + shade * 0.15;

@@ -81,8 +81,8 @@ func test_every_biome_has_its_own_floor_decoration() -> void:
 			continue
 		var id: int = biomes[i]
 		floor_px[id] += 1
-		if kind == DecoCatalog.NONE:
-			continue
+		if kind == DecoCatalog.NONE or kind in DecoCatalog.HINTS:
+			continue # Hints at hidden things (pockets, stains, den cracks) belong to no biome.
 		decorated[id] += 1
 		if not DecoCatalog.BY_BIOME[id].has(kind):
 			strays += 1
