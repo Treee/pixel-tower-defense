@@ -174,84 +174,8 @@ uint blast_credit(vec2 pos) {
 	return who;
 }
 
-// A fire or acid enemy's death leaves a splash of burning ground or acid around [param at]:
-// a rough disk a bit wider than its body, on open ground (never over rock or liquids). Fire
-// skips piles; acid takes one bite (ACID_PILE_BITE units) out of each pile it lands on.
-// Buildings in it take damage (turrets.glsl).
-// Radius = BURST_BASE + body size (a swarm 4 px, a 5 px body 8 px); share of cells it fills.
-// Acid pools are half that radius (user, 2026-12-15: they were too big).
-const int BURST_BASE = 3;
-const float BURST_FILL = 0.85;
-void death_burst(vec2 at, Variant v, uint seed) {
-	uint el = element_of(v);
-	if (el != EL_FIRE && el != EL_ACID) {
-		return;
-	}
-	int r = BURST_BASE + int(body_size(v));
-	if (el == EL_ACID) {
-		r = (r + 1) / 2;
-	}
-	ivec2 g0 = ivec2(at);
-	for (int dy = -r; dy <= r; dy++) {
-		for (int dx = -r; dx <= r; dx++) {
-			ivec2 g = g0 + ivec2(dx, dy);
-			if (dx * dx + dy * dy > r * r || any(lessThan(g, ivec2(0))) || any(greaterThanEqual(g, p.world_size))
-					|| rand01(hash(seed + uint((dy + r) * 32 + dx + r))) > BURST_FILL) {
-				continue;
-			}
-			uint c = imageLoad(world, g).r;
-			uint m = mat_of(c);
-			if (el == EL_ACID && is_debris(m)) {
-				atomicAdd(stats[STAT_ACID_ATE], min(pile_of(c), ACID_PILE_BITE));
-				imageStore(world, g, uvec4(bitten_pile(c)));
-			} else if (m == M_EMPTY || m == M_SMOKE || (el == EL_FIRE && m == M_GRASS)) {
-				imageStore(world, g, uvec4(make_cell(el == EL_FIRE ? M_FIRE : M_ACID, 255u, shade_of(c))));
-			}
-		}
-	}
-}
-
-// Frost aura: a living frost enemy chills every building whose footprint comes within
-// CHILL_RADIUS + body size of it, re-marked every CHILL_EVERY ticks for CHILL_HOLD ticks
-// (so the chill lifts about 0.15 s after it leaves).
-const int CHILL_RADIUS = 6;
-const uint CHILL_EVERY = 6u;
-const uint CHILL_HOLD = 9u;
-// EMP: an electric enemy's death darkens every building whose footprint comes within
-// EMP_RADIUS + body size, for EMP_TICKS (1.5 s). EMPs don't stack: a building can't be
-// darkened again until EMP_IMMUNE ticks (5 s) after its last EMP wore off, so a stream of
-// electric kills can't keep a section dark.
-const int EMP_RADIUS = 5;
-const uint EMP_TICKS = 90u;
-const uint EMP_IMMUNE = 300u;
-
-// Sets [param field] of every building footprint within [param r] of [param at] to last
-// until frame [param until]. Samples every 3 px (footprints are 7 px wide, so none slips
-// between samples), plus the disk's edge.
-void mark_buildings(vec2 at, int r, uint field, uint until) {
-	if (p.buildings_block == 0u) {
-		return;
-	}
-	ivec2 g0 = ivec2(at);
-	for (int dy = -r; dy <= r; dy += 3) {
-		for (int dx = -r; dx <= r; dx += 3) {
-			if (dx * dx + dy * dy > (r + 2) * (r + 2)) {
-				continue;
-			}
-			uint s = imageLoad(occupancy, clamp(g0 + ivec2(dx, dy), ivec2(0), p.world_size - 1)).r;
-			if (s != 0u) {
-				uint at_slot = (s - 1u) * 2u + field;
-				uint last = building_status[at_slot];
-				if (field == STATUS_DARK && last != 0u && p.frame < last + EMP_IMMUNE && last != until) {
-					continue; // Dark now or recovering from an EMP (kills this same tick still count).
-				}
-				if (last < until) { // Read first: many enemies mark the same building.
-					atomicMax(building_status[at_slot], until);
-				}
-			}
-		}
-	}
-}
+// Death splashes, the frost aura and EMPs (shared with the pixel horde).
+#include "element_effects.glslinc"
 
 // Rubble a kill of [param v] throws, cut by the debris efficiency; the fraction is rounded at
 // random ([param roll] in 0..1), so on average a kill drops exactly its worth.
@@ -1084,7 +1008,7 @@ void main() {
 				throw_debris(a.pos, M_ESSENCE, amount, 30.0, hash3(idx, p.frame, 800u + i));
 			}
 		}
-		death_burst(a.pos, v, hash3(idx, p.frame, 7717u));
+		element_burst(a.pos, element_of(v), int(body_size(v)), hash3(idx, p.frame, 7717u));
 		if (element_of(v) == EL_ELECTRIC) {
 			mark_buildings(a.pos, EMP_RADIUS + int(body_size(v)), STATUS_DARK, p.frame + EMP_TICKS);
 		}

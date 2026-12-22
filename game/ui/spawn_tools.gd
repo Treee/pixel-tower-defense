@@ -9,9 +9,9 @@ signal sandbox_changed(on: bool)
 ## Spawn [param variant] (its count included) at wave level [param level]'s toughness,
 ## [param where] being one of WHERE's indices (not "where I click": see click_spawn_changed).
 signal spawn_requested(variant: EnemyVariant, level: int, where: int)
-## Spawn [param count] plain enemies as pixel horde stacks (the "Pixel horde" box with Swarm),
-## [param where] as in spawn_requested.
-signal horde_spawn_requested(count: int, where: int)
+## Spawn [param count] enemies of horde [param kind] (plain or an element) as pixel horde stacks
+## (the "Pixel horde" box with Swarm), [param where] as in spawn_requested.
+signal horde_spawn_requested(count: int, kind: int, where: int)
 ## Click-to-spawn switched on or off: while on, each click on the map spawns the group there.
 signal click_spawn_changed(on: bool)
 signal kill_all_requested
@@ -70,14 +70,15 @@ func _ready() -> void:
 	_on_kind_selected(0)
 
 
-## True when the group goes out as pixel horde stacks (Swarm with the box ticked).
+## True when the group goes out as pixel horde stacks (the box ticked, and a Swarm the horde can
+## hold: 1 px, plain or an element, no affixes).
 func as_horde() -> bool:
-	return _pixel.button_pressed and _kind.selected == EnemyCatalog.SWARM
+	return _pixel.button_pressed and GpuWorld.routes_to_horde(variant())
 
 
 func _on_spawn_pressed() -> void:
 	if as_horde():
-		horde_spawn_requested.emit(int(_count.value), _where.selected)
+		horde_spawn_requested.emit(int(_count.value), HordeLayer.kind_for(variant()), _where.selected)
 	else:
 		spawn_requested.emit(variant(), int(_level.value), _where.selected)
 
@@ -143,7 +144,7 @@ func _refresh() -> void:
 	var group: EnemyVariant = variant()
 	var text: String = group.label()
 	if as_horde():
-		text = "%d × Swarm as pixel horde (plain, no damage yet)" % group.count
+		text = "%d × %s as pixel horde" % [group.count, group.display_name()]
 	if hp_scale_for.is_valid():
 		text += " · %.1f HP each" % group.max_hp(hp_scale_for.call(group.level))
 	_summary.text = text

@@ -139,12 +139,16 @@ func test_stack_text_counts_the_stack() -> void:
 	assert_eq(WorldText.stack(null, 1.0, 5, 0.0)["title"], "Enemies ×5")
 
 
-func test_only_plain_swarm_goes_to_the_horde() -> void:
+func test_swarm_goes_to_the_horde_plain_or_with_an_element() -> void:
 	assert_true(GpuWorld.routes_to_horde(EnemyVariant.new(EnemyCatalog.SWARM)))
 	assert_false(GpuWorld.routes_to_horde(EnemyVariant.new(EnemyCatalog.MULTIPIXEL)), "bigger than a pixel")
 	var frost: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
-	frost.element = ElementCatalog.NAMES.find("Frost")
-	assert_false(GpuWorld.routes_to_horde(frost), "element kinds wait for phase E")
+	frost.element = ElementCatalog.FROST
+	assert_true(GpuWorld.routes_to_horde(frost), "element walkers are horde kinds")
+	assert_eq(HordeLayer.kind_for(frost), ElementCatalog.FROST, "an element kind is its element id")
+	var frost_flyer: EnemyVariant = EnemyVariant.new(EnemyCatalog.FLYER)
+	frost_flyer.element = ElementCatalog.FROST
+	assert_false(GpuWorld.routes_to_horde(frost_flyer), "element flyers stay agents")
 	var fast: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
 	fast.affixes = EnemyVariant.FAST
 	assert_false(GpuWorld.routes_to_horde(fast), "affixes stay agents")
@@ -157,12 +161,39 @@ func test_only_plain_swarm_goes_to_the_horde() -> void:
 	assert_false(GpuWorld.routes_to_horde(null))
 
 
+func test_element_kinds_hold_fewer_per_pixel_and_carry_their_color() -> void:
+	assert_eq(HordeLayer.cap_of(HordeLayer.KIND_PLAIN), 255)
+	assert_eq(HordeLayer.cap_of(ElementCatalog.FIRE), 32)
+	var fire: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	fire.element = ElementCatalog.FIRE
+	var bytes: PackedByteArray = HordeLayer.kind_bytes(fire, 1.0)
+	assert_eq(bytes.size(), HordeLayer.KIND_BYTES)
+	assert_eq(bytes.decode_u32(40), 32, "cap")
+	var packed: int = bytes.decode_u32(44)
+	assert_eq(packed & 0xFF, HordeLayer.kind_color(ElementCatalog.FIRE).r8, "red in the low byte (unpackUnorm4x8)")
+	assert_eq((packed >> 8) & 0xFF, HordeLayer.kind_color(ElementCatalog.FIRE).g8)
+
+
 func test_spawn_rings_widen_for_big_batches() -> void:
 	assert_eq(HordeLayer.ring_radius(3.0, 5.0, 10, 255), 8.0, "a small batch: the least width")
 	var wide: float = HordeLayer.ring_radius(3.0, 5.0, 100000, 255)
 	assert_gt(wide, 8.0, "a big batch spreads out")
 	var area: float = PI * (wide * wide - 9.0)
 	assert_almost_eq(area * 255 * 0.5, 100000.0, 1.0, "about half full")
+
+
+func test_rings_of_two_kinds_at_one_spot_become_bands() -> void:
+	var at: Vector2 = Vector2(100, 100)
+	var plain: HordeLayer.SpawnRing = HordeLayer.SpawnRing.new(at, 10.0, 5.0, 600, HordeLayer.KIND_PLAIN, 5.0)
+	var acid: HordeLayer.SpawnRing = HordeLayer.SpawnRing.new(at, 10.0, 5.0, 300, ElementCatalog.ACID, 5.0)
+	var elsewhere: HordeLayer.SpawnRing = HordeLayer.SpawnRing.new(Vector2(300, 100), 10.0, 5.0, 300, ElementCatalog.ACID, 5.0)
+	var rings: Array[HordeLayer.SpawnRing] = [plain, acid, elsewhere]
+	HordeLayer.band(rings, 255)
+	assert_eq(plain.inner, 5.0, "the first ring keeps its place")
+	assert_eq(acid.inner, 10.0, "the next kind starts where the first ends")
+	assert_gte(acid.radius, 15.0, "at least its least width")
+	assert_gte(PI * (acid.radius * acid.radius - 100.0) * 32 * 0.5, 299.0, "room for its count at half its cap")
+	assert_eq(elsewhere.inner, 5.0, "a ring at another spot is left alone")
 
 
 func test_damage_taken_lists_only_what_differs() -> void:

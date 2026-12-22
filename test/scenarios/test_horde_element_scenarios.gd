@@ -1,0 +1,73 @@
+extends ScenarioTest
+## Pixel horde phase E, element kinds (docs/pixel_horde_plan.md; DESIGN.md "Phase E answers"):
+## element Swarm comes as its own horde kind, at most 32 a pixel; kills set off the element's
+## death effect by chance (fire ground, EMP), not on every kill; two kinds spawned at one spot
+## both come out whole.
+
+const TURRET_SPOT: Vector2 = Vector2(18, 8)
+const HORDE_SPOT: Vector2 = Vector2(64, 0)
+
+
+func _tough_core() -> void:
+	run_state.core_hp = 100000000
+
+
+func _armed(kind: int, offset: Vector2 = TURRET_SPOT) -> int:
+	var slot: int = place_built(offset, kind)
+	assert_ne(slot, BuildingLayout.NO_BUILDING, "the turret fits")
+	var armed: bool = await run_until(func() -> bool: return buildings.info(slot).ammo > 0.0, 20.0)
+	assert_true(armed, "the network brought the turret ammo")
+	return slot
+
+
+func test_element_stacks_hold_at_most_32() -> void:
+	await start_game()
+	_tough_core()
+	spawn_horde(2000, Vector2(0, -150), 1, ElementCatalog.FIRE)
+	await run_for(1.5)
+	var census: Dictionary[String, int] = world.debug_horde()
+	gut.p("fire horde: %d spawned, %d alive in %d stacks, biggest %d"
+		% [world.horde_spawned_total, census["enemies"], census["stacks"], census["biggest"]])
+	assert_between(world.horde_spawned_total, 1800, 2200, "about 2000 spawned")
+	assert_lte(census["biggest"], 32, "no fire stack holds more than 32")
+	assert_gt(census["biggest"], 8, "fire stacks still bunch up")
+
+
+func test_two_kinds_at_one_spot_both_come_out_whole() -> void:
+	await start_game()
+	_tough_core()
+	spawn_horde(600, Vector2(0, -150))
+	spawn_horde(300, Vector2(0, -150), 1, ElementCatalog.ACID)
+	await run_for(1.0)
+	assert_between(world.horde_spawned_total, 820, 980, "plain and acid both spawned (%d of 900)" % world.horde_spawned_total)
+
+
+func test_fire_kills_light_some_ground_not_all() -> void:
+	await start_game()
+	_tough_core()
+	await _armed(BuildingCatalog.PULSE)
+	await _armed(BuildingCatalog.GUN, Vector2(18, -8))
+	spawn_horde(600, HORDE_SPOT, 1, ElementCatalog.FIRE)
+	var area: Rect2i = Rect2i(Vector2i(core_at) + Vector2i(-10, -40), Vector2i(90, 80))
+	var most_fire: int = 0
+	for i: int in 16:
+		await run_for(0.5)
+		var materials: PackedByteArray = world.debug_materials(area)
+		await next_frame()
+		most_fire = maxi(most_fire, materials.count(PixelMaterial.FIRE))
+	var killed: int = world.horde_killed_total
+	# One burst covers about 40 pixels; a burst on every kill would cover killed * 40.
+	gut.p("fire horde: %d killed, most burning pixels at once %d" % [killed, most_fire])
+	assert_gt(killed, 50, "the turrets killed fire enemies")
+	assert_gt(most_fire, 0, "some fire kills left burning ground")
+	assert_lt(most_fire, killed * 40 / 3, "far from every kill burst into fire")
+
+
+func test_electric_kills_set_off_emps() -> void:
+	await start_game()
+	_tough_core()
+	var slot: int = await _armed(BuildingCatalog.GUN)
+	spawn_horde(400, HORDE_SPOT, 1, ElementCatalog.ELECTRIC)
+	var darkened: bool = await run_until(func() -> bool: return buildings.is_dark(slot), 20.0)
+	gut.p("electric horde: %d killed" % world.horde_killed_total)
+	assert_true(darkened, "an electric kill near the gun knocked it out")

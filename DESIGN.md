@@ -277,6 +277,14 @@ From a first-time player's feedback (a friend, 2026-12-21): fun but "weird"; the
     - **Statuses lie on the ground:** a status is given to the pixel and stays there for its duration; stacks moving over it take it. Statuses don't travel with the movers.
     - **Texture in dense parts (user, 2026-12-21):** not sure more texture is better; wants to see it and judge (a switchable look to try).
     - **No crush damage** for now when a shockwave slams a stack into rock: push only.
+  - **Phase E answers (user, 2026-12-21):**
+    - **Element pixels trigger their death effect by chance** (fire ground, EMP, acid pool, chill), a small chance per kill that rises with a fuller stack, so a dense element stream stays dangerous without flooding the chokepoint.
+    - **Stack caps:** element kinds 32, diggers 16, flyers 64 (plain stays 255).
+    - **Diggers break up turtling:** they *prefer* to dig through rock and defenses even when a way round exists, slowly, and a fuller digger stack digs faster (diggers accumulate to speed it up).
+    - **Diggers aim straight at the core:** their own field where rock and buildings cost only a little more than open ground, so a tunnel grows from their burrow toward the base, readable as it comes.
+    - **Flyers are the anti-turtle answer to walls and a fully enclosed core:** swarmy, like hornets (buzzing, clumping flocks), over walls and buildings straight in; natural rock still blocks them.
+    - **Kinds:** plain swarm, digger, flyer, and four element walkers (fire, frost, electric, acid); diggers and flyers stay plain. Color means element, behavior means body.
+    - **No tiers in phase E:** "tier" only meant harder enemies from a base of stats, which the wave generator's scaling already does. The cell's tier bits stay unused.
   - **Phase A built (2026-12-21):** `HordeLayer` + `horde.glsl` in GpuWorld (`pixel_horde`, on in main.tscn; its passes only run while stacks are alive). Plain stacks of up to 255 flow down the game's flow field, block on rock, walls and buildings, bite a building that is their way down, and hit the core per enemy. No damage yet.
 
 ## Turret roster and enemy variety (user, 2026-12-17; frame decided, turrets being redesigned, not built)

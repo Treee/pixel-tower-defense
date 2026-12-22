@@ -194,11 +194,13 @@ func spawn(variant: EnemyVariant, count: int, offset: Vector2, level: int = 1) -
 	world.spawn_custom(variant, waves.plan_for(level).hp_scale, count, GpuWorld.SpawnMode.POINT, core_at + offset)
 
 
-## Pixel horde: spawns about [param count] plain Swarm as stacks round [param offset] from the
-## core (at wave [param level]'s HP). The game's waves, nests and dens send plain Swarm this way.
-func spawn_horde(count: int, offset: Vector2, level: int = 1) -> void:
-	world.set_horde_kind(HordeLayer.KIND_PLAIN, EnemyVariant.new(EnemyCatalog.SWARM), waves.plan_for(level).hp_scale)
-	world.spawn_horde(core_at + offset, count)
+## Pixel horde: spawns about [param count] Swarm of [param element] (ElementCatalog; NONE = plain)
+## as stacks round [param offset] from the core (at wave [param level]'s HP). The game's waves,
+## nests and dens send Swarm this way.
+func spawn_horde(count: int, offset: Vector2, level: int = 1, element: int = ElementCatalog.NONE) -> void:
+	var swarm: EnemyVariant = enemy(EnemyCatalog.SWARM, element)
+	world.set_horde_kind(HordeLayer.kind_for(swarm), swarm, waves.plan_for(level).hp_scale)
+	world.spawn_horde(core_at + offset, count, HordeLayer.kind_for(swarm))
 
 
 ## Spawns one [param variant] made still (it never moves: a target) exactly at [param offset]

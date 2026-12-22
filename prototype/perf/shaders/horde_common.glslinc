@@ -16,7 +16,8 @@ uint make_stack(uint count, uint group, uint wound) {
 
 // One horde kind's numbers (HordeLayer.kind_bytes; 48 bytes): the HP of one enemy at the wave's
 // HP scale, damage taken per type (resist, like Variant.resist: bludgeon, pierce, blast, area),
-// damage from standing in fire, rubble per kill, ore drop chance, core damage, bite.
+// damage from standing in fire, rubble per kill, ore drop chance, core damage, bite, the most
+// enemies one pixel holds (phase E: specials get smaller caps) and its color (rgba8, unpackUnorm4x8).
 struct HordeKind {
 	vec4 resist;
 	float hp;
@@ -25,10 +26,13 @@ struct HordeKind {
 	float ore_drop;
 	uint core_damage;
 	float bite;
-	float pad0;
-	float pad1;
+	uint cap;
+	uint color;
 };
 #define HORDE_KINDS 16u
+// Horde kinds (bits 8-11 of a cell; HordeLayer.KIND_*): plain, then the element walkers, whose
+// kind is their element id (EL_FIRE .. EL_ACID in common.glslinc).
+#define HK_PLAIN 0u
 
 // Ground statuses (phase C; user, 2026-12-21: statuses stay on the ground). Two words per pixel,
 // HORDE_STATUS_WORDS: a hit gives its status to the pixel it lands on and the timer runs down

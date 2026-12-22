@@ -8,7 +8,9 @@ extends RefCounted
 ## buffer the turrets and bullets hit (horde_hit.glslinc), turned into kills at the start of each
 ## tick with the top enemy's wound carrying over; a kind table (HP, resist, worth); targeting
 ## bins turrets aim with. Phase C: ground statuses and pushes, [constant STATUS_WORDS] per pixel
-## (horde_common.glslinc), raised by hitters and ticked down by the damage pass.
+## (horde_common.glslinc), raised by hitters and ticked down by the damage pass. Phase E: element
+## kinds (kind = element id) with their own caps and colors; their kills set off the element's death
+## effect by chance, frost stacks chill buildings (element_effects.glslinc).
 
 const SHADER: RDShaderFile = preload("res://prototype/perf/shaders/horde.glsl")
 const MODE_SPAWN: int = 0
@@ -33,8 +35,14 @@ const KIND_BYTES: int = 48
 const BIN_PX: int = 16
 ## Wound steps per HP share (the cell's top 16 bits).
 const WOUND_STEPS: int = 65536
-## Plain enemies, the only kind until phase E.
+## Plain enemies (HK_PLAIN). The element walkers' kinds are their ElementCatalog ids
+## (FIRE 1 .. ACID 4): [method kind_for].
 const KIND_PLAIN: int = 0
+## Horde kinds in use: plain and the four element walkers.
+const KINDS_USED: int = 5
+## The most enemies of a kind one pixel holds (user, 2026-12-21): plain 255, element kinds 32.
+const PLAIN_CAP: int = 255
+const ELEMENT_CAP: int = 32
 ## Ground status words per pixel (HORDE_STATUS_WORDS): status k is byte k % 4 of word k / 4, in
 ## ticks; word 1 bytes 2-3 hold a push.
 const STATUS_WORDS: int = 2
@@ -51,12 +59,18 @@ class SpawnRing:
 	var radius: float
 	var inner: float
 	var count: int
+	var kind: int
+	## The narrowest the ring may be (see [method band]).
+	var least: float
 
-	func _init(center: Vector2, outer: float, inside: float, how_many: int) -> void:
+	func _init(center: Vector2, outer: float, inside: float, how_many: int, horde_kind: int = KIND_PLAIN,
+			least_width: float = 2.0) -> void:
 		at = center
 		radius = outer
 		inner = inside
 		count = how_many
+		kind = horde_kind
+		least = least_width
 
 
 ## The knobs, copied into each tick's push (GpuWorld sets them from its exports).
@@ -88,7 +102,7 @@ var _buffers: Array[RID] = []
 ## Call [method make_buffers] first: GpuWorld binds the cells, damage, kinds and bins into the
 ## turrets and bullets passes too.
 func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: RID, turrets: RID,
-		building_damage: RID, world_stats: RID, blasts: RID, xp_gain: RID) -> void:
+		building_damage: RID, world_stats: RID, blasts: RID, xp_gain: RID, building_status: RID) -> void:
 	var spirv: RDShaderSPIRV = SHADER.get_spirv()
 	if spirv.compile_error_compute != "":
 		push_error("horde.glsl: %s" % spirv.compile_error_compute)
@@ -104,7 +118,7 @@ func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: R
 		_image(5, occupancy), _buffer(6, turrets), _buffer(7, building_damage), _buffer(8, world_stats),
 		_buffer(9, _cells), _buffer(10, intent), _buffer(11, accepted), _buffer(12, _stats),
 		_buffer(13, _damage), _buffer(14, _kinds), _buffer(15, _bins), _buffer(16, blasts), _buffer(17, xp_gain),
-		_buffer(18, _status),
+		_buffer(18, _status), _buffer(19, building_status),
 	] as Array[RDUniform], _shader, 0)
 
 
@@ -247,9 +261,10 @@ func record(list: int, settings: Settings, flow_size: int, cell_px: int, frame: 
 	if simulate:
 		# Last tick's hits become kills before anyone moves (the turrets aimed at these spots).
 		_dispatch(list, _with_mode(base, MODE_DAMAGE), groups, groups)
-		# Each ring counts its open pixels, then shares its enemies over them.
-		for mode: int in [MODE_SPAWN_AREA, MODE_SPAWN]:
-			for slot: int in mini(spawns.size(), MAX_SPAWN_RINGS):
+		# Each ring counts the pixels open to its kind, then shares its enemies over them, one ring
+		# after another (rings of two kinds round one nest don't count each other's pixels).
+		for slot: int in mini(spawns.size(), MAX_SPAWN_RINGS):
+			for mode: int in [MODE_SPAWN_AREA, MODE_SPAWN]:
 				var ring: SpawnRing = spawns[slot]
 				var push: PackedByteArray = _with_mode(base, mode)
 				push.encode_float(64, ring.at.x)
@@ -258,6 +273,7 @@ func record(list: int, settings: Settings, flow_size: int, cell_px: int, frame: 
 				push.encode_s32(76, ring.count)
 				push.encode_float(84, ring.inner)
 				push.encode_s32(88, slot)
+				push.encode_s32(92, ring.kind)
 				var side: int = ceili((ring.radius * 2.0 + 2.0) / 8.0)
 				_dispatch(list, push, side, side)
 		for mode: int in [MODE_PROPOSE, MODE_ACCEPT, MODE_APPLY]:
@@ -297,6 +313,24 @@ static func bin_words(size: int) -> int:
 	return side * side * 2
 
 
+## The horde kind [param variant] comes as (its element: plain 0, FIRE 1 .. ACID 4).
+static func kind_for(variant: EnemyVariant) -> int:
+	return variant.element if variant != null else KIND_PLAIN
+
+
+## The most enemies of horde kind [param kind] one pixel holds.
+static func cap_of(kind: int) -> int:
+	return PLAIN_CAP if kind == KIND_PLAIN else ELEMENT_CAP
+
+
+## Horde kind [param kind]'s color: its element's, saturated so a thin stream still reads (the
+## agents' blend with the Swarm's red came out muddy for frost and electric). Plain is drawn pale
+## grey in the shader.
+static func kind_color(kind: int) -> Color:
+	var element: Color = ElementCatalog.COLORS[clampi(kind, 0, ElementCatalog.COLORS.size() - 1)]
+	return Color.from_hsv(element.h, maxf(element.s, 0.75), element.v) if kind != KIND_PLAIN else element
+
+
 ## One kind's record for the table (HordeKind in horde_common.glslinc): [param variant] at the
 ## wave's [param hp_scale].
 static func kind_bytes(variant: EnemyVariant, hp_scale: float) -> PackedByteArray:
@@ -311,6 +345,9 @@ static func kind_bytes(variant: EnemyVariant, hp_scale: float) -> PackedByteArra
 	bytes.encode_float(28, variant.ore_drop())
 	bytes.encode_u32(32, variant.core_damage())
 	bytes.encode_float(36, variant.bite(hp_scale))
+	bytes.encode_u32(40, cap_of(kind_for(variant)))
+	var color: Color = kind_color(kind_for(variant))
+	bytes.encode_u32(44, color.r8 | (color.g8 << 8) | (color.b8 << 16) | (color.a8 << 24))
 	return bytes
 
 
@@ -345,6 +382,19 @@ static func take_damage(cell: int, damage: float, hp: float) -> Vector2i:
 	var left: int = n - killed
 	var wound: int = int(clampf((total - killed * hp) / hp, 0.0, 0.99998) * WOUND_STEPS) if left > 0 else 0
 	return Vector2i(make_stack(left, group_of(cell), wound), killed)
+
+
+## Rings of different kinds round one spot in one tick would fight over the same pixels (the first
+## fills nearly all of them and the next loses what doesn't fit), so each later ring there becomes a
+## band starting where the earlier ones end, sized for its count at its kind's cap (at most
+## [param max_stack]). Changes [param rings] in place, in order.
+static func band(rings: Array[SpawnRing], max_stack: int) -> void:
+	var outer_at: Dictionary[Vector2, float] = {}
+	for ring: SpawnRing in rings:
+		if outer_at.has(ring.at):
+			ring.inner = outer_at[ring.at]
+			ring.radius = ring_radius(ring.inner, ring.least, ring.count, mini(max_stack, cap_of(ring.kind)))
+		outer_at[ring.at] = maxf(outer_at.get(ring.at, 0.0), ring.radius)
 
 
 ## Radius of a spawn disk for [param count] enemies: about half full at [param max_stack].

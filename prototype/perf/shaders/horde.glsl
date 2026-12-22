@@ -16,6 +16,11 @@
 // timers down, wets stacks standing in water and deals burning and poison to every enemy on the
 // pixel; PROPOSE holds frozen stacks still, slows chilled ones and moves pushed ones along the
 // push (a Charge's shockwave: most of the stack, every tick; the Sprayer's water: a share).
+// Phase E: element kinds (fire, frost, electric, acid walkers; kind = element id) with their own
+// caps and colors from the kind table. A kill sets off its element's death effect by chance
+// (element_effects.glslinc: fire ground, acid pool, EMP), more often from a fuller stack, so a
+// dense element stream stays dangerous without covering the whole chokepoint; frost stacks chill
+// the buildings round them while they live.
 #include "common.glslinc"
 #include "turret_common.glslinc"
 #include "horde_common.glslinc"
@@ -31,9 +36,6 @@ const uint MODE_DAMAGE = 5u;
 const uint MODE_SPAWN_AREA = 6u;
 // Spawn rings this tick each count their open pixels into horde_stats[SPAWN_AREA_BASE + slot].
 const uint SPAWN_AREA_BASE = 4u;
-
-// Horde kinds (bits 8-11 of a cell): plain now, element kinds in phase E.
-const uint HK_PLAIN = 0u;
 
 // Eight neighbors round the circle: the opposite of d is (d + 4) & 7.
 const ivec2 DIRS[8] = ivec2[8](ivec2(1, 0), ivec2(1, 1), ivec2(0, 1), ivec2(-1, 1),
@@ -80,6 +82,9 @@ layout(set = 0, binding = 17, std430) restrict buffer XpGain { uint xp_gain[]; }
 // Ground statuses and pushes, HORDE_STATUS_WORDS per pixel (horde_common.glslinc); turrets and
 // bullets raise them (horde_hit.glslinc).
 layout(set = 0, binding = 18, std430) restrict buffer HordeStatus { uint horde_status[]; };
+// Chill and EMP frames per building (STATUS_CHILL in common.glslinc): frost stacks and electric
+// kills mark them (element_effects.glslinc).
+layout(set = 0, binding = 19, std430) restrict buffer BuildingStatus { uint building_status[]; };
 
 layout(push_constant, std430) uniform Params {
 	ivec2 world_size;
@@ -90,7 +95,7 @@ layout(push_constant, std430) uniform Params {
 	uint frame;
 	float dt;
 
-	uint max_stack;
+	uint max_stack; // The plain kind's cap (debug knob); a kind's own cap applies below it.
 	float move_chance; // Chance per tick a full stack moves (a lone enemy 60% of this).
 	float move_share; // Share of a stack that goes when it moves (at least one).
 	float crowd; // Pull toward emptier pixels: flow pixels per full stack of difference.
@@ -107,7 +112,7 @@ layout(push_constant, std430) uniform Params {
 	uint look; // RENDER: 0 smooth (brightness by count), 1 textured (bodies jostling).
 	float spawn_inner; // SPAWN, SPAWN_AREA: the ring's inner radius (0 = a full disk; a nest's body).
 	uint spawn_slot; // SPAWN, SPAWN_AREA: this tick's ring number (its open pixel counter).
-	uint pad2;
+	uint spawn_kind; // SPAWN, SPAWN_AREA: the ring's horde kind (HordeLayer.KIND_*).
 } p;
 
 const uint INTENT_VALID = 0x80000000u;
@@ -135,10 +140,20 @@ const float WATER_WET_SECONDS = 1.0;
 const float SHOCK_SHARE = 0.8;
 const float SPRAY_SHARE = 0.25;
 const float SPRAY_PUSH_CHANCE = 0.25;
+// Element death effects (user, 2026-12-21: by chance): the chance one kill sets off its effect,
+// from DEATH_EFFECT_CHANCE for a lone enemy to twice that for a full stack. A pixel sets off at
+// most one effect a tick however many die on it.
+const float DEATH_EFFECT_CHANCE = 0.1;
+
+#include "element_effects.glslinc"
 
 // --- Cells (layout in horde_common.glslinc) -------------------------------------
 
 HordeKind kind_of(uint cell) { return horde_kinds[min(hkind_of(cell), HORDE_KINDS - 1u)]; }
+// The most enemies of [param group] one pixel holds: its kind's cap, at most max_stack.
+uint cap_of(uint group) {
+	return clamp(horde_kinds[min(group & 0xFu, HORDE_KINDS - 1u)].cap, 1u, max(p.max_stack, 1u));
+}
 
 uint rand_u(ivec2 c, uint salt) {
 	return hash3(uint(c.x) + uint(c.y) * 65536u, p.frame * 16u + salt, 0x9e3779b9u);
@@ -202,10 +217,13 @@ float pixel_dist(ivec2 c) {
 
 // --- Passes --------------------------------------------------------------------
 
-// Open ground in the spawn ring round spawn_at (between spawn_inner and spawn_radius).
+// Open ground in the spawn ring round spawn_at (between spawn_inner and spawn_radius), empty or
+// holding the ring's own kind.
 bool in_spawn_ring(ivec2 c) {
 	float d = distance(vec2(c) + 0.5, p.spawn_at);
-	return d <= p.spawn_radius && d >= p.spawn_inner && walkable(c);
+	uint cell = cells[idx(c)];
+	return d <= p.spawn_radius && d >= p.spawn_inner && walkable(c)
+		&& (count_of(cell) == 0u || group_of(cell) == p.spawn_kind);
 }
 
 // Counts the ring's open pixels first, so rock in it doesn't swallow enemies (a den's ring is
@@ -217,7 +235,7 @@ void spawn_area(ivec2 c) {
 }
 
 // Adds enemies in the ring round spawn_at: each open pixel takes its share of spawn_count (the
-// fraction by chance), up to the cap; a pixel holding another group is skipped.
+// fraction by chance), up to the kind's cap; a pixel holding another group is skipped.
 void spawn(ivec2 c) {
 	if (!in_spawn_ring(c)) {
 		return;
@@ -227,14 +245,15 @@ void spawn(ivec2 c) {
 	int i = idx(c);
 	uint cell = cells[i];
 	uint n = count_of(cell);
-	if (add == 0u || (n > 0u && group_of(cell) != HK_PLAIN)) {
+	if (add == 0u || (n > 0u && group_of(cell) != p.spawn_kind)) {
 		return;
 	}
-	add = min(add, p.max_stack - min(n, p.max_stack));
+	uint cap = cap_of(p.spawn_kind);
+	add = min(add, cap - min(n, cap));
 	if (add == 0u) {
 		return;
 	}
-	cells[i] = make_stack(n + add, HK_PLAIN, wound_of(cell));
+	cells[i] = make_stack(n + add, p.spawn_kind, wound_of(cell));
 	atomicAdd(horde_stats[2], add);
 }
 
@@ -253,7 +272,8 @@ uint room_toward(ivec2 c, int d, uint group) {
 	if (other_n > 0u && group_of(other) != group) {
 		return 0u;
 	}
-	return p.max_stack - min(other_n, p.max_stack);
+	uint cap = cap_of(group);
+	return cap - min(other_n, cap);
 }
 
 // A pushed stack moves along the push direction [param dir] (or one of the two next to it, when
@@ -308,7 +328,9 @@ void propose(ivec2 c) {
 			return; // A stack the shockwave can't move this tick still doesn't walk in.
 		}
 	}
-	float fullness = float(n) / float(p.max_stack);
+	uint group = group_of(cell);
+	uint cap = cap_of(group);
+	float fullness = float(n) / float(cap);
 	float chance = p.move_chance * (0.6 + 0.4 * fullness);
 	if (hstatus_ticks(w0, w1, ST_CHILLED) > 0u) {
 		chance *= CHILL_SPEED;
@@ -322,7 +344,6 @@ void propose(ivec2 c) {
 	float here = pixel_dist(c);
 	// Stranded (no field here): any neighbor with a way on beats staying.
 	float base = here < INF_DIST * 0.5 ? here : 1.0e8;
-	uint group = group_of(cell);
 	int best = -1;
 	float best_score = 0.0;
 	uint best_room = 0u;
@@ -362,11 +383,11 @@ void propose(ivec2 c) {
 		if (other_n > 0u && group_of(other) != group) {
 			continue;
 		}
-		uint room = p.max_stack - min(other_n, p.max_stack);
+		uint room = cap - min(other_n, cap);
 		if (room == 0u) {
 			continue;
 		}
-		float score = slope + p.crowd * (float(other_n) - float(n)) / float(p.max_stack);
+		float score = slope + p.crowd * (float(other_n) - float(n)) / float(cap);
 		score -= p.jitter * rand_at(c, 3u + uint(d));
 		if (score < best_score) {
 			best_score = score;
@@ -393,7 +414,7 @@ void propose(ivec2 c) {
 }
 
 // Each pixel takes the moves aimed at it, in a random order each tick, while they fit: an
-// empty pixel takes the first group that arrives, then only that group, up to max_stack.
+// empty pixel takes the first group that arrives, then only that group, up to its cap.
 // The core takes everything.
 void accept(ivec2 c) {
 	int i = idx(c);
@@ -429,7 +450,7 @@ void accept(ivec2 c) {
 			group = their_group;
 			has_group = true;
 		}
-		if (their_group != group || taken + amount > p.max_stack) {
+		if (their_group != group || taken + amount > cap_of(group)) {
 			continue;
 		}
 		taken += amount;
@@ -578,6 +599,33 @@ void drop_pile(ivec2 c, uint mat, uint units) {
 	}
 }
 
+// Sets off [param kind]'s death effect on pixel c by chance (fire ground, acid pool, EMP; plain and
+// frost kinds have none): each of the [param killed] kills has DEATH_EFFECT_CHANCE, up to twice
+// that from a full stack ([param fullness] before the kills), and at most one goes off.
+void death_effect(ivec2 c, uint kind, uint killed, float fullness) {
+	if (kind != EL_FIRE && kind != EL_ACID && kind != EL_ELECTRIC) {
+		return;
+	}
+	float one = DEATH_EFFECT_CHANCE * (1.0 + clamp(fullness, 0.0, 1.0));
+	if (rand_at(c, 32u) >= 1.0 - pow(1.0 - one, float(killed))) {
+		return;
+	}
+	vec2 at = vec2(c) + 0.5;
+	if (kind == EL_ELECTRIC) {
+		mark_buildings(at, EMP_RADIUS + 1, STATUS_DARK, p.frame + EMP_TICKS);
+	} else {
+		element_burst(at, kind, 1, rand_u(c, 33u));
+	}
+}
+
+// A frost stack chills the buildings round it (the agents' frost aura), re-marked every
+// CHILL_EVERY ticks with a chance by [param fullness], so a thin frost trickle chills less often.
+void frost_aura(ivec2 c, int i, float fullness) {
+	if ((p.frame + uint(i)) % CHILL_EVERY == 0u && rand_at(c, 34u) < max(fullness, 0.25)) {
+		mark_buildings(vec2(c) + 0.5, CHILL_RADIUS + 1, STATUS_CHILL, p.frame + CHILL_HOLD);
+	}
+}
+
 // Turns the damage on pixel c into kills. The damage is hits from the damage buffer plus the
 // ground the stack stands on (blast, fire, poison: every enemy in the stack takes it). Added to
 // the top enemy's wound it kills one enemy per HP it covers; what is left wounds the next one.
@@ -645,11 +693,15 @@ void take_damage(ivec2 c, bool inside) {
 				uint wound = left > 0u ? uint(clamp((total - float(killed) * hp) / hp, 0.0, 0.99998) * 65536.0) : 0u;
 				cells[i] = make_stack(left, group_of(cell), wound);
 				if (killed > 0u) {
+					death_effect(c, hkind_of(cell), killed, float(n) / float(cap_of(group_of(cell))));
 					uint rubble = stochastic(float(killed) * k.worth * p.salvage_scale, c, 30u);
 					drop_pile(c, M_RUBBLE, rubble);
 					uint bits = stochastic(float(killed) * k.ore_drop * p.ore_drop_scale, c, 31u);
 					drop_pile(c, M_ORE_BITS, bits);
 				}
+			}
+			if (hkind_of(cell) == EL_FROST && count_of(cells[i]) > 0u) {
+				frost_aura(c, i, float(count_of(cells[i])) / float(cap_of(group_of(cell))));
 			}
 		}
 	}
@@ -675,8 +727,9 @@ const vec3 ST_TINT[ST_COUNT] = vec3[ST_COUNT](vec3(0.3, 0.55, 1.0), vec3(1.0, 0.
 	vec3(0.65, 0.85, 1.0), vec3(0.9, 0.97, 1.0), vec3(0.75, 0.9, 0.2), vec3(0.6, 0.25, 0.8));
 const uint ST_DRAW_ORDER[ST_COUNT] = uint[ST_COUNT](ST_FROZEN, ST_BURNING, ST_CHILLED, ST_POISONED, ST_CORRODED, ST_WET);
 
+// The plain horde's pale grey (the look the user picked), else the kind's own color.
 vec3 kind_color(uint kind) {
-	return vec3(0.86, 0.84, 0.8);
+	return kind == HK_PLAIN ? vec3(0.86, 0.84, 0.8) : unpackUnorm4x8(horde_kinds[min(kind, HORDE_KINDS - 1u)].color).rgb;
 }
 
 // Smooth look: brightness by count on a log scale (one enemy, eight and a full stack all look
@@ -690,7 +743,7 @@ void render(ivec2 c) {
 	if (n == 0u || (imageLoad(vis, c).r & 1u) == 0u) {
 		return;
 	}
-	float level = log2(1.0 + float(n)) / log2(1.0 + float(p.max_stack));
+	float level = log2(1.0 + float(n)) / log2(1.0 + float(cap_of(group_of(cell))));
 	vec3 base = kind_color(hkind_of(cell));
 	vec3 color;
 	if (p.look == 1u) {

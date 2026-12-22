@@ -100,8 +100,13 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
   agents (`set_variants` routing). Probe and hover read stacks ("Swarm ×37"). The bot's fronts
   still come from heat. `pixel_horde` goes on in main.tscn. Agent swarm scenario tests move to
   horde helpers (`spawn_horde(count, offset)`). Check: full scenario run, a bot run, a hand run.
-- **E. Element kinds and tiers.** Colored horde kinds with their traits and smaller caps, tiers from
-  nest upgrades. After that: nests gathering piles (DESIGN.md: picked up like the core does).
+- **E. Element kinds, diggers and flyers** (answers in DESIGN.md "Phase E answers", 2026-12-21; no
+  tiers). Kinds: 0 plain (255), 1-4 fire/frost/electric/acid walkers (32), 5 digger (16), 6 flyer (64).
+  Element death effects by chance per kill, rising with stack fullness. Diggers on their own field
+  (rock and buildings a little dearer than open ground), wearing rock/biting buildings in their way
+  faster the fuller the stack. Flyers in an air layer of their own over walls and buildings, hornet
+  buzz, straight at the core; rock blocks them. Check: scenarios (a digger stack cuts a tunnel; a
+  flock crosses a wall ring; fire pixels light some ground, not all), an MCP look at the colors.
 
 ## Answered (user, 2026-12-21)
 - **Mediums leave the horde; diggers and flyers join it.** Diggers and flyers become horde kinds
@@ -225,6 +230,32 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
   scenarios now fight horde Swarm. Full run 56/57: the known flaky burning-ground test.
 - MCP bot check (cave world, Greedy, 3x, to W8): burrow 0 opened, 566 Swarm came out as stacks,
   565 killed at the mouth by the bot's turrets, none at the core; no errors.
+
+## Phase E as built, part 1: element kinds (2026-12-21)
+- **Kinds = element ids:** plain 0, fire 1, frost 2, electric 3, acid 4 (`HordeLayer.kind_for`,
+  `KINDS_USED` 5). `routes_to_horde` now takes 1 px Swarm with any of the four elements (no affix).
+  Element diggers/flyers/multipixels stay agents.
+- **Kind table** grew `cap` (plain 255, element 32: `HordeLayer.cap_of`) and `color` (rgba8; the
+  element's color with saturation raised to 0.75, `HordeLayer.kind_color`: the agents' blend with
+  the Swarm's red came out muddy for frost and electric). `cap_of(group)` in horde.glsl caps spawn,
+  moves, accepts and the brightness scale; `max_stack` (debug knob) still caps everything.
+- **Loading:** `set_variants` loads all five kinds each wave (the wave's own Swarm of that element,
+  else one made at the wave's level), so a den's element Swarm always has numbers.
+- **Death effects by chance** (`death_effect` in the damage pass): each kill 10%, up to 20% from a
+  full stack, at most one effect per pixel per tick: fire ground or acid pool (a swarm's splash),
+  EMP (radius 6). **Frost aura**: a frost stack marks buildings within 7 px chilled every 6 ticks
+  with a chance by fullness (at least 25%). The agents' splash/EMP/chill code moved to
+  `element_effects.glslinc`, shared by both; horde binds building status at 19.
+- **Spawn rings carry a kind;** rings of different kinds at one spot in one tick become concentric
+  bands (`HordeLayer.band`), and rings now count then spawn one at a time, counting only pixels open
+  to their kind (before, a plain ring filled the nest's ring and the element ring lost what didn't fit).
+- Debug: Spawns tab "Pixel horde" box now takes any element Swarm; `ScenarioTest.spawn_horde(count,
+  offset, level, element)`.
+- Tests: GUT 372 (routing, caps/colors, bands); `test_horde_element_scenarios.gd` (4): caps hold
+  (biggest 29 of 2000 fire), plain + acid at one spot both spawn, 192 fire kills left at most 301
+  burning pixels at once, an electric stream darkened a gun after 8 kills. Horde scenarios 16/16.
+- MCP look: five kinds side by side read clearly (fire orange-red, frost blue, electric yellow, acid
+  green, plain grey). Not yet seen in a real fight or at low counts (dim stacks).
 
 ## Risks
 - GPU cost at 1024²: the prototype ran 0.47 ms a tick at 512². Expect about 2 ms at 1024² before

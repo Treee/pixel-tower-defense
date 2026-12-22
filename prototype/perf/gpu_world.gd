@@ -727,6 +727,7 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		else:
 			# A tick takes MAX_SPAWN_RINGS rings; the rest wait for the next one.
 			tick.horde_spawns = _horde_spawns.slice(0, HordeLayer.MAX_SPAWN_RINGS)
+			HordeLayer.band(tick.horde_spawns, horde_max_stack)
 			_horde_spawns = _horde_spawns.slice(HordeLayer.MAX_SPAWN_RINGS)
 			if not tick.horde_spawns.is_empty():
 				_horde_grace = HordeLayer.SPAWN_GRACE_TICKS
@@ -924,7 +925,8 @@ func mark(cells: Rect2i, on: bool) -> void:
 func queue_spawns(counts: Array[int]) -> void:
 	for index: int in mini(counts.size(), VARIANTS_PER_WAVE):
 		var slot: int = _variant_base + index
-		if counts[index] > 0 and _slot_goes_to_horde(slot) and _spawn_wave_horde(counts[index]):
+		if counts[index] > 0 and _slot_goes_to_horde(slot) \
+				and _spawn_wave_horde(counts[index], HordeLayer.kind_for(_slot_variants[slot][0])):
 			continue
 		_pending_spawns[slot] += counts[index]
 
@@ -940,12 +942,26 @@ func set_variants(variants: Array[EnemyVariant], hp_scale: float, wave: int) -> 
 	for index: int in mini(variants.size(), VARIANTS_PER_WAVE):
 		_variant_uploads[_variant_base + index] = _variant_bytes(variants[index], hp_scale)
 		_slot_variants[_variant_base + index] = [variants[index], hp_scale]
-	# The plain kind is the wave's plain Swarm (named by its level in the hover).
-	var plain: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	# Each horde kind is the wave's Swarm of that element (named by its level in the hover), or one
+	# made at the wave's level when the wave has none (a den's horde may still bring it).
+	var level: int = 1
+	var by_kind: Dictionary[int, EnemyVariant] = {}
 	for variant: EnemyVariant in variants:
+		level = maxi(level, variant.level)
 		if routes_to_horde(variant):
-			plain = variant
-	set_horde_kind(HordeLayer.KIND_PLAIN, plain, hp_scale)
+			by_kind[HordeLayer.kind_for(variant)] = variant
+	for kind: int in HordeLayer.KINDS_USED:
+		var swarm: EnemyVariant = by_kind[kind] if by_kind.has(kind) else _horde_swarm(kind)
+		if not by_kind.has(kind):
+			swarm.level = level
+		set_horde_kind(kind, swarm, hp_scale)
+
+
+# A plain 1 px Swarm of horde kind [param kind] (its element), for a kind no wave variant fills.
+static func _horde_swarm(kind: int) -> EnemyVariant:
+	var swarm: EnemyVariant = EnemyVariant.new(EnemyCatalog.SWARM)
+	swarm.element = kind
+	return swarm
 
 
 ## Where the wave's enemies spawn from now on: up to 3 directions from the core (radians,
@@ -1004,17 +1020,19 @@ func queue_den_spawns(group: int, counts: Array[int]) -> void:
 	for i: int in mini(counts.size(), DEN_GROUP_SIZE):
 		var slot: int = WAVE_SLOTS + group * DEN_GROUP_SIZE + i
 		if counts[i] > 0 and _slot_goes_to_horde(slot) and _den_of_group.has(group) \
-				and _spawn_round_structure(NEST_SLOTS + _den_of_group[group], counts[i]):
+				and _spawn_round_structure(NEST_SLOTS + _den_of_group[group], counts[i],
+					HordeLayer.kind_for(_slot_variants[slot][0])):
 			continue
 		_pending_spawns[slot] += counts[i]
 
 
-## Whether [param variant] comes as pixel horde stacks rather than agents (phase D): plain
-## Swarm, 1 px, no element or affix, not a still test target. Element kinds follow in phase E.
+## Whether [param variant] comes as pixel horde stacks rather than agents: Swarm, 1 px, plain or
+## one of the four enemy elements (phase E: its horde kind), no affix, not a still test target.
 static func routes_to_horde(variant: EnemyVariant) -> bool:
 	return variant != null and variant.kind == EnemyCatalog.SWARM \
 		and variant.size == EnemyCatalog.SIZES[EnemyCatalog.SWARM] \
-		and variant.element == ElementCatalog.NONE and variant.affixes == 0 \
+		and variant.element >= ElementCatalog.NONE and variant.element < HordeLayer.KINDS_USED \
+		and variant.affixes == 0 \
 		and not variant.still and variant.essence == 0
 
 
@@ -1025,9 +1043,9 @@ func _slot_goes_to_horde(slot: int) -> bool:
 # A wave's horde share: split over the current sites' nests (each must stand and be open), or
 # round spawn_at in SpawnMode.POINT. False = no spot known (map edges, sites without a nest):
 # the caller spawns agents, which find their own spots.
-func _spawn_wave_horde(count: int) -> bool:
+func _spawn_wave_horde(count: int, kind: int) -> bool:
 	if spawn_mode == SpawnMode.POINT:
-		spawn_horde(spawn_at, count)
+		spawn_horde(spawn_at, count, kind)
 		return true
 	if spawn_mode != SpawnMode.SITES or spawn_sites.is_empty():
 		return false
@@ -1044,7 +1062,7 @@ func _spawn_wave_horde(count: int) -> bool:
 		var n: int = share + (1 if randi_range(0, nests.size() - 1 - i) < extra else 0)
 		extra -= n - share
 		if n > 0:
-			_spawn_round_structure(nests[i], n)
+			_spawn_round_structure(nests[i], n, kind)
 	return true
 
 
@@ -1053,22 +1071,23 @@ func _structure_spawns(slot: int) -> bool:
 	return structure_positions.has(slot) and open_structures & (1 << slot) != 0
 
 
-# Queues [param count] horde enemies in a ring round structure [param slot] (just outside its
-# body, NEST_RING wide like agents spawn; wider for a big batch); false if it can't spawn.
-func _spawn_round_structure(slot: int, count: int) -> bool:
+# Queues [param count] horde enemies of [param kind] in a ring round structure [param slot] (just
+# outside its body, NEST_RING wide like agents spawn; wider for a big batch); false if it can't spawn.
+func _spawn_round_structure(slot: int, count: int, kind: int = HordeLayer.KIND_PLAIN) -> bool:
 	if not pixel_horde or not _structure_spawns(slot):
 		return false
 	var size: int = _structure_records[slot].decode_u32(12) & 0xFF if _structure_records.has(slot) else 4
 	var inner: float = size * 0.5 + 1.0
 	var at: Vector2 = structure_positions[slot]
-	# Batches for the same spot in one tick share a ring.
+	var cap: int = mini(horde_max_stack, HordeLayer.cap_of(kind))
+	# Batches of one kind for the same spot in one tick share a ring.
 	for ring: HordeLayer.SpawnRing in _horde_spawns:
-		if ring.at == at:
+		if ring.at == at and ring.kind == kind:
 			ring.count += count
-			ring.radius = HordeLayer.ring_radius(inner, HORDE_NEST_RING, ring.count, horde_max_stack)
+			ring.radius = HordeLayer.ring_radius(inner, HORDE_NEST_RING, ring.count, cap)
 			return true
 	_horde_spawns.append(HordeLayer.SpawnRing.new(at,
-		HordeLayer.ring_radius(inner, HORDE_NEST_RING, count, horde_max_stack), inner, count))
+		HordeLayer.ring_radius(inner, HORDE_NEST_RING, count, cap), inner, count, kind, HORDE_NEST_RING))
 	return true
 
 
@@ -1216,14 +1235,15 @@ func kill_all() -> void:
 	_kill_all_requested = true
 
 
-## Pixel horde: queues [param count] plain enemies in a disk at world pixel [param at] (the
-## disk grows with the count, about half full). Needs pixel_horde.
-func spawn_horde(at: Vector2, count: int) -> void:
+## Pixel horde: queues [param count] enemies of horde [param kind] (plain, or an element id) in a
+## disk at world pixel [param at] (the disk grows with the count, about half full). Needs pixel_horde.
+func spawn_horde(at: Vector2, count: int, kind: int = HordeLayer.KIND_PLAIN) -> void:
 	if pixel_horde and count > 0:
-		_horde_spawns.append(HordeLayer.SpawnRing.new(at, HordeLayer.spawn_radius(count, horde_max_stack), 0.0, count))
+		var cap: int = mini(horde_max_stack, HordeLayer.cap_of(kind))
+		_horde_spawns.append(HordeLayer.SpawnRing.new(at, HordeLayer.spawn_radius(count, cap), 0.0, count, kind))
 
 
-## Pixel horde: horde kind [param kind] (HordeLayer.KIND_PLAIN until phase E) takes
+## Pixel horde: horde kind [param kind] (HordeLayer.KIND_PLAIN or an element id) takes
 ## [param variant]'s HP, resists, worth, core damage and bite at [param hp_scale].
 func set_horde_kind(kind: int, variant: EnemyVariant, hp_scale: float) -> void:
 	_horde_kind_uploads[kind] = HordeLayer.kind_bytes(variant, hp_scale)
@@ -1685,9 +1705,10 @@ func _init_gpu() -> void:
 	if pixel_horde:
 		_horde = _horde_buffers
 		_horde.init(_world_tex, _dist_a, _color_tex, _height_tex, _vis_tex, _occupancy_tex,
-			_turrets_buf, _building_damage_buf, _stats_buf, _blasts_buf, _xp_gain_buf)
-		# Plain enemies at wave HP scale 1 until a wave loads its own (set_variants).
-		_horde.set_kind(HordeLayer.KIND_PLAIN, HordeLayer.kind_bytes(EnemyVariant.new(EnemyCatalog.SWARM), 1.0))
+			_turrets_buf, _building_damage_buf, _stats_buf, _blasts_buf, _xp_gain_buf, _status_buf)
+		# Every kind at wave HP scale 1 until a wave loads its own (set_variants).
+		for kind: int in HordeLayer.KINDS_USED:
+			_horde.set_kind(kind, HordeLayer.kind_bytes(_horde_swarm(kind), 1.0))
 
 
 # Reads the world and heights back (render thread) and writes the map file.
