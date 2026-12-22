@@ -19,6 +19,14 @@ var _last: Dictionary[int, int] = {}
 # Relay -> the Network.version its _orders entry was last checked against (connections are
 # asked for on every packet, so they're only re-filtered after the network changed).
 var _checked: Dictionary[int, int] = {}
+# The tree numbered in pick order (see rank_of), worked out again after the network, a mode or
+# an order changed: _index_key says for which (network.version, _changes).
+var _changes: int = 0
+var _index_key: Vector2i = Vector2i(-1, -1)
+var _rank: Dictionary[int, int] = {}
+var _end: Dictionary[int, int] = {}
+var _first_come_below: Dictionary[int, bool] = {}
+var _next_rank: int = 0
 
 
 func mode_of(relay: int) -> Mode:
@@ -27,6 +35,7 @@ func mode_of(relay: int) -> Mode:
 
 func set_mode(relay: int, mode: Mode) -> void:
 	_modes[relay] = mode
+	_changes += 1
 
 
 func toggle_mode(relay: int) -> void:
@@ -67,11 +76,18 @@ func move_connection(relay: int, id: int, step: int, network: Network) -> void:
 	ordered.remove_at(from)
 	ordered.insert(to, id)
 	_orders[relay] = ordered
+	_changes += 1
 
 
-## The building below [param relay] that gets the next packet, or Network.NONE.
+## The building that gets the next packet among [param relay] itself (a transmitter wanting
+## repairs) and everything below it, or Network.NONE.
 ## [param waiting]: building slot -> since when it has needed a packet (only slots that do).
 func pick(relay: int, network: Network, waiting: Dictionary[int, float]) -> int:
+	return _candidate(relay, network, waiting)
+
+
+# The pick among what hangs below [param relay], by its mode.
+func _pick_below(relay: int, network: Network, waiting: Dictionary[int, float]) -> int:
 	var ordered: Array = _ordered(relay, network)
 	if ordered.is_empty():
 		return Network.NONE
@@ -106,9 +122,77 @@ func forget(id: int) -> void:
 	_orders.erase(id)
 	_last.erase(id)
 	_checked.erase(id)
+	_changes += 1
 
 
+# A relay competes with what hangs below it: the older of its own request (a transmitter
+# wanting repairs) and its connections' pick; a tie goes to the relay. (Until 2026-12-22 a relay
+# was never picked itself, so damaged transmitters never healed.)
 func _candidate(id: int, network: Network, waiting: Dictionary[int, float]) -> int:
-	if network.is_relay(id):
-		return pick(id, network, waiting)
-	return id if waiting.has(id) else Network.NONE
+	if not network.is_relay(id):
+		return id if waiting.has(id) else Network.NONE
+	var below: int = _pick_below(id, network, waiting)
+	if waiting.has(id) and (below == Network.NONE or waiting[id] <= waiting[below]):
+		return id
+	return below
+
+
+## Which numbering rank_of and span_of give now: it changes whenever they may.
+func index_key(network: Network) -> Vector2i:
+	_index(network)
+	return _index_key
+
+
+## [param slot]'s place in pick order: the tree walked from the core, a relay before its
+## connections and those in its list order, so among requests of the same age a First come
+## relay picks the lower rank. -1 for a building not connected (and the core, never a target).
+func rank_of(slot: int, network: Network) -> int:
+	_index(network)
+	return -1 if slot == Network.CORE else _rank.get(slot, -1)
+
+
+## How many ranks there are (every rank_of is below it).
+func rank_count(network: Network) -> int:
+	_index(network)
+	return _next_rank
+
+
+## The ranks below [param relay]: from x up to (not including) y; empty if it isn't connected.
+func span_of(relay: int, network: Network) -> Vector2i:
+	_index(network)
+	return Vector2i(_rank[relay], _end[relay]) if _end.has(relay) else Vector2i.ZERO
+
+
+## Whether every relay from [param relay] down is First come: then pick() is simply the oldest
+## request in span_of(relay), ties to the lower rank (SupplyQueue picks that way, fast).
+func all_first_come(relay: int, network: Network) -> bool:
+	_index(network)
+	return _first_come_below.get(relay, false)
+
+
+func _index(network: Network) -> void:
+	var key: Vector2i = Vector2i(network.version, _changes)
+	if key == _index_key:
+		return
+	_index_key = key
+	_rank.clear()
+	_end.clear()
+	_first_come_below.clear()
+	_next_rank = 0
+	_number(Network.CORE, network)
+
+
+# Numbers [param relay] and everything below it; returns whether all of it is First come.
+func _number(relay: int, network: Network) -> bool:
+	_rank[relay] = _next_rank
+	_next_rank += 1
+	var first_come: bool = mode_of(relay) == Mode.FIRST_COME
+	for id: int in _ordered(relay, network):
+		if network.is_relay(id):
+			first_come = _number(id, network) and first_come
+		else:
+			_rank[id] = _next_rank
+			_next_rank += 1
+	_end[relay] = _next_rank
+	_first_come_below[relay] = first_come
+	return first_come

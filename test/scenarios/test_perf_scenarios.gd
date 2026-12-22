@@ -100,3 +100,46 @@ func test_a_big_grid_network_supplying_ammo_stays_in_budget() -> void:
 
 func test_big_spoke_chains_supplying_ammo_stay_in_budget() -> void:
 	await _measure_network(_spoke_spots(), "Spokes")
+
+
+## A late run's fight (user's bot run, W17: dispatch spikes of 30-48 ms at ~680 buildings): the
+## big grid network with blueprints still queued, under attack from all sides, so turrets
+## burn ammo and ask again all the time and enemies wear buildings.
+func test_a_big_network_under_attack_stays_in_budget() -> void:
+	await start_game()
+	var count: int = _big_network(_grid_spots())
+	var blueprints: int = 0
+	for spot: Vector2 in _grid_spots():
+		for around: Vector2 in [Vector2(-10, 0), Vector2(0, -10)]:
+			var at: Vector2 = (core_at + spot + around).floor() + Vector2(0.5, 0.5)
+			if blueprints < 60 and actions.can_place(at) and buildings.place(at, TURRETS[blueprints % TURRETS.size()]) \
+					!= BuildingLayout.NO_BUILDING:
+				blueprints += 1
+	gut.p("Under attack: %d built, %d blueprints" % [count, blueprints])
+	assert_gt(count, 650, "the network is late-game sized")
+	await run_for(2.0)
+	var stats: FrameStats = FrameStats.new()
+	var last_usec: int = Time.get_ticks_usec()
+	var next_wave: float = 0.0
+	var waves_sent: int = 0
+	var left: float = 12.0
+	while left > 0.0:
+		if left <= 12.0 - next_wave:
+			for i: int in 4:
+				spawn_horde(250, Vector2.from_angle(TAU * (i + 0.5 * (waves_sent % 2)) / 4.0) * 215.0, 10)
+				spawn(enemy(EnemyCatalog.SWARM), 40, Vector2.from_angle(TAU * (i + 0.25) / 4.0) * 215.0, 10)
+			waves_sent += 1
+			next_wave += 1.5
+		await get_tree().process_frame
+		var now: int = Time.get_ticks_usec()
+		stats.add(FrameCosts.last, now - last_usec)
+		last_usec = now
+		var step: float = get_process_delta_time()
+		left -= step
+		game_time += step
+	var network: Dictionary = buildings.network_stats()
+	gut.p("After the fight: kills %d, queues (repair, ammo, build) %s, packets in flight %s, pool %d" % [
+		kills, network["queues"], network["in_flight"], run_state.amount_of(ResourceCatalog.POWER)])
+	gut.p("\n" + stats.report(0.5))
+	assert_lt(stats.p95_ms(&"buildings_dispatch"), BUILDINGS_BUDGET_MS, "dispatch p95")
+	assert_lt(stats.max_ms(&"buildings_dispatch"), 2.0 * BUILDINGS_BUDGET_MS, "dispatch worst frame")

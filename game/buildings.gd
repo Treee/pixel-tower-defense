@@ -162,6 +162,8 @@ var _shut_down: bool = false
 var _queue_turn: Dictionary[int, int] = {}
 # The target of the packet _serve_queue sent last.
 var _last_target: int = BuildingLayout.NO_BUILDING
+# This frame's request queues, shared by every source (_shared_queues); empty between frames.
+var _frame_queues: Array[SupplyQueue] = []
 var _gate: LinkGate = LinkGate.new()
 # Upgrade multipliers (see apply_upgrade).
 var _speed_scale: float = 1.0
@@ -190,6 +192,8 @@ enum Cargo { POWER, AMMO, RUBBLE, ORE, REPAIR }
 ## own line and order, and every core or generator serves them in turn (a queue with nothing
 ## waiting passes its turn on), so a long build order never holds up ammo or repairs.
 enum Queue { REPAIR, AMMO, BUILD }
+## _shared_queues' fourth queue: the transmitter blueprints of BUILD (served first).
+const BUILD_RELAYS: int = 3
 const QUEUE_NAMES: Array[String] = ["Repair", "Ammo", "Construction"]
 ## What a packet standing at a node did about its next leg.
 enum Step { MOVED, WAITING, LOST }
@@ -838,6 +842,7 @@ func _process(delta: float) -> void:
 	_dispatch(Network.CORE, Network.CORE, core_packet_rate * _core_scale * _boost(), delta)
 	for slot: int in _generators():
 		_dispatch(slot, network.relay_of(slot), generator_packet_rate * _rate_scale * _boost(), delta)
+	_frame_queues.clear()
 	FrameCosts.add(&"buildings_dispatch", cost_start)
 	cost_start = Time.get_ticks_usec()
 	_ship_stores(delta)
@@ -912,13 +917,23 @@ func _dispatch(source: int, branch: int, rate: float, delta: float) -> void:
 	_charge[source] = _charge.get(source, 0.0) + rate * delta
 	if _charge[source] < 1.0:
 		return # No packet due yet: skip building the queues (80 generators did it every frame).
-	var queues: Array[Dictionary] = _queues()
-	if queues.all(func(queue: Dictionary) -> bool: return queue.is_empty()):
+	if _run_state.amount_of(ResourceCatalog.POWER) < 1 or not _exit_free(source):
+		_charge[source] = 1.0 # Pool empty or its one way out full: wait, without picking anyone.
+		return
+	var queues: Array[SupplyQueue] = _shared_queues()
+	if queues[Queue.REPAIR].is_empty() and queues[Queue.AMMO].is_empty() and queues[Queue.BUILD].is_empty():
 		_charge[source] = 0.0 # Everything wanted is already on its way.
 		return
-	# Targets this source can't reach right now (no route, or their first link is full): skipped
-	# for this frame so one jammed branch doesn't hold up the others.
+	# Targets this source can't reach right now (no route, or their first link is full): left
+	# out for its turn so one jammed branch doesn't hold up the others, then put back.
 	var blocked: Dictionary[int, bool] = {}
+	_send_due(source, branch, queues, blocked)
+	for slot: int in blocked:
+		_requeue(slot, queues)
+
+
+# The packets [param source] has due, one at a time, while the pool lasts.
+func _send_due(source: int, branch: int, queues: Array[SupplyQueue], blocked: Dictionary[int, bool]) -> void:
 	while _charge[source] >= 1.0:
 		if _run_state.amount_of(ResourceCatalog.POWER) < 1:
 			_charge[source] = 1.0 # Pool empty: wait.
@@ -938,38 +953,56 @@ func _dispatch(source: int, branch: int, rate: float, delta: float) -> void:
 		_requeue(_last_target, queues)
 
 
+# This frame's request queues (Queue order, then BUILD_RELAYS), built for the first source with
+# a packet due and shared by the rest: building them per source was O(requests) for each of
+# ~50 generators.
+func _shared_queues() -> Array[SupplyQueue]:
+	if _frame_queues.is_empty():
+		var dicts: Array[Dictionary] = _queues()
+		var relays: Dictionary[int, float] = {}
+		for slot: int in dicts[Queue.BUILD]:
+			if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
+				relays[slot] = dicts[Queue.BUILD][slot]
+		for dict: Dictionary[int, float] in dicts:
+			_frame_queues.append(SupplyQueue.new(dict))
+		_frame_queues.append(SupplyQueue.new(relays))
+	return _frame_queues
+
+
+# Whether a packet could leave [param source] at all now. A generator leaves only by its own
+# relay; the core has a first link per neighbor (checked per target in _block_behind).
+func _exit_free(source: int) -> bool:
+	if network.is_relay(source):
+		return true
+	var relay: int = network.relay_of(source)
+	return relay != Network.NONE and _can_enter(network.position_of(source), network.position_of(relay))
+
+
 # Sends one packet to queue [param queue]'s pick; false if nobody in it can be reached now
 # (those found blocked are added to [param blocked] and dropped from every queue).
 # Construction serves transmitter blueprints first (user, 2026-12-16): the chain grows before
 # what will hang off it, and what lies beyond a relay can't be supplied until it stands.
-func _serve_queue(source: int, branch: int, queue: int, queues: Array[Dictionary], blocked: Dictionary[int, bool]) -> bool:
-	if queue == Queue.BUILD:
-		var relays: Dictionary[int, float] = {}
-		for slot: int in queues[queue]:
-			if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
-				relays[slot] = queues[queue][slot]
-		if not relays.is_empty() and _serve_from(source, branch, relays, queue, queues, blocked):
-			return true
+func _serve_queue(source: int, branch: int, queue: int, queues: Array[SupplyQueue], blocked: Dictionary[int, bool]) -> bool:
+	if queue == Queue.BUILD and _serve_from(source, branch, queues[BUILD_RELAYS], queue, queues, blocked):
+		return true
 	return _serve_from(source, branch, queues[queue], queue, queues, blocked)
 
 
-# Sends one packet to the pick among [param waiting] (queue [param queue] or part of it).
-func _serve_from(source: int, branch: int, waiting: Dictionary[int, float], queue: int, queues: Array[Dictionary],
+# Sends one packet for queue [param queue] to the pick among [param waiting] (that queue or
+# part of it).
+func _serve_from(source: int, branch: int, waiting: SupplyQueue, queue: int, queues: Array[SupplyQueue],
 		blocked: Dictionary[int, bool]) -> bool:
 	while not waiting.is_empty():
-		var target: int = scheduler.pick(branch, network, waiting)
+		var target: int = waiting.pick(branch, scheduler, network)
 		if target == Network.NONE and branch != Network.CORE:
-			target = scheduler.pick(Network.CORE, network, waiting)
+			target = waiting.pick(Network.CORE, scheduler, network)
 		if target == Network.NONE:
 			return false
 		var units: int = mini(_units_for(target, queue), _run_state.amount_of(ResourceCatalog.POWER))
 		if _send(source, target, units, queue):
 			_last_target = target
 			return true
-		_block_behind(source, target, waiting, blocked)
-		for other: Dictionary in queues:
-			for slot: int in blocked:
-				other.erase(slot)
+		_block_behind(source, target, waiting, queues, blocked)
 	return false
 
 
@@ -988,29 +1021,50 @@ func _wants_power(slot: int) -> bool:
 	return not _unpaid.has(slot) and layout.remaining(slot) > _power_in_flight.get(slot, 0)
 
 
-# After a packet went to [param slot]: puts it back in or takes it out of each queue by what it
-# still needs (cheaper than rebuilding every queue after each packet).
-func _requeue(slot: int, queues: Array[Dictionary]) -> void:
+# Puts [param slot] back in or takes it out of each queue by what it still needs (after a
+# packet went to it, or at the end of a source's turn for those it found blocked).
+func _requeue(slot: int, queues: Array[SupplyQueue]) -> void:
 	var wants: Array[bool] = [_repair_since.has(slot), _ammo_since.has(slot),
 			_build_since.has(slot) and _wants_power(slot)]
 	var since: Array[float] = [_repair_since.get(slot, 0.0), _ammo_since.get(slot, 0.0), _build_since.get(slot, 0.0)]
 	for queue: int in Queue.size():
 		if wants[queue]:
-			queues[queue][slot] = since[queue]
+			queues[queue].put(slot, since[queue])
 		else:
 			queues[queue].erase(slot)
+	if wants[Queue.BUILD] and layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
+		queues[BUILD_RELAYS].put(slot, since[Queue.BUILD])
+	else:
+		queues[BUILD_RELAYS].erase(slot)
 
 
-# Marks [param target] blocked for [param source], with every other waiting slot that can't
-# set out from [param source] now either (no free first link toward it), and drops them from
-# [param waiting].
-func _block_behind(source: int, target: int, waiting: Dictionary[int, float], blocked: Dictionary[int, bool]) -> void:
-	blocked[target] = true
-	waiting.erase(target)
-	for slot: int in waiting.keys():
-		if not _can_leave(source, slot):
-			blocked[slot] = true
-			waiting.erase(slot)
+# Marks [param target] blocked for [param source], with every other slot in [param waiting]
+# that can't set out from [param source] now either (no free first link toward it), and drops
+# them from every queue.
+func _block_behind(source: int, target: int, waiting: SupplyQueue, queues: Array[SupplyQueue],
+		blocked: Dictionary[int, bool]) -> void:
+	var stuck: Array[int] = [target]
+	if not _exit_free(source):
+		stuck.assign(waiting.waiting.keys()) # Its one way out is full: nothing leaves.
+	else:
+		var from: Vector2 = network.position_of(source)
+		var free: Dictionary[int, bool] = {} # First hop -> whether its link has room (asked once).
+		for slot: int in waiting.waiting:
+			if slot == target:
+				continue
+			var leaves: bool = false
+			for choice: int in network.next_hops(source, slot):
+				if not free.has(choice):
+					free[choice] = _can_enter(from, network.position_of(choice))
+				if free[choice]:
+					leaves = true
+					break
+			if not leaves:
+				stuck.append(slot)
+	for slot: int in stuck:
+		blocked[slot] = true
+		for queue: SupplyQueue in queues:
+			queue.erase(slot)
 
 
 # Everything that needs a packet now in any queue, with since when (blueprints, ruins whose

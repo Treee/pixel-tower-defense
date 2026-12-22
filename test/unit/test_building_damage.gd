@@ -49,6 +49,18 @@ func test_a_repair_packet_takes_wear_off() -> void:
 	assert_signal_emitted_with_parameters(_buildings, "repaired", [slot, 10.0])
 
 
+func test_a_damaged_transmitter_heals() -> void:
+	# A relay was never picked itself, so damaged transmitters never healed (fixed 2026-12-22).
+	var relay: int = _buildings.buy(Vector2(84, 64), BuildingCatalog.TRANSMITTER)
+	_buildings._deliver_power(relay, BuildingCatalog.COSTS[BuildingCatalog.TRANSMITTER])
+	_buildings.set_ammo_levels(_levels(relay, 12.0))
+	var full: float = BuildingCatalog.HP[BuildingCatalog.TRANSMITTER]
+	assert_almost_eq(_buildings.hp_of(relay), full - 12.0, 0.001)
+	for i: int in 60:
+		_buildings._process(0.05)
+	assert_almost_eq(_buildings.hp_of(relay), full, 0.001, "repair packets reached it")
+
+
 func test_a_wrecked_building_becomes_a_ruin_and_pays_again() -> void:
 	var slot: int = _built_gun()
 	var before: int = _state.amount_of(ResourceCatalog.RUBBLE)

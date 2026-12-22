@@ -53,6 +53,10 @@ var _planned_order: Dictionary[int, int] = {}
 var _hops: Dictionary[int, Dictionary] = {}
 # Vector2i(relay, destination relay) -> the relays one hop closer, worked out when first asked.
 var _steps: Dictionary[Vector2i, Array] = {}
+# Destination relay -> the core's steps toward it, all worked out at once (the core asks for
+# every destination when its links fill up: one search per destination after a mesh change
+# was ~15 ms at 250 relays).
+var _core_steps: Dictionary[int, Array] = {}
 ## Goes up by one at every rebuild, so callers can tell their cached views went stale.
 var version: int = 0
 
@@ -93,6 +97,7 @@ func rebuild(layout: BuildingLayout) -> void:
 		# them out again for every destination was ~50 ms at 700 buildings).
 		_hops.clear()
 		_steps.clear()
+		_core_steps.clear()
 	_neighbors = mesh
 	_planned_toward_core = _spread(all_relays)
 	_planned_grid = _grid_of(_planned_toward_core)
@@ -350,6 +355,10 @@ func next_hops(node: int, target: int) -> Array[int]:
 
 # The relays linked to [param relay] one hop closer to [param destination] (cached).
 func _steps_toward(relay: int, destination: int) -> Array:
+	if relay == CORE:
+		if _core_steps.is_empty():
+			_core_steps = _steps_from(CORE)
+		return _core_steps.get(destination, [])
 	var key: Vector2i = Vector2i(relay, destination)
 	if _steps.has(key):
 		return _steps[key]
@@ -362,6 +371,27 @@ func _steps_toward(relay: int, destination: int) -> Array:
 				steps.append(other)
 	_steps[key] = steps
 	return steps
+
+
+# Every destination relay -> [param relay]'s steps toward it: its neighbors one hop closer,
+# from one search out of [param relay] and one out of each neighbor (hops are the same both
+# ways), in place of a search per destination.
+func _steps_from(relay: int) -> Dictionary[int, Array]:
+	var result: Dictionary[int, Array] = {}
+	var own: Dictionary = _hops_to(relay)
+	var near: Array[Dictionary] = []
+	for other: int in _neighbors[relay]:
+		near.append(_hops_to(other))
+	for destination: int in own:
+		if destination == relay:
+			continue
+		var closer: int = own[destination] - 1
+		var steps: Array = []
+		for i: int in near.size():
+			if near[i].get(destination, -1) == closer:
+				steps.append(_neighbors[relay][i])
+		result[destination] = steps
+	return result
 
 
 # Relay -> hops to [param destination] over the mesh (breadth-first from it; cached).
