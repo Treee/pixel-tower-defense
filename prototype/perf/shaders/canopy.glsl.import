@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c6n1i6x6lbmo3"
+path="res://.godot/imported/canopy.glsl-b2b7de445c44479d28f8eca98aa4836b.res"
+
+[deps]
+
+source_file="res://prototype/perf/shaders/canopy.glsl"
+dest_files=["res://.godot/imported/canopy.glsl-b2b7de445c44479d28f8eca98aa4836b.res"]
+
+[params]
+

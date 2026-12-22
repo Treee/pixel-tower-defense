@@ -32,6 +32,8 @@ const KEYS: Array[Array] = [
 const TOGGLES: Array[Array] = [
 	[&"lighting", "Lighting (sun, shadows, glow)"],
 	[&"post_fx", "Screen glow and grading"],
+	[&"canopies", "Tree crowns (canopies)"],
+	[&"cloud_shadows", "Cloud shadows"],
 	[&"day_cycle", "Day cycle runs"],
 	[&"fog_of_war", "Fog of war"],
 	[&"hide_unexplored", "Unexplored ground is black"],

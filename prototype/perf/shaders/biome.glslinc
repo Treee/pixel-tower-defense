@@ -11,13 +11,14 @@
 #define BIOME_TUNDRA 3u
 #define BIOME_VOLCANIC 4u
 
-// BiomeCatalog.BIOME_BYTES = 144: five colors (vec4, 16-byte aligned), fifteen floats, a pad.
+// BiomeCatalog.BIOME_BYTES = 160: six colors (vec4, 16-byte aligned), fifteen floats, a pad.
 struct Biome {
 	vec4 ground;
 	vec4 ground_alt;
 	vec4 rock;
 	vec4 rock_alt;
 	vec4 grass;
+	vec4 canopy; // Tree crowns (canopy.glsl).
 	float hill; // × TerrainSettings.hill_height
 	float cliff; // × cliff_amount
 	float canyon; // × canyon_amount

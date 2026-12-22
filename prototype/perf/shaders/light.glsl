@@ -26,7 +26,8 @@ layout(push_constant, std430) uniform Params {
 	vec4 ambient; // rgb: sky light that reaches everything not occluded.
 	vec4 tune; // x terrain relief (levels to px), y rock height, z shadow strength, w occlusion strength.
 	vec4 glow; // Buildings' own light: rgb, w = strength (0 by day).
-	vec4 fire; // x: strength of the light map (fire and blasts; stronger at night), y: its cell size in px.
+	vec4 fire; // x: strength of the light map (fire and blasts; stronger at night), y: its cell size in px,
+	// z: real seconds (cloud drift), w: cloud shadow strength (0 = none).
 	vec4 core_glow; // rgb: the core's light at night, a pale shade of the player's core color.
 } p;
 
@@ -36,6 +37,12 @@ const float TRUNK_H = 2.0; // Tree trunks (phase 3).
 const float BUILDING_H = 1.5;
 const float UNIT_H = 1.0;
 const float FLYER_H = 6.0;
+// Tree crowns (canopy.glsl): above the trunks, rounder toward the middle (the dome in the tag).
+const float CANOPY_H = 4.0;
+const float CANOPY_DOME = 2.5;
+// Cloud shadows (phase 4): broad soft patches of the sun's light taken away, drifting.
+const float CLOUD_SCALE = 180.0;
+const vec2 CLOUD_DRIFT = vec2(6.0, 2.5); // px per second.
 const int SHADOW_STEPS = 12;
 // The least light an enemy or building gets, so they stay readable at night and in shadow.
 const float UNIT_FLOOR = 0.6;
@@ -80,6 +87,9 @@ float surface_at(ivec2 q, bool with_units) {
 	if (tag < 0.92 && with_units) {
 		return h + (tag > 0.8 ? FLYER_H : UNIT_H);
 	}
+	if (tag > 0.92 && tag < 0.99) {
+		return h + CANOPY_H + clamp((tag - TAG_CANOPY) / TAG_CANOPY_SPAN, 0.0, 1.0) * CANOPY_DOME;
+	}
 	uint c = imageLoad(world, q).r;
 	uint m = mat_of(c);
 	float bump = float(shade_of(c)) / 255.0;
@@ -119,6 +129,16 @@ float surface_at(ivec2 q, bool with_units) {
 	return h; // Liquids, gases, fire: flat.
 }
 
+// The share of the sun's light that gets through the clouds at [param g].
+float cloud_light(ivec2 g) {
+	if (p.fire.w <= 0.0) {
+		return 1.0;
+	}
+	vec2 at = vec2(g) - CLOUD_DRIFT * p.fire.z;
+	float n = value_noise(at, CLOUD_SCALE) * 0.65 + value_noise(at + 517.0, CLOUD_SCALE * 0.4) * 0.35;
+	return 1.0 - p.fire.w * smoothstep(0.5, 0.72, n);
+}
+
 void main() {
 	ivec2 g = ivec2(gl_GlobalInvocationID.xy);
 	if (g.x >= p.size.x || g.y >= p.size.y) {
@@ -132,7 +152,7 @@ void main() {
 		return;
 	}
 	uint m = mat_of(imageLoad(world, g).r);
-	bool terrain = tag > 0.92;
+	bool terrain = tag >= 0.99; // Crowns (0.93-0.98) are lit like terrain but aren't the ground.
 	bool building = tag > 0.4 && tag < 0.62;
 	bool unit = tag > 0.62 && tag < 0.92;
 	if (tag < 0.4 || (terrain && is_glow_material(m))) {
@@ -195,7 +215,7 @@ void main() {
 		ao = 1.0 - clamp(occ / 6.4, 0.0, 1.0) * p.tune.w;
 	}
 
-	float lit_share = diffuse * (1.0 - shadow * p.tune.z);
+	float lit_share = diffuse * (1.0 - shadow * p.tune.z) * cloud_light(g);
 	vec3 light = p.ambient.rgb * ao + p.light_color.rgb * p.light_color.w * lit_share;
 	if (unit) {
 		light = max(light, vec3(UNIT_FLOOR));

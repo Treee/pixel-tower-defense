@@ -165,6 +165,11 @@ float value_noise(vec2 q, float scale) {
 // knows how to light it: terrain from the render pass, flyers, ground enemies and debris,
 // building bodies, and effects that glow (beams, pulse rings).
 #define TAG_TERRAIN 1.0
+// Tree crowns (canopy.glsl): TAG_CANOPY + dome * TAG_CANOPY_SPAN, under 0.99 (the crown's
+// height for the lighting pass). Over 0.92 like terrain, so passes that only tell enemies and
+// buildings apart treat crowns as ground.
+#define TAG_CANOPY 0.93
+#define TAG_CANOPY_SPAN 0.05
 #define TAG_FLYER 0.86
 #define TAG_UNIT 0.71
 #define TAG_BUILDING 0.5

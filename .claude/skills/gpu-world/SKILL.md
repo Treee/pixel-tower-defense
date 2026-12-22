@@ -60,6 +60,9 @@ A new world-sized image (like the biome image `_biome_tex` or the deco image `_d
 | `TIER`, `CLIFF_STEP` | `TerrainSettings.TIER_LEVELS` |
 | Probe output words | **ProbeResult** (`WORDS`, `decode`) |
 | Stats buffer slots (`STAT_*`) | GpuWorld `STAT_*`, `_on_stats_read` |
+| `struct Biome` (`biome.glslinc`, 160 bytes: six colors, fifteen floats, a pad) | **BiomeCatalog** (`BIOME_BYTES`, `COLORS_BYTES`, `to_bytes`) |
+| Canopy cell bits (`canopy.glsl` `make_crown`: offset to the trunk, dome, tone) | `GpuWorld.debug_canopy_share` |
+| Color alpha tags `TAG_*` (incl. `TAG_CANOPY` 0.93-0.98) | thresholds in `light.glsl`, `canopy.glsl` REVEAL, `light_map.glsl` |
 
 Structs in std430 buffers: keep every field 4 bytes (`float`/`uint`/`int`) and pad the struct to a multiple of 16 bytes with `pad` fields; a `vec3` field breaks the layout. Grow the CPU size constant in the same change.
 

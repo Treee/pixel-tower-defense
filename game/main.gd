@@ -11,6 +11,8 @@ const SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
 const REPORT_WAVES: int = 6
 ## Real seconds between refreshes of the HUD's resource row.
 const RESOURCES_REFRESH: float = 0.25
+## Cloud shadow strength the debug panel's switch turns back on (GpuWorld.cloud_shadows).
+const CLOUD_SHADOWS: float = 0.3
 
 @export var pan_speed: float = 300.0
 @export var zoom_step: float = 1.15
@@ -516,6 +518,8 @@ func _debug_settings() -> Dictionary[StringName, Variant]:
 	return {
 		&"lighting": gpu_world.lighting,
 		&"post_fx": post_fx.visible,
+		&"canopies": gpu_world.canopies,
+		&"cloud_shadows": gpu_world.cloud_shadows > 0.0,
 		&"day_cycle": day_cycle.is_processing(),
 		&"fog_of_war": gpu_world.fog_of_war,
 		&"hide_unexplored": gpu_world.hide_unexplored,
@@ -537,6 +541,10 @@ func _on_debug_setting(setting: StringName, value: Variant) -> void:
 			gpu_world.lighting = value
 		&"post_fx":
 			post_fx.visible = value
+		&"canopies":
+			gpu_world.canopies = value
+		&"cloud_shadows":
+			gpu_world.cloud_shadows = CLOUD_SHADOWS if value else 0.0
 		&"day_cycle":
 			day_cycle.set_process(value)
 		&"fog_of_war":

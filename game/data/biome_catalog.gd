@@ -74,10 +74,18 @@ const GRASS_COLOR: Array[Color] = [
 	Color(0.40, 0.47, 0.21), Color(0.15, 0.27, 0.13), Color(0.46, 0.41, 0.22),
 	Color(0.38, 0.44, 0.38), Color(0.30, 0.29, 0.18),
 ]
+## Tree crowns (phase 4, canopy.glsl): Meadow's broadleaf, the Forest's deep green, Tundra's
+## blue-green conifers (snow on top is added in the shader); the others have no trees, so theirs
+## only show on painted trunks.
+const CANOPY_COLOR: Array[Color] = [
+	Color(0.27, 0.40, 0.15), Color(0.11, 0.25, 0.10), Color(0.33, 0.35, 0.16),
+	Color(0.12, 0.24, 0.20), Color(0.22, 0.20, 0.12),
+]
 
-## Bytes per biome in the GPU buffer (struct Biome in biome.glslinc): five vec4 colors, then
+## Bytes per biome in the GPU buffer (struct Biome in biome.glslinc): six vec4 colors, then
 ## fifteen floats and a pad.
-const BIOME_BYTES: int = 144
+const BIOME_BYTES: int = 160
+const COLORS_BYTES: int = 96
 
 
 static func count() -> int:
@@ -100,7 +108,8 @@ static func to_bytes() -> PackedByteArray:
 	bytes.resize(count() * BIOME_BYTES)
 	for id: int in count():
 		var at: int = id * BIOME_BYTES
-		var colors: Array[Color] = [GROUND[id], GROUND_ALT[id], ROCK_COLOR[id], ROCK_ALT[id], GRASS_COLOR[id]]
+		var colors: Array[Color] = [GROUND[id], GROUND_ALT[id], ROCK_COLOR[id], ROCK_ALT[id], GRASS_COLOR[id],
+			CANOPY_COLOR[id]]
 		for i: int in colors.size():
 			bytes.encode_float(at + i * 16, colors[i].r)
 			bytes.encode_float(at + i * 16 + 4, colors[i].g)
@@ -109,5 +118,5 @@ static func to_bytes() -> PackedByteArray:
 		var values: Array[float] = [HILL[id], CLIFF[id], CANYON[id], WATER[id], ROCK[id], RIDGE[id],
 			GRASS[id], ORE[id], SOFT[id], HARD[id], float(LIQUID[id]), TREES[id], BRUSH[id], MUD[id], SNOW[id]]
 		for i: int in values.size():
-			bytes.encode_float(at + 80 + i * 4, values[i])
+			bytes.encode_float(at + COLORS_BYTES + i * 4, values[i])
 	return bytes

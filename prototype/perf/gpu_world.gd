@@ -90,6 +90,12 @@ const SHADER_LIGHT: RDShaderFile = preload("res://prototype/perf/shaders/light.g
 const SHADER_LIGHT_MAP: RDShaderFile = preload("res://prototype/perf/shaders/light_map.glsl")
 const SHADER_PROBE: RDShaderFile = preload("res://prototype/perf/shaders/probe.glsl")
 const SHADER_BULLETS: RDShaderFile = preload("res://prototype/perf/shaders/bullets.glsl")
+const SHADER_CANOPY: RDShaderFile = preload("res://prototype/perf/shaders/canopy.glsl")
+# canopy.glsl modes and its reveal grid's cell size (REVEAL_CELL there).
+const CANOPY_BUILD: int = 0
+const CANOPY_REVEAL: int = 1
+const CANOPY_DRAW: int = 2
+const CANOPY_REVEAL_CELL: int = 4
 ## World pixels per light map cell (CELL in light_map.glsl).
 const LIGHT_MAP_CELL: int = 4
 
@@ -176,6 +182,7 @@ const TIMESTAMP_END: String = "pixel_world_end"
 const TIMESTAMP_TURRETS: String = "pixel_world_turrets"
 const TIMESTAMP_BULLETS: String = "pixel_world_bullets"
 const TIMESTAMP_LIGHT: String = "pixel_world_light"
+const TIMESTAMP_CANOPY: String = "pixel_world_canopy"
 const TIMESTAMP_HORDE: String = "pixel_world_horde"
 const TIMESTAMP_HORDE_END: String = "pixel_world_horde_end"
 ## Per-tick counters (see Stats in agents.glsl): 7 plain ones, nests destroyed and placed, a
@@ -363,6 +370,15 @@ var building_glow: Color = Color(1.0, 0.78, 0.5, 0.0)
 ## 0 by day, 1 at night (set_light): scales fire light between fire_light_by_day and full.
 var night_share: float = 0.0
 
+@export_group("Air layer")
+## Tree crowns over the world (canopy.glsl; surface world phase 4): drawn over enemies, see-through
+## round enemies, buildings and the cursor. Looks only.
+@export var canopies: bool = true
+## How far round the cursor crowns clear, in world px (0 = they don't).
+@export var canopy_cursor_radius: float = 14.0
+## How much sunlight drifting cloud shadows take away (0 = none). Needs lighting.
+@export_range(0.0, 1.0) var cloud_shadows: float = 0.3
+
 ## Displays the world colors; assign to a Sprite2D or TextureRect.
 var texture: Texture2DRD = Texture2DRD.new()
 var agent_count: int = 10000:
@@ -448,6 +464,13 @@ var _biome_tex: RID
 ## Each pixel's floor decoration (r8ui, deco.glslinc / DecoCatalog: kind + variant; none off the
 ## surface world but scorch marks).
 var _deco_tex: RID
+## Tree crowns (canopy.glsl, r32ui: offset to the trunk pixel, dome, tone; 0 = none), rebuilt
+## from the trunks on a new map, a loaded map and after painting; and the reveal grid
+## (r8ui, CANOPY_REVEAL_CELL px cells holding an enemy or a building), rebuilt each tick.
+var _canopy_tex: RID
+var _reveal_tex: RID
+var _p_canopy: RID
+var _set_canopy: RID
 var _p_probe: RID
 var _set_probe: RID
 # The enemy variant table: spawn counts per slot (VARIANT_HEADER), then VARIANT_SLOTS
@@ -680,6 +703,8 @@ class TickInput:
 	var horde_spawns: Array[HordeLayer.SpawnRing]
 	var horde_settings: HordeLayer.Settings
 	var horde_kinds: Dictionary[int, PackedByteArray]
+	var canopies: bool
+	var cursor: Vector3 # Canopy reveal: x, y in world px, z = radius (0 = none).
 
 
 func _ready() -> void:
@@ -749,6 +774,8 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	tick.spawn_at = spawn_at
 	tick.kill_all = _kill_all_requested
 	_kill_all_requested = false
+	tick.canopies = canopies
+	tick.cursor = Vector3(probe_at.x, probe_at.y, canopy_cursor_radius if probing else 0.0)
 	if pixel_horde:
 		tick.horde_settings = horde_settings()
 		tick.horde_kinds = _horde_kind_uploads
@@ -905,6 +932,33 @@ func debug_deco(area: Rect2i) -> PackedByteArray:
 
 
 # One byte per pixel of an r8 world image in [param area], row by row (sync readback).
+## Share of the pixels in [param area] under a tree crown (whose trunk still stands), only
+## counting pixels of [param biome] when it is 0 or more (sync readback: tests and playtests only).
+func debug_canopy_share(area: Rect2i, biome: int = -1) -> float:
+	var crowns: PackedInt32Array = _rd.texture_get_data(_canopy_tex, 0).to_int32_array()
+	var cells: PackedInt32Array = _rd.texture_get_data(_world_tex, 0).to_int32_array()
+	var biomes: PackedByteArray = _rd.texture_get_data(_biome_tex, 0)
+	var clipped: Rect2i = area.intersection(Rect2i(0, 0, world_size, world_size))
+	var counted: int = 0
+	var covered: int = 0
+	for y: int in range(clipped.position.y, clipped.end.y):
+		for x: int in range(clipped.position.x, clipped.end.x):
+			var i: int = y * world_size + x
+			if biome >= 0 and biomes[i] != biome:
+				continue
+			counted += 1
+			var crown: int = crowns[i]
+			if crown == 0:
+				continue
+			# Offset to the trunk pixel: bits 1-4 dx + 7, 5-8 dy + 7 (canopy.glsl make_crown).
+			var trunk: Vector2i = Vector2i(x + ((crown >> 1) & 15) - 7, y + ((crown >> 5) & 15) - 7)
+			trunk = trunk.clamp(Vector2i.ZERO, Vector2i(world_size - 1, world_size - 1))
+			var trunk_m: int = cells[trunk.y * world_size + trunk.x] & 0xFF
+			if trunk_m == PixelMaterial.WOOD or trunk_m == PixelMaterial.FIRE:
+				covered += 1
+	return covered / float(counted) if counted > 0 else 0.0
+
+
 func _debug_bytes(texture: RID, area: Rect2i) -> PackedByteArray:
 	var data: PackedByteArray = _rd.texture_get_data(texture, 0)
 	var clipped: Rect2i = area.intersection(Rect2i(0, 0, world_size, world_size))
@@ -1674,6 +1728,12 @@ func _init_gpu() -> void:
 	var bare: PackedByteArray = PackedByteArray()
 	bare.resize(world_size * world_size)
 	_deco_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8_UINT, storage, bare)
+	var clearable: int = storage | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
+	_canopy_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, clearable, PackedByteArray())
+	_reveal_tex = _make_texture(ceili(world_size / float(CANOPY_REVEAL_CELL)), RenderingDevice.DATA_FORMAT_R8_UINT,
+		clearable, PackedByteArray())
+	for blank: RID in [_canopy_tex, _reveal_tex]:
+		_rd.texture_clear(blank, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	# Until the game loads a wave's variants, slots 0-3 hold the plain kinds (the perf scene's
 	# auto-respawn uses 0 and 1).
 	for kind: int in EnemyCatalog.count():
@@ -1738,6 +1798,11 @@ func _init_gpu() -> void:
 	_p_light = _rd.compute_pipeline_create(light_shader)
 	_set_light = _make_set(light_shader, [_image(0, _world_tex), _image(1, _height_tex), _image(2, _color_tex),
 		_image(3, _lit_tex), _image(4, _light_map_a)])
+	var canopy_shader: RID = _make_shader(SHADER_CANOPY)
+	_p_canopy = _rd.compute_pipeline_create(canopy_shader)
+	_set_canopy = _make_set(canopy_shader, [_image(0, _world_tex), _image(1, _color_tex), _image(2, _canopy_tex),
+		_image(3, _reveal_tex), _image(4, _vis_tex), _image(5, _memory_tex), _image(6, _biome_tex),
+		_buffer(7, _biome_table_buf)])
 	var light_map_shader: RID = _make_shader(SHADER_LIGHT_MAP)
 	_p_light_map = _rd.compute_pipeline_create(light_map_shader)
 	_set_light_map = _make_set(light_map_shader, [_image(0, _world_tex), _image(1, _color_tex),
@@ -1942,6 +2007,9 @@ func _gpu_frame(tick: TickInput) -> void:
 		var side: int = ceili((op.z * 2 + 1) / 8.0)
 		_dispatch(list, _p_paint, _set_paint,
 			_push([ws, ws, op.x, op.y, op.z, op.w, _frame]), side, side)
+	# Tree crowns follow the trunks: rebuilt after the map is made, loaded or painted.
+	if tick.regenerate or tick.world_load.size() == 4 or not tick.paint_ops.is_empty():
+		_dispatch(list, _p_canopy, _set_canopy, _canopy_push(tick, CANOPY_BUILD), world_groups, world_groups)
 	if tick.occupancy_dirty and tick.turrets > 0:
 		_dispatch(list, _p_occupancy, _set_occupancy, _push([ws, ws, tick.turrets, 0]), tick.turrets, 1)
 	_dispatch_sim(list, tick)
@@ -1987,6 +2055,13 @@ func _gpu_frame(tick: TickInput) -> void:
 	if tick.bullets:
 		_dispatch(list, _p_bullets, _set_bullets, _push([ws, ws, bins, bin_px, bin_cap, _frame, tick.dt, int(tick.view_only), int(tick.horde)]),
 			ceili(BULLET_SLOTS / 64.0), 1)
+	# Tree crowns over everything drawn so far, see-through round enemies and buildings.
+	if time_passes:
+		list = _split_list(list, TIMESTAMP_CANOPY)
+	if tick.canopies:
+		var reveal_groups: int = ceili(ceili(ws / float(CANOPY_REVEAL_CELL)) / 8.0)
+		_dispatch(list, _p_canopy, _set_canopy, _canopy_push(tick, CANOPY_REVEAL), reveal_groups, reveal_groups)
+		_dispatch(list, _p_canopy, _set_canopy, _canopy_push(tick, CANOPY_DRAW), world_groups, world_groups)
 	if time_passes:
 		list = _split_list(list, TIMESTAMP_LIGHT)
 	# Light the finished picture (or copy it through when lighting is off). First the light map:
@@ -2006,7 +2081,7 @@ func _gpu_frame(tick: TickInput) -> void:
 		ambient_light.r, ambient_light.g, ambient_light.b, 0.0,
 		light_relief, rock_height, shadow_strength, occlusion_strength,
 		building_glow.r, building_glow.g, building_glow.b, building_glow.a,
-		fire_strength, float(LIGHT_MAP_CELL), 0.0, 0.0,
+		fire_strength, float(LIGHT_MAP_CELL), tick.time, cloud_shadows,
 		core_glow.r, core_glow.g, core_glow.b, 0.0]), world_groups, world_groups)
 	if not tick.view_only:
 		# Transmitters pick up after the turrets pass has applied this tick's deliveries (the perf
@@ -2043,6 +2118,12 @@ func _gpu_frame(tick: TickInput) -> void:
 	if tick.read_ammo and tick.turrets > 0:
 		_rd.buffer_get_data_async(_turrets_buf, _on_ammo_read.bind(tick.id), 0, tick.turrets * TURRET_BYTES)
 		_rd.buffer_get_data_async(_status_buf, _on_status_read.bind(_frame), 0, tick.turrets * 8)
+
+
+# canopy.glsl's push constants for [param mode] (its Params block: 12 values).
+func _canopy_push(tick: TickInput, mode: int) -> PackedByteArray:
+	return _push([world_size, world_size, mode, _frame, tick.cursor.x, tick.cursor.y, tick.cursor.z,
+		int(int(tick.preview.w) != 0), int(hide_unexplored), tick.time, int(lighting), 0])
 
 
 # The simulation passes of a tick: material sim and flow field (skipped while paused), and
@@ -2326,14 +2407,15 @@ func _report_gpu_time() -> void:
 			start_ns = _rd.get_captured_timestamp_gpu_time(i)
 		elif timestamp_name == TIMESTAMP_END:
 			end_ns = _rd.get_captured_timestamp_gpu_time(i)
-		elif timestamp_name in [TIMESTAMP_TURRETS, TIMESTAMP_BULLETS, TIMESTAMP_LIGHT, TIMESTAMP_HORDE, TIMESTAMP_HORDE_END]:
+		elif timestamp_name in [TIMESTAMP_TURRETS, TIMESTAMP_BULLETS, TIMESTAMP_LIGHT, TIMESTAMP_HORDE, TIMESTAMP_HORDE_END, TIMESTAMP_CANOPY]:
 			marks[timestamp_name] = _rd.get_captured_timestamp_gpu_time(i)
 	if marks.has(TIMESTAMP_HORDE) and marks.has(TIMESTAMP_HORDE_END):
 		_set_pass_ms.call_deferred({"horde": (marks[TIMESTAMP_HORDE_END] - marks[TIMESTAMP_HORDE]) / 1.0e6} as Dictionary[String, float])
-	if marks.has(TIMESTAMP_TURRETS) and marks.has(TIMESTAMP_BULLETS) and marks.has(TIMESTAMP_LIGHT):
+	if marks.has(TIMESTAMP_TURRETS) and marks.has(TIMESTAMP_BULLETS) and marks.has(TIMESTAMP_CANOPY) and marks.has(TIMESTAMP_LIGHT):
 		_set_pass_ms.call_deferred({
 			"turrets": (marks[TIMESTAMP_BULLETS] - marks[TIMESTAMP_TURRETS]) / 1.0e6,
-			"bullets": (marks[TIMESTAMP_LIGHT] - marks[TIMESTAMP_BULLETS]) / 1.0e6,
+			"bullets": (marks[TIMESTAMP_CANOPY] - marks[TIMESTAMP_BULLETS]) / 1.0e6,
+			"canopy": (marks[TIMESTAMP_LIGHT] - marks[TIMESTAMP_CANOPY]) / 1.0e6,
 		} as Dictionary[String, float])
 	if start_ns >= 0 and end_ns >= start_ns:
 		gpu_time_measured.emit.call_deferred((end_ns - start_ns) / 1.0e6)
@@ -2351,7 +2433,7 @@ func _free_gpu() -> void:
 			_dig_cost_tex, _dig_dist_a, _dig_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
 			_xp_gain_buf, _blasts_buf, _debris_buf, _bullets_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
 			_occupancy_tex, _building_damage_buf, _status_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf,
-			_regions_buf, _sites_buf, _biome_table_buf, _biome_tex, _deco_tex]:
+			_regions_buf, _sites_buf, _biome_table_buf, _biome_tex, _deco_tex, _canopy_tex, _reveal_tex]:
 		if rid.is_valid():
 			_rd.free_rid(rid)
 	_shaders.clear()
