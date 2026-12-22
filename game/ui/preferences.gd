@@ -4,12 +4,15 @@ extends Node
 ## `Preferences`): the window (mode and resolution), the interface size and which resources the
 ## HUD shows (pins, by resource name so they survive id changes). Saved as a ConfigFile in
 ## user://. Anything missing or unknown in the file falls back to the default, so a file from an
-## older or newer build never breaks the game.
+## older or newer build never breaks the game. Also the core's color (user, 2026-12-21: the player
+## picks it).
 
 ## The display changed (the window was resized or switched mode).
 signal display_changed
 ## The interface size or the HUD's pins changed.
 signal hud_changed
+## The player picked a new core color.
+signal core_color_changed(color: Color)
 
 enum WindowMode { WINDOWED, FULLSCREEN }
 const WINDOW_MODE_NAMES: PackedStringArray = ["Windowed", "Fullscreen"]
@@ -27,6 +30,8 @@ const HUD: String = "hud"
 const UI_SCALES: Array[float] = [0.75, 0.9, 1.0, 1.1, 1.25, 1.5]
 ## Resources the HUD shows until the player picks (by name).
 const DEFAULT_PINS: PackedStringArray = ["Rubble", "Ore", "Power", "Essence"]
+## The core's color until the player picks one: the cyan it always had.
+const DEFAULT_CORE_COLOR: Color = Color(0.3, 0.9, 1.0)
 
 var window_mode: WindowMode = WindowMode.WINDOWED
 var resolution: Vector2i = DEFAULT_RESOLUTION
@@ -35,6 +40,8 @@ var pins: PackedStringArray = DEFAULT_PINS.duplicate()
 ## The quickbar's tools by name, a PackedStringArray per row (see QuickbarLayout); empty: the
 ## default layout.
 var quickbar: Array = []
+## The core's color (opaque).
+var core_color: Color = DEFAULT_CORE_COLOR
 var _path: String = PATH
 
 
@@ -59,6 +66,8 @@ func load_from(path: String) -> void:
 	pins = pinned if pinned is PackedStringArray else DEFAULT_PINS.duplicate()
 	var bar: Variant = file.get_value(HUD, "quickbar", [])
 	quickbar = bar if bar is Array else []
+	var core: Variant = file.get_value(DISPLAY, "core_color", DEFAULT_CORE_COLOR)
+	core_color = opaque(core) if core is Color else DEFAULT_CORE_COLOR
 
 
 ## Writes the settings to the file they were loaded from.
@@ -70,6 +79,7 @@ func save() -> void:
 	file.set_value(HUD, "ui_scale", ui_scale)
 	file.set_value(HUD, "pins", pins)
 	file.set_value(HUD, "quickbar", quickbar)
+	file.set_value(DISPLAY, "core_color", core_color)
 	file.save(_path)
 
 
@@ -107,6 +117,20 @@ func set_pinned(resource: int, on: bool) -> void:
 		pins.remove_at(pins.find(resource_name))
 	save()
 	hud_changed.emit()
+
+
+## Sets the core's color (made opaque) and tells whoever shows the core; saves it unless
+## [param keep] is false (while the player drags in the picker: [method save] when it closes).
+func set_core_color(color: Color, keep: bool = true) -> void:
+	core_color = opaque(color)
+	if keep:
+		save()
+	core_color_changed.emit(core_color)
+
+
+## [param color] with full alpha: the core is never see-through.
+static func opaque(color: Color) -> Color:
+	return Color(color.r, color.g, color.b, 1.0)
 
 
 ## Keeps the quickbar's layout ([method QuickbarLayout.to_names]) and saves.

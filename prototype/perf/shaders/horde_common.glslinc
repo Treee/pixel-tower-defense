@@ -38,9 +38,21 @@ struct HordeKind {
 // Flyers (phase E): their own field (horde.glsl fly_dist, only rock blocks it), over walls and
 // buildings, seen in the air (fog bit 1) and drawn as flyers; the Sprayer can't reach them.
 #define HK_FLYER 6u
-bool hflyer(uint cell) { return hkind_of(cell) == HK_FLYER; }
 
-// Ground statuses (phase C; user, 2026-12-21: statuses stay on the ground). Two words per pixel,
+// Layers (user, 2026-12-21): the cells, damage and statuses hold one map-sized slice per layer, so
+// stacks in different layers pass over and under each other. Ground: walkers and surfaced diggers.
+// Air: flyers, over walkers, walls and buildings. Underground: diggers tunnelling hidden under
+// everything until they surface near the player's buildings (horde.glsl MODE_SURFACE); nothing
+// hits them down there. A pixel's slot in layer L is L * width * height + its index.
+#define HORDE_LAYERS 3u
+#define HL_GROUND 0u
+#define HL_AIR 1u
+#define HL_UNDER 2u
+// The layer a kind spawns in: flyers in the air, diggers underground, the rest on the ground.
+uint hspawn_layer(uint kind) { return kind == HK_FLYER ? HL_AIR : (kind == HK_DIGGER ? HL_UNDER : HL_GROUND); }
+
+// Ground statuses (phase C; user, 2026-12-21: statuses stay on the ground). Two words per pixel
+// and layer (a hit on a flock marks the air there, not the ground under it),
 // HORDE_STATUS_WORDS: a hit gives its status to the pixel it lands on and the timer runs down
 // there (the damage pass); every stack standing on it takes the effect. Status k (ST_* in
 // common.glslinc) is byte k % 4 of word k / 4, in ticks (8 bits: up to 4.25 s at 60 ticks).
@@ -61,11 +73,16 @@ uint hstatus_ticks_for(float seconds, float dt) {
 	return uint(clamp(ceil(seconds / max(dt, 1e-4)), 1.0, 255.0));
 }
 
-// Targeting bins (HORDE_BIN px a side, filled by the apply pass): words [0, bins²) hold the
-// enemies in each bin, words [bins², 2 bins²) its front pixel: the stack closest to the core,
-// as (0xFFFFFF - distance) << 8 | the pixel's place in the bin (y * 16 + x); 0 = empty.
+// Targeting bins (HORDE_BIN px a side, filled by the apply pass), one set per layer from
+// horde_bins_base: words [0, bins²) hold the enemies in each bin, words [bins², 2 bins²) its front
+// pixel: the stack closest to the core, as (0xFFFFFF - distance) << 8 | the pixel's place in the
+// bin (y * 16 + x); 0 = empty.
 #define HORDE_BIN 16u
 uint horde_bins_side(ivec2 size) { return (uint(size.x) + HORDE_BIN - 1u) / HORDE_BIN; }
+uint horde_bins_base(ivec2 size, uint layer) {
+	uint side = horde_bins_side(size);
+	return layer * side * side * 2u;
+}
 uint horde_front_key(float dist, uvec2 local) {
 	uint d = uint(clamp(dist, 0.0, 16777214.0));
 	return ((0xFFFFFFu - d) << 8u) | (local.y * HORDE_BIN + local.x);

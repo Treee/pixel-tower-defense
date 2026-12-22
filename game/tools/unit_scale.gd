@@ -163,7 +163,7 @@ func _draw_core_area(center: Vector2) -> void:
 	draw_arc(center, collect, 0.0, TAU, 96, Color(0.4, 0.6, 0.7), -1.0)
 	_dashed_circle(center, sight, SIGHT_COLOR)
 	draw_arc(center, _buildings.link_range, 0.0, TAU, 96, Color(BuildingCatalog.COLORS[BuildingCatalog.TRANSMITTER], 0.6), -1.0)
-	draw_circle(center, core_radius, Color(0.3, 0.9, 1.0))
+	draw_circle(center, core_radius, Preferences.core_color)
 	_text(center + Vector2(-hollow, hollow + 6.0), "hollow r %d · collect r %d · link r %d · sight r %d · core r %d" % [hollow, collect, _buildings.link_range, sight, core_radius], NOTE_COLOR)
 
 

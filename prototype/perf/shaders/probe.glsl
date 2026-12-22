@@ -41,9 +41,10 @@ layout(set = 0, binding = 5, std430) restrict readonly buffer AgentStatus {
 	uint agent_status[];
 };
 
-// The pixel horde (horde.glsl): a cell per pixel (count bits 0-7) and HORDE_STATUS_WORDS ground
-// status words per pixel (status k = byte k % 4 of word k / 4). Read only when p.horde is 1
-// (otherwise tiny stand-ins are bound).
+// The pixel horde (horde.glsl): a cell per pixel and layer (count bits 0-7; ground slice, then the
+// air, then underground: HL_* in horde_common.glslinc) and HORDE_STATUS_WORDS status words per
+// cell (status k = byte k % 4 of word k / 4). Read only when p.horde is 1 (otherwise tiny stand-ins
+// are bound). Hidden diggers underground are never found.
 layout(set = 0, binding = 6, std430) restrict readonly buffer HordeCells { uint horde_cells[]; };
 layout(set = 0, binding = 7, std430) restrict readonly buffer HordeStatus { uint horde_status[]; };
 const uint PROBE_HORDE_STATUS_WORDS = 2u;
@@ -90,29 +91,33 @@ void find_stack(uint r) {
 	}
 	ivec2 center = ivec2(floor(p.at));
 	float best = float(r) + 1.0;
-	for (int y = -int(r); y <= int(r); y++) {
-		for (int x = -int(r); x <= int(r); x++) {
-			ivec2 c = center + ivec2(x, y);
-			if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, p.size))) {
-				continue;
+	uint layer_size = uint(p.size.x * p.size.y);
+	// The air first: a flock over a ground stream wins a tie.
+	for (uint l = 2u; l-- > 0u;) {
+		for (int y = -int(r); y <= int(r); y++) {
+			for (int x = -int(r); x <= int(r); x++) {
+				ivec2 c = center + ivec2(x, y);
+				if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, p.size))) {
+					continue;
+				}
+				uint index = l * layer_size + uint(c.y * p.size.x + c.x);
+				uint cell = horde_cells[index];
+				float d = distance(vec2(c) + 0.5, p.at);
+				// The air is seen by fog bit 1, the ground by bit 0.
+				uint seen_bit = l == 1u ? 2u : 1u;
+				if ((cell & 0xFFu) == 0u || d >= best || (imageLoad(vis, c).r & seen_bit) == 0u) {
+					continue;
+				}
+				best = d;
+				uint bits = 0u;
+				for (uint k = 0u; k < ST_COUNT; k++) {
+					uint w = horde_status[index * PROBE_HORDE_STATUS_WORDS + k / 4u];
+					bits |= ((w >> ((k % 4u) * 8u)) & 0xFFu) > 0u ? 1u << k : 0u;
+				}
+				words[23] = cell;
+				words[24] = uint(c.x) | (uint(c.y) << 16);
+				words[25] = bits;
 			}
-			uint index = uint(c.y * p.size.x + c.x);
-			uint cell = horde_cells[index];
-			float d = distance(vec2(c) + 0.5, p.at);
-			// Flyers (horde kind 6) are seen in the air (fog bit 1), the rest on the ground.
-			uint seen_bit = ((cell >> 8u) & 0xFu) == 6u ? 2u : 1u;
-			if ((cell & 0xFFu) == 0u || d >= best || (imageLoad(vis, c).r & seen_bit) == 0u) {
-				continue;
-			}
-			best = d;
-			uint bits = 0u;
-			for (uint k = 0u; k < ST_COUNT; k++) {
-				uint w = horde_status[index * PROBE_HORDE_STATUS_WORDS + k / 4u];
-				bits |= ((w >> ((k % 4u) * 8u)) & 0xFFu) > 0u ? 1u << k : 0u;
-			}
-			words[23] = cell;
-			words[24] = uint(c.x) | (uint(c.y) << 16);
-			words[25] = bits;
 		}
 	}
 }

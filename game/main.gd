@@ -139,6 +139,9 @@ func _ready() -> void:
 	gpu_world.tick_stats.connect(_on_tick_stats)
 	day_cycle.light_changed.connect(gpu_world.set_light)
 	day_cycle.light_changed.connect(_on_light_changed)
+	# The core in the player's color (Settings); changes show at once.
+	gpu_world.core_color = Preferences.core_color
+	Preferences.core_color_changed.connect(func(color: Color) -> void: gpu_world.core_color = color)
 	debug_panel.setting_changed.connect(_on_debug_setting)
 	debug_panel.cheat_pressed.connect(_on_debug_cheat)
 	debug_panel.map_tools.new_map_requested.connect(_on_new_map)

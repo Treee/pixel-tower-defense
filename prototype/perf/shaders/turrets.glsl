@@ -429,75 +429,89 @@ const uint SPRAY_PUSH_TICKS = 15u;
 const float SHOCK_SCALE = 4.0;
 const uint SHOCK_TICKS = 15u;
 
-bool horde_visible(ivec2 q) {
-	return (imageLoad(vis, clamp(q, ivec2(0), p.world_size - 1)).r & 1u) != 0u;
+// Turret [param t] reaches [param layer] at all: the ground always (every turret kind hits ground
+// stacks, phase B, whatever its whitelist), the air with the whitelist's flyer bit (the Sprayer
+// can't), never underground.
+bool horde_reaches(Turret t, uint layer) {
+	return layer == HL_GROUND || (layer == HL_AIR && ((t.whitelist >> 3u) & 1u) != 0u);
 }
 
-// Turret [param t] may shoot the stack on pixel [param q]: seen (flyers in the air, fog bit 1,
-// the rest on the ground) and, for flyers, on its whitelist (the Sprayer can't reach the air).
-// Ground stacks ignore the whitelist: every turret kind hits them (phase B).
-bool horde_can_hit(Turret t, ivec2 q) {
-	if (hflyer(horde_cell_at(q))) {
-		return ((t.whitelist >> 3u) & 1u) != 0u
-			&& (imageLoad(vis, clamp(q, ivec2(0), p.world_size - 1)).r & 2u) != 0u;
+// Turret [param t] may shoot the stack on pixel [param q] of [param layer]: a layer it reaches,
+// and seen there (the air by fog bit 1, the ground by bit 0).
+bool horde_can_hit(Turret t, ivec2 q, uint layer) {
+	if (!horde_reaches(t, layer)) {
+		return false;
 	}
-	return horde_visible(q);
+	uint seen = imageLoad(vis, clamp(q, ivec2(0), p.world_size - 1)).r;
+	return (seen & (layer == HL_AIR ? 2u : 1u)) != 0u;
 }
 
 // The closest horde front in reach of turret [param t]: each bin's front stack (the one nearest
 // the core) is a candidate, checked like an agent (range at its tier, seen, in sight). Only
 // candidates closer than [param best_dist] count. True when one was found: [param at] is that
-// pixel's center, [param factor] its high-ground factor, [param best_dist] its squared distance.
+// pixel's center, [param layer] its layer (ground or air), [param factor] its high-ground factor,
+// [param best_dist] its squared distance.
 bool find_horde(Turret t, float reach, float own_h, bool needs_sight, inout float best_dist,
-		inout int sight_checks, out vec2 at, out float factor) {
+		inout int sight_checks, out vec2 at, out uint layer, out float factor) {
 	bool found = false;
 	at = vec2(0.0);
+	layer = HL_GROUND;
 	factor = 1.0;
 	uint side = horde_bins_side(p.world_size);
 	ivec2 lo = clamp(ivec2(t.pos - reach) / int(HORDE_BIN), ivec2(0), ivec2(int(side) - 1));
 	ivec2 hi = clamp(ivec2(t.pos + reach) / int(HORDE_BIN), ivec2(0), ivec2(int(side) - 1));
-	for (int by = lo.y; by <= hi.y; by++) {
-		for (int bx = lo.x; bx <= hi.x; bx++) {
-			vec2 front;
-			if (horde_bin(uint(by) * side + uint(bx), side, front) == 0u) {
-				continue;
-			}
-			vec2 d = front - t.pos;
-			float dist_sq = dot(d, d);
-			if (dist_sq >= best_dist || dist_sq > reach * reach || !horde_can_hit(t, ivec2(front))) {
-				continue;
-			}
-			float f = high_ground_factor(own_h, height_at(ivec2(front)));
-			if (dist_sq > t.range * t.range * f * f) {
-				continue;
-			}
-			if (needs_sight) {
-				if (sight_checks >= MAX_SIGHT_CHECKS) {
+	for (uint l = HL_GROUND; l <= HL_AIR; l++) {
+		if (!horde_reaches(t, l)) {
+			continue;
+		}
+		for (int by = lo.y; by <= hi.y; by++) {
+			for (int bx = lo.x; bx <= hi.x; bx++) {
+				vec2 front;
+				if (horde_bin(l, uint(by) * side + uint(bx), side, front) == 0u) {
 					continue;
 				}
-				sight_checks++;
-				if (!can_see(t.pos, front, hflyer(horde_cell_at(ivec2(front))) ? FLYER_HEIGHT : TARGET_HEIGHT)) {
+				vec2 d = front - t.pos;
+				float dist_sq = dot(d, d);
+				if (dist_sq >= best_dist || dist_sq > reach * reach || !horde_can_hit(t, ivec2(front), l)) {
 					continue;
 				}
+				float f = high_ground_factor(own_h, height_at(ivec2(front)));
+				if (dist_sq > t.range * t.range * f * f) {
+					continue;
+				}
+				if (needs_sight) {
+					if (sight_checks >= MAX_SIGHT_CHECKS) {
+						continue;
+					}
+					sight_checks++;
+					if (!can_see(t.pos, front, l == HL_AIR ? FLYER_HEIGHT : TARGET_HEIGHT)) {
+						continue;
+					}
+				}
+				found = true;
+				at = front;
+				layer = l;
+				factor = f;
+				best_dist = dist_sq;
 			}
-			found = true;
-			at = front;
-			factor = f;
-			best_dist = dist_sq;
 		}
 	}
 	return found;
 }
 
-// True when any horde bin within [param reach] of [param at] holds enemies.
+// True when any horde bin within [param reach] of [param at] holds enemies, on the ground or in
+// the air.
 bool horde_near(vec2 at, float reach) {
 	uint side = horde_bins_side(p.world_size);
 	ivec2 lo = clamp(ivec2(at - reach) / int(HORDE_BIN), ivec2(0), ivec2(int(side) - 1));
 	ivec2 hi = clamp(ivec2(at + reach) / int(HORDE_BIN), ivec2(0), ivec2(int(side) - 1));
-	for (int by = lo.y; by <= hi.y; by++) {
-		for (int bx = lo.x; bx <= hi.x; bx++) {
-			if (horde_bins[uint(by) * side + uint(bx)] > 0u) {
-				return true;
+	for (uint l = HL_GROUND; l <= HL_AIR; l++) {
+		uint base = horde_bins_base(p.world_size, l);
+		for (int by = lo.y; by <= hi.y; by++) {
+			for (int bx = lo.x; bx <= hi.x; bx++) {
+				if (horde_bins[base + uint(by) * side + uint(bx)] > 0u) {
+					return true;
+				}
 			}
 		}
 	}
@@ -505,8 +519,10 @@ bool horde_near(vec2 at, float reach) {
 }
 
 // The Drill's beam from [param from] to [param to] hits every stack on its line (pierce), the
-// top enemy of each. Returns the XP it earns.
-float horde_beam(vec2 from, vec2 to, float damage) {
+// top enemy of each, on the ground and, when turret [param t] reaches it, in the air. Returns the
+// XP it earns.
+float horde_beam(Turret t, vec2 from, vec2 to, float damage) {
+	bool air = horde_reaches(t, HL_AIR);
 	float xp = 0.0;
 	int steps = int(distance(from, to));
 	vec2 dir = normalize(to - from + vec2(1e-5));
@@ -514,7 +530,10 @@ float horde_beam(vec2 from, vec2 to, float damage) {
 	for (int s = 1; s <= steps; s++) {
 		ivec2 q = ivec2(from + dir * float(s));
 		if (q != last) {
-			xp += horde_hit(q, damage, DT_PIERCE, false);
+			xp += horde_hit(q, HL_GROUND, damage, DT_PIERCE, false);
+			if (air) {
+				xp += horde_hit(q, HL_AIR, damage, DT_PIERCE, false);
+			}
 			last = q;
 		}
 	}
@@ -774,14 +793,16 @@ void main() {
 		if ((p.flags & TF_HORDE) != 0u && horde_near(t.pos, t.range)) {
 			int r = int(t.range);
 			ivec2 pc = ivec2(t.pos);
-			for (int y = -r; y <= r; y++) {
-				for (int x = -r; x <= r; x++) {
-					ivec2 q = pc + ivec2(x, y);
-					if (x * x + y * y > r * r || count_of(horde_cell_at(q)) == 0u || !horde_can_hit(t, q)) {
-						continue;
+			for (uint l = HL_GROUND; l <= HL_AIR; l++) {
+				for (int y = -r; y <= r; y++) {
+					for (int x = -r; x <= r; x++) {
+						ivec2 q = pc + ivec2(x, y);
+						if (x * x + y * y > r * r || count_of(horde_cell_at(q, l)) == 0u || !horde_can_hit(t, q, l)) {
+							continue;
+						}
+						t.xp += horde_hit(q, l, T_DAMAGE[T_PULSE] * damage_scale, DT_AREA, true);
+						hits++;
 					}
-					t.xp += horde_hit(q, T_DAMAGE[T_PULSE] * damage_scale, DT_AREA, true);
-					hits++;
 				}
 			}
 		}
@@ -841,10 +862,11 @@ void main() {
 	// only when no agent is in reach). A Drill holding the horde stays on it.
 	bool on_horde = false;
 	vec2 horde_at = vec2(0.0);
+	uint horde_layer = HL_GROUND;
 	if ((p.flags & TF_HORDE) != 0u && (t.mode == 0u || best == 0xFFFFFFFFu || t.target == HORDE_TARGET)) {
 		float horde_dist = best == 0xFFFFFFFFu || t.target == HORDE_TARGET ? 1e30 : best_dist;
 		float horde_factor;
-		on_horde = find_horde(t, reach, own_h, needs_sight, horde_dist, sight_checks, horde_at, horde_factor);
+		on_horde = find_horde(t, reach, own_h, needs_sight, horde_dist, sight_checks, horde_at, horde_layer, horde_factor);
 		if (on_horde) {
 			best_factor = horde_factor;
 		}
@@ -864,7 +886,7 @@ void main() {
 		return;
 	}
 	vec2 target = on_horde ? horde_at : agents[best].pos;
-	float lift = on_horde ? (hflyer(horde_cell_at(ivec2(horde_at))) ? FLYER_HEIGHT : TARGET_HEIGHT) : target_lift(agents[best]);
+	float lift = on_horde ? (horde_layer == HL_AIR ? FLYER_HEIGHT : TARGET_HEIGHT) : target_lift(agents[best]);
 	t.timer = cooldown * (0.9 + 0.2 * rand01(h));
 	t.ammo -= 1.0;
 	spend_element(t);
@@ -877,7 +899,7 @@ void main() {
 				: fire_bullet(idx, t.pos, best, amount, t.range * best_factor, h);
 			plot(ivec2(t.pos + d * 3.0), vec3(1.0, 0.95, 0.6)); // Muzzle flash.
 		} else {
-			t.xp += on_horde ? horde_hit(ivec2(horde_at), amount, DT_BLUDGEON, false) : hit(best, amount, DT_BLUDGEON, best_hp);
+			t.xp += on_horde ? horde_hit(ivec2(horde_at), horde_layer, amount, DT_BLUDGEON, false) : hit(best, amount, DT_BLUDGEON, best_hp);
 			draw_line(t.pos, target, vec3(1.0, 0.95, 0.6));
 		}
 	} else if (t.kind == T_RAIL) {
@@ -917,7 +939,7 @@ void main() {
 			}
 		}
 		if ((p.flags & TF_HORDE) != 0u) {
-			t.xp += horde_beam(t.pos, end, pulse);
+			t.xp += horde_beam(t, t.pos, end, pulse);
 		}
 		draw_line(t.pos, end, mix(vec3(0.3, 0.75, 1.0), vec3(1.0, 1.0, 0.85), held)); // Whiter as it ramps.
 	} else if (t.kind == T_FLAME) {
@@ -976,14 +998,14 @@ void main() {
 				for (int s = -half_w; s <= half_w; s++) {
 					vec2 at = t.pos + aim * float(r) + across * float(s);
 					ivec2 q = ivec2(at);
-					if (count_of(horde_cell_at(q)) == 0u || !horde_can_hit(t, q)) {
+					if (count_of(horde_cell_at(q, HL_GROUND)) == 0u || !horde_can_hit(t, q, HL_GROUND)) {
 						continue;
 					}
-					t.xp += horde_hit(q, damage, DT_AREA, true);
+					t.xp += horde_hit(q, HL_GROUND, damage, DT_AREA, true);
 					n_hit++;
 					if (!flames) {
-						horde_wet(q, SPRAY_WET_SECONDS);
-						horde_push(q, vec2(q) + 0.5 - t.pos, false, SPRAY_PUSH_TICKS);
+						horde_wet(q, HL_GROUND, SPRAY_WET_SECONDS);
+						horde_push(q, HL_GROUND, vec2(q) + 0.5 - t.pos, false, SPRAY_PUSH_TICKS);
 					}
 					uint hq = hash3(idx, p.frame, uint(r * 64 + s + 32) + 9001u);
 					if (rand01(hq) < HORDE_SPRAY_GROUND) {
@@ -1043,7 +1065,7 @@ void main() {
 			for (int y = -sr; y <= sr; y++) {
 				for (int x = -sr; x <= sr; x++) {
 					if (x * x + y * y <= sr * sr && (x != 0 || y != 0)) {
-						horde_push(g0 + ivec2(x, y), vec2(x, y), true, SHOCK_TICKS);
+						horde_push(g0 + ivec2(x, y), HL_GROUND, vec2(x, y), true, SHOCK_TICKS);
 					}
 				}
 			}

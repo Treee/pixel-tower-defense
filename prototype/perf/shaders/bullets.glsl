@@ -143,6 +143,7 @@ void main() {
 	// The first horde stack on the way (before any rock): where along the path, and the pixel.
 	float horde_t = 2.0;
 	ivec2 horde_at = ivec2(0);
+	uint horde_layer = HL_GROUND;
 	int steps = int(ceil(distance(from, to)));
 	for (int s = 1; s <= steps; s++) {
 		float t = float(s) / float(steps);
@@ -163,12 +164,16 @@ void main() {
 		if (p.horde != 0u && horde_t > 1.0) {
 			// A stack on the path's pixel or beside it (about the agents' HIT_RADIUS plus a
 			// pixel body): a lone pixel moves while the bullet flies, so an exact hit is rare.
+			// Ground stacks first, then flyers (only the Riveter fires bullets, and it reaches both).
 			const ivec2 NEAR[5] = ivec2[5](ivec2(0), ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1));
-			for (int n = 0; n < 5 && horde_t > 1.0; n++) {
-				ivec2 q = g + NEAR[n];
-				if (inside(q) && count_of(horde_cell_at(q)) > 0u) {
-					horde_t = t;
-					horde_at = q;
+			for (uint l = HL_GROUND; l <= HL_AIR && horde_t > 1.0; l++) {
+				for (int n = 0; n < 5 && horde_t > 1.0; n++) {
+					ivec2 q = g + NEAR[n];
+					if (inside(q) && count_of(horde_cell_at(q, l)) > 0u) {
+						horde_t = t;
+						horde_at = q;
+						horde_layer = l;
+					}
 				}
 			}
 		}
@@ -207,7 +212,7 @@ void main() {
 	}
 	if (horde_t <= 1.0 && horde_t < best_t) {
 		shot_element = b.element;
-		float xp = horde_hit(horde_at, damage, DT_BLUDGEON, false);
+		float xp = horde_hit(horde_at, horde_layer, damage, DT_BLUDGEON, false);
 		atomicAdd(xp_gain[b.owner], uint(xp * 100.0));
 		plot(horde_at, vec3(1.0)); // Spark where it hit.
 		b.life = 0u;

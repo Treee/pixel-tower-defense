@@ -12,8 +12,11 @@ extends RefCounted
 ## kinds (kind = element id) with their own caps and colors; their kills set off the element's death
 ## effect by chance, frost stacks chill buildings (element_effects.glslinc). Diggers (kind 5) follow
 ## their own field, where rock and buildings cost little more than open ground, and dig through what
-## is in their way, faster the more of them are in the stack. Flyers (kind 6) share the cells but fly:
-## their own field (only rock blocks it), over walls and buildings, buzzing and clumping into flocks.
+## is in their way, faster the more of them are in the stack. Flyers (kind 6) fly: their own field
+## (only rock blocks it), over walls and buildings, buzzing and clumping into flocks.
+## Layers (user, 2026-12-21): the cells, damage and statuses hold one map-sized slice per layer
+## ([constant LAYERS]: ground, air, underground), so flyers pass over walkers. Diggers spawn
+## underground, tunnel hidden and out of reach, and surface near the player's buildings.
 
 const SHADER: RDShaderFile = preload("res://prototype/perf/shaders/horde.glsl")
 const MODE_SPAWN: int = 0
@@ -23,6 +26,12 @@ const MODE_APPLY: int = 3
 const MODE_RENDER: int = 4
 const MODE_DAMAGE: int = 5
 const MODE_SPAWN_AREA: int = 6
+const MODE_SURFACE: int = 7
+## Layers (HL_* in horde_common.glslinc): each holds a map-sized slice of cells, damage, statuses.
+const LAYERS: int = 3
+const LAYER_GROUND: int = 0
+const LAYER_AIR: int = 1
+const LAYER_UNDER: int = 2
 ## Counters per tick: alive, reached the core, spawned, killed.
 const STATS_WORDS: int = 4
 ## Spawn rings one tick takes at most (each has an open pixel counter after the counters); more
@@ -124,9 +133,9 @@ func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: R
 		return
 	_shader = _rd.shader_create_from_spirv(spirv)
 	_pipeline = _rd.compute_pipeline_create(_shader)
-	var pixels: int = _size * _size
-	var intent: RID = _zero_buffer(pixels * 4)
-	var accepted: RID = _zero_buffer(pixels * 4)
+	var cells_count: int = _size * _size * LAYERS
+	var intent: RID = _zero_buffer(cells_count * 4)
+	var accepted: RID = _zero_buffer(cells_count * 4)
 	_buffers.append_array([intent, accepted])
 	_set = _rd.uniform_set_create([
 		_image(0, world), _image(1, dist), _image(2, color), _image(3, height), _image(4, vis),
@@ -145,7 +154,7 @@ func init(world: RID, dist: RID, color: RID, height: RID, vis: RID, occupancy: R
 func make_buffers(rd: RenderingDevice, size: int) -> void:
 	_rd = rd
 	_size = size
-	var pixels: int = maxi(size * size, 4)
+	var pixels: int = maxi(size * size * LAYERS, 4)
 	_cells = _zero_buffer(pixels * 4)
 	_damage = _zero_buffer(pixels * 4)
 	_kinds = _zero_buffer(KINDS * KIND_BYTES)
@@ -188,21 +197,22 @@ func is_ready() -> bool:
 ## Render thread, outside a compute list: every stack gone (new map, kill all).
 func clear() -> void:
 	if is_ready():
-		_rd.buffer_clear(_cells, 0, _size * _size * 4)
-		_rd.buffer_clear(_damage, 0, _size * _size * 4)
-		_rd.buffer_clear(_status, 0, _size * _size * STATUS_WORDS * 4)
+		var cells_count: int = _size * _size * LAYERS
+		_rd.buffer_clear(_cells, 0, cells_count * 4)
+		_rd.buffer_clear(_damage, 0, cells_count * 4)
+		_rd.buffer_clear(_status, 0, cells_count * STATUS_WORDS * 4)
 
 
-## Debugging only (stalls the GPU): the ground status words of [param area] (clipped to the map),
-## STATUS_WORDS per pixel, row by row.
-func debug_status(area: Rect2i) -> PackedInt32Array:
+## Debugging only (stalls the GPU): the status words of [param area] (clipped to the map) in
+## [param layer], STATUS_WORDS per pixel, row by row.
+func debug_status(area: Rect2i, layer: int = LAYER_GROUND) -> PackedInt32Array:
 	var words: PackedInt32Array = PackedInt32Array()
 	var clipped: Rect2i = area.intersection(Rect2i(0, 0, _size, _size))
 	if not is_ready() or not clipped.has_area():
 		return words
 	var row_bytes: int = clipped.size.x * STATUS_WORDS * 4
 	for y: int in range(clipped.position.y, clipped.end.y):
-		var offset: int = (y * _size + clipped.position.x) * STATUS_WORDS * 4
+		var offset: int = (layer * _size * _size + y * _size + clipped.position.x) * STATUS_WORDS * 4
 		words.append_array(_rd.buffer_get_data(_status, offset, row_bytes).to_int32_array())
 	return words
 
@@ -276,7 +286,7 @@ func record(list: int, settings: Settings, flow_size: int, cell_px: int, frame: 
 	_rd.compute_list_bind_uniform_set(list, _set, 0)
 	if simulate:
 		# Last tick's hits become kills before anyone moves (the turrets aimed at these spots).
-		_dispatch(list, _with_mode(base, MODE_DAMAGE), groups, groups)
+		_dispatch(list, _with_mode(base, MODE_DAMAGE), groups, groups, LAYERS)
 		# Each ring counts the pixels open to its kind, then shares its enemies over them, one ring
 		# after another (rings of two kinds round one nest don't count each other's pixels).
 		for slot: int in mini(spawns.size(), MAX_SPAWN_RINGS):
@@ -293,7 +303,10 @@ func record(list: int, settings: Settings, flow_size: int, cell_px: int, frame: 
 				var side: int = ceili((ring.radius * 2.0 + 2.0) / 8.0)
 				_dispatch(list, push, side, side)
 		for mode: int in [MODE_PROPOSE, MODE_ACCEPT, MODE_APPLY]:
-			_dispatch(list, _with_mode(base, mode), groups, groups)
+			_dispatch(list, _with_mode(base, mode), groups, groups, LAYERS)
+		# Hidden diggers near the player's buildings come up onto the ground.
+		_dispatch(list, _with_mode(base, MODE_SURFACE), groups, groups)
+	# One pass draws every layer (the air on top).
 	_dispatch(list, _with_mode(base, MODE_RENDER), groups, groups)
 
 
@@ -306,7 +319,8 @@ func read_stats(done: Callable) -> void:
 				done.call(data.decode_u32(0), data.decode_u32(4), data.decode_u32(8), data.decode_u32(12)), 0, STATS_WORDS * 4)
 
 
-## Render thread, debugging only (stalls the GPU): every cell, one uint per pixel.
+## Render thread, debugging only (stalls the GPU): every cell, one uint per pixel, layer after
+## layer (ground, air, underground).
 func debug_cells() -> PackedInt32Array:
 	return _rd.buffer_get_data(_cells).to_int32_array() if is_ready() else PackedInt32Array()
 
@@ -323,10 +337,18 @@ func free_gpu() -> void:
 	_buffers.clear()
 
 
-## Words in the targeting bins buffer of a [param size] world: counts, then front pixels.
+## Words in the targeting bins buffer of a [param size] world: per layer, counts then front pixels.
 static func bin_words(size: int) -> int:
 	var side: int = ceili(size / float(BIN_PX))
-	return side * side * 2
+	return side * side * 2 * LAYERS
+
+
+## The layer horde kind [param kind] spawns in (hspawn_layer in horde_common.glslinc): flyers in
+## the air, diggers underground, the rest on the ground.
+static func spawn_layer(kind: int) -> int:
+	if kind == KIND_FLYER:
+		return LAYER_AIR
+	return LAYER_UNDER if kind == KIND_DIGGER else LAYER_GROUND
 
 
 ## The horde kind [param variant] comes as: a flyer, a digger, or its element (plain 0, FIRE 1 .. ACID 4).
@@ -439,9 +461,9 @@ static func ring_radius(inner: float, least: float, count: int, max_stack: int) 
 
 # --- Helpers -------------------------------------------------------------------
 
-func _dispatch(list: int, push: PackedByteArray, groups_x: int, groups_y: int) -> void:
+func _dispatch(list: int, push: PackedByteArray, groups_x: int, groups_y: int, groups_z: int = 1) -> void:
 	_rd.compute_list_set_push_constant(list, push, push.size())
-	_rd.compute_list_dispatch(list, groups_x, groups_y, 1)
+	_rd.compute_list_dispatch(list, groups_x, groups_y, groups_z)
 	_rd.compute_list_add_barrier(list)
 
 

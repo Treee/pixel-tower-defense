@@ -1,11 +1,18 @@
 extends ScenarioTest
-## Pixel horde phase E, diggers (DESIGN.md "Phase E answers"): digger stacks head roughly straight
-## for the core and dig through rock in their way even when there is a way round; plain stacks walk
-## round; a fuller stack digs faster.
+## Pixel horde diggers (DESIGN.md "Phase E answers", "Horde layers"): digger stacks spawn in the
+## underground layer and tunnel hidden, under rock, walls and buildings alike, out of every turret's
+## reach. Near a standing building or the core they surface (rock there breaks) and dig on as ground
+## diggers: through the rock in their way, faster the fuller the stack. Plain stacks walk round rock.
 
 ## A stone bar across the way from the north, wide enough that walking round is a real detour.
 const BAR: Rect2i = Rect2i(-24, -40, 49, 8)
 const SPAWN: Vector2 = Vector2(0, -75)
+## A stone ring round the core, inside the distance at which diggers come up: they surface in it.
+const RING_INNER: float = 15.0
+const RING_OUTER: float = 22.0
+## A Riveter east of the core, and where hidden diggers start, in its range but far from it.
+const TURRET_SPOT: Vector2 = Vector2(18, 8)
+const EAST_SPAWN: Vector2 = Vector2(64, 0)
 
 
 func _tough_core() -> void:
@@ -23,27 +30,82 @@ func _paint_bar() -> void:
 			world.paint(bar.position + Vector2i(x, y), 0, PixelMaterial.STONE)
 
 
-func _stone_left() -> int:
-	var materials: PackedByteArray = world.debug_materials(_bar_rect())
-	return materials.count(PixelMaterial.STONE)
+func _ring_rect() -> Rect2i:
+	var r: int = ceili(RING_OUTER) + 1
+	return Rect2i(Vector2i(core_at) - Vector2i(r, r), Vector2i(r, r) * 2)
+
+
+func _paint_ring() -> void:
+	var box: Rect2i = _ring_rect()
+	for y: int in range(box.position.y, box.end.y):
+		for x: int in range(box.position.x, box.end.x):
+			var d: float = (Vector2(x, y) + Vector2(0.5, 0.5)).distance_to(core_at)
+			if d >= RING_INNER and d <= RING_OUTER:
+				world.paint(Vector2i(x, y), 0, PixelMaterial.STONE)
+
+
+func _stone_in(area: Rect2i) -> int:
+	return world.debug_materials(area).count(PixelMaterial.STONE)
 
 
 func _digger() -> EnemyVariant:
 	return enemy(EnemyCatalog.DIGGER)
 
 
-func test_diggers_dig_through_rock_instead_of_walking_round() -> void:
+func _restart() -> void:
+	main.queue_free()
+	main = null
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func test_hidden_diggers_pass_under_rock_and_surface_near_the_core() -> void:
 	await start_game()
 	_tough_core()
 	_paint_bar()
 	await run_for(1.5) # The fields settle round the bar.
-	var before: int = _stone_left()
+	var before: int = _stone_in(_bar_rect())
 	spawn_horde_of(_digger(), 160, SPAWN)
-	await run_for(12.0)
-	var left: int = _stone_left()
-	var wear: float = world.debug_rock_wear(_bar_rect())
-	gut.p("diggers: stone %d -> %d, wear left %.1f HP, %d reached the core" % [before, left, wear, world.horde_core_total])
-	assert_lt(left, before - 8, "the diggers broke stone out of the bar (%d -> %d)" % [before, left])
+	await run_for(2.0)
+	var early: Dictionary[String, int] = world.debug_horde()
+	gut.p("after 2 s: %d underground, %d on the ground" % [early["under"], early["ground"]])
+	assert_gt(early["under"], 140, "diggers start hidden underground")
+	assert_eq(early["ground"], 0, "none come up far from the base")
+	var reached: bool = await run_until(func() -> bool: return world.horde_core_total > 20, 30.0)
+	gut.p("hidden diggers: %d reached the core, bar stone %d -> %d" % [world.horde_core_total, before, _stone_in(_bar_rect())])
+	assert_true(reached, "they came up by the core and reached it (%d)" % world.horde_core_total)
+	assert_eq(_stone_in(_bar_rect()), before, "they passed under the bar without breaking it")
+
+
+func test_turrets_cannot_hit_hidden_diggers() -> void:
+	await start_game()
+	_tough_core()
+	var slot: int = place_built(TURRET_SPOT, BuildingCatalog.GUN)
+	assert_ne(slot, BuildingLayout.NO_BUILDING, "the turret fits")
+	await run_until(func() -> bool: return buildings.info(slot).ammo > 0.0, 20.0)
+	spawn_horde_of(_digger(), 160, EAST_SPAWN)
+	await run_for(3.0)
+	var hidden: Dictionary[String, int] = world.debug_horde()
+	var killed_hidden: int = world.horde_killed_total
+	gut.p("while hidden: %d killed, %d underground" % [killed_hidden, hidden["under"]])
+	assert_eq(killed_hidden, 0, "nothing reaches them underground")
+	await run_until(func() -> bool: return world.horde_killed_total > 0, 30.0)
+	gut.p("after surfacing: %d killed, %d reached the core" % [world.horde_killed_total, world.horde_core_total])
+	assert_gt(world.horde_killed_total, 0, "once up, the Riveter shoots them")
+
+
+func test_surfacing_diggers_break_out_through_rock() -> void:
+	await start_game()
+	_tough_core()
+	_paint_ring()
+	await run_for(1.5)
+	var before: int = _stone_in(_ring_rect())
+	spawn_horde_of(_digger(), 120, SPAWN)
+	var reached: bool = await run_until(func() -> bool: return world.horde_core_total > 0, 40.0)
+	var left: int = _stone_in(_ring_rect())
+	gut.p("ring: stone %d -> %d, %d reached the core" % [before, left, world.horde_core_total])
+	assert_lt(left, before, "they came up in the ring and broke stone")
+	assert_true(reached, "and dug through it to the core")
 
 
 func test_plain_stacks_walk_round_the_rock() -> void:
@@ -51,11 +113,11 @@ func test_plain_stacks_walk_round_the_rock() -> void:
 	_tough_core()
 	_paint_bar()
 	await run_for(1.5)
-	var before: int = _stone_left()
+	var before: int = _stone_in(_bar_rect())
 	spawn_horde(600, SPAWN)
 	await run_for(12.0)
-	gut.p("plain: stone %d -> %d, %d reached the core" % [before, _stone_left(), world.horde_core_total])
-	assert_eq(_stone_left(), before, "plain stacks don't dig")
+	gut.p("plain: stone %d -> %d, %d reached the core" % [before, _stone_in(_bar_rect()), world.horde_core_total])
+	assert_eq(_stone_in(_bar_rect()), before, "plain stacks don't dig")
 	assert_gt(world.horde_core_total, 100, "they walked round to the core")
 
 
@@ -64,15 +126,12 @@ func test_a_fuller_stack_digs_faster() -> void:
 	for count: int in [12, 120]:
 		await start_game()
 		_tough_core()
-		_paint_bar()
+		_paint_ring()
 		await run_for(1.5)
-		var before: int = _stone_left()
-		spawn_horde_of(_digger(), count, SPAWN)
-		await run_for(8.0)
-		broken.append(before - _stone_left())
-		gut.p("%d diggers broke %d stone in 8 s" % [count, broken[-1]])
-		main.queue_free()
-		main = null
-		await get_tree().process_frame
-		await get_tree().process_frame
+		var before: int = _stone_in(_ring_rect())
+		spawn_horde_of(_digger(), count, Vector2(0, -40))
+		await run_for(12.0)
+		broken.append(before - _stone_in(_ring_rect()))
+		gut.p("%d diggers broke %d stone in 12 s" % [count, broken[-1]])
+		await _restart()
 	assert_gt(broken[1], broken[0] * 2, "ten times the diggers dig much faster (%s)" % str(broken))

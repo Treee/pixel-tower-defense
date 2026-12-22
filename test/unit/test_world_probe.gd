@@ -188,6 +188,15 @@ func test_element_kinds_hold_fewer_per_pixel_and_carry_their_color() -> void:
 	assert_eq((packed >> 8) & 0xFF, HordeLayer.kind_color(ElementCatalog.FIRE).g8)
 
 
+func test_kinds_spawn_in_their_layer() -> void:
+	assert_eq(HordeLayer.spawn_layer(HordeLayer.KIND_PLAIN), HordeLayer.LAYER_GROUND)
+	assert_eq(HordeLayer.spawn_layer(ElementCatalog.FROST), HordeLayer.LAYER_GROUND, "element walkers walk")
+	assert_eq(HordeLayer.spawn_layer(HordeLayer.KIND_FLYER), HordeLayer.LAYER_AIR)
+	assert_eq(HordeLayer.spawn_layer(HordeLayer.KIND_DIGGER), HordeLayer.LAYER_UNDER, "diggers start hidden")
+	# 64 px: 4 bins a side, counts + fronts, per layer.
+	assert_eq(HordeLayer.bin_words(64), 4 * 4 * 2 * HordeLayer.LAYERS)
+
+
 func test_spawn_rings_widen_for_big_batches() -> void:
 	assert_eq(HordeLayer.ring_radius(3.0, 5.0, 10, 255), 8.0, "a small batch: the least width")
 	var wide: float = HordeLayer.ring_radius(3.0, 5.0, 100000, 255)

@@ -25,10 +25,17 @@
 // the core and dig through what is in their way: a stack wears the rock face ahead of it by
 // DIG_DPS per digger (rock.glslinc, quiet), chews walls and bites buildings, so a fuller stack digs
 // faster (user, 2026-12-21: slow, and diggers piling up speed it up).
-// Flyers (HK_FLYER) share the cells but not the ground: they follow the flyers' field (fly_dist,
+// Flyers (HK_FLYER) live in the air layer: they follow the flyers' field (fly_dist,
 // only rock blocks it), cross walls, buildings, water and cliffs, take no ground damage but blasts,
 // and buzz like hornets: every tick, half the stack at once, a wide random wander and a pull toward
 // fuller pixels so they clump into flocks (user, 2026-12-21). They never bite: they want the core.
+// Layers (user, 2026-12-21; HL_* in horde_common.glslinc): the cells hold a ground, an air and an
+// underground slice, so flyers pass over walkers. The simulation passes run once per layer
+// (gl_GlobalInvocationID.z); stacks only meet stacks of their own layer. Diggers spawn underground
+// and tunnel hidden down the diggers' field through anything but bedrock, out of every turret's
+// reach; near a standing building or the core they SURFACE onto the ground (breaking the rock there
+// quietly) and dig on as ground diggers. RENDER draws all layers in one go, the air on top, and
+// shows a hidden stack only as a faint tremor on seen ground.
 #include "common.glslinc"
 #include "turret_common.glslinc"
 #include "horde_common.glslinc"
@@ -42,6 +49,7 @@ const uint MODE_APPLY = 3u;
 const uint MODE_RENDER = 4u;
 const uint MODE_DAMAGE = 5u;
 const uint MODE_SPAWN_AREA = 6u;
+const uint MODE_SURFACE = 7u;
 // Spawn rings this tick each count their open pixels into horde_stats[SPAWN_AREA_BASE + slot].
 const uint SPAWN_AREA_BASE = 4u;
 
@@ -64,7 +72,7 @@ layout(set = 0, binding = 7, std430) restrict buffer BuildingDamage { int buildi
 // The world's per-tick counters (agents.glsl): stats[0] core damage, stats[1] kills, and the
 // activity heat cells (HEAT_BASE).
 layout(set = 0, binding = 8, std430) restrict buffer WorldStats { uint stats[]; };
-// A pixel's stack (horde_common.glslinc).
+// A pixel's stack in each layer (horde_common.glslinc; indexed by cidx).
 layout(set = 0, binding = 9, std430) restrict buffer Cells { uint cells[]; };
 // A stack's move this tick: INTENT_VALID | tier << 15 | kind << 11 | amount << 3 | direction.
 layout(set = 0, binding = 10, std430) restrict buffer Intent { uint intent[]; };
@@ -173,6 +181,13 @@ const float FLY_SHARE = 0.5;
 const float FLY_BUZZ = 1.4;
 const float FLY_FLOCK = 1.2;
 
+// Hidden diggers: the chance an underground stack moves on a tick (about half a walker's pace),
+// and when it surfaces: within SURFACE_REACH px of a standing building, or SURFACE_CORE px of the
+// core along the diggers' field.
+const float UNDER_MOVE_CHANCE = 0.3;
+const float SURFACE_REACH = 9.0;
+const float SURFACE_CORE = 24.0;
+
 // Which field a stack follows (field_dist).
 const uint FIELD_WALK = 0u;
 const uint FIELD_DIG = 1u;
@@ -202,7 +217,14 @@ uint stochastic(float amount, ivec2 c, uint salt) {
 
 // --- The ground ----------------------------------------------------------------
 
+// The layer this invocation works on (main sets it: gl_GlobalInvocationID.z, or the spawn
+// ring's kind's layer).
+uint L = HL_GROUND;
+// Pixel c's index in the map, and its cell's index in layer [param layer] (cells, intent,
+// accepted, damage and statuses are all per layer).
 int idx(ivec2 c) { return c.y * p.world_size.x + c.x; }
+int cidx_in(ivec2 c, uint layer) { return int(layer) * p.world_size.x * p.world_size.y + idx(c); }
+int cidx(ivec2 c) { return cidx_in(c, L); }
 bool in_map(ivec2 c) { return all(greaterThanEqual(c, ivec2(0))) && all(lessThan(c, p.world_size)); }
 uint mat_at(ivec2 c) { return mat_of(imageLoad(world, c).r); }
 bool is_core(ivec2 c) { return in_map(c) && mat_at(c) == M_CORE; }
@@ -230,11 +252,14 @@ bool air_open(ivec2 c) {
 	return !is_opaque(m) && m != M_CORE;
 }
 
-bool is_flyer_group(uint group) { return (group & 0xFu) == HK_FLYER; }
+// Underground: everything but bedrock (and the map's edge).
+bool under_open(ivec2 c) {
+	return in_map(c) && mat_at(c) != M_BEDROCK;
+}
 
-// Pixel c is open to a stack of [param group]: air for flyers, walkable ground for the rest.
-bool open_for(ivec2 c, uint group) {
-	return is_flyer_group(group) ? air_open(c) : walkable(c);
+// Pixel c is open to stacks in this invocation's layer.
+bool open_here(ivec2 c) {
+	return L == HL_AIR ? air_open(c) : (L == HL_UNDER ? under_open(c) : walkable(c));
 }
 
 bool cliff_between(ivec2 a, ivec2 b) {
@@ -267,9 +292,10 @@ float field_dist(ivec2 c, uint field) {
 	return weight > 1e-4 ? sum / weight * float(p.cell_px) : INF_DIST;
 }
 float pixel_dist(ivec2 c) { return field_dist(c, FIELD_WALK); }
-// The distance a stack of [param group] on pixel c measures by: flyers by their field.
-float group_dist(ivec2 c, uint group) {
-	return field_dist(c, is_flyer_group(group) ? FIELD_FLY : FIELD_WALK);
+// The distance a stack in this invocation's layer measures by: flyers by their field, hidden
+// diggers by theirs.
+float layer_dist(ivec2 c) {
+	return field_dist(c, L == HL_AIR ? FIELD_FLY : (L == HL_UNDER ? FIELD_DIG : FIELD_WALK));
 }
 
 // --- Passes --------------------------------------------------------------------
@@ -278,8 +304,8 @@ float group_dist(ivec2 c, uint group) {
 // holding the ring's own kind.
 bool in_spawn_ring(ivec2 c) {
 	float d = distance(vec2(c) + 0.5, p.spawn_at);
-	uint cell = cells[idx(c)];
-	return d <= p.spawn_radius && d >= p.spawn_inner && open_for(c, p.spawn_kind)
+	uint cell = cells[cidx(c)];
+	return d <= p.spawn_radius && d >= p.spawn_inner && open_here(c)
 		&& (count_of(cell) == 0u || group_of(cell) == p.spawn_kind);
 }
 
@@ -299,7 +325,7 @@ void spawn(ivec2 c) {
 	}
 	float area = max(float(horde_stats[SPAWN_AREA_BASE + p.spawn_slot]), 1.0);
 	uint add = stochastic(float(p.spawn_count) / area, c, 1u);
-	int i = idx(c);
+	int i = cidx(c);
 	uint cell = cells[i];
 	uint n = count_of(cell);
 	if (add == 0u || (n > 0u && group_of(cell) != p.spawn_kind)) {
@@ -315,18 +341,17 @@ void spawn(ivec2 c) {
 }
 
 // Room for [param group] on the neighbor at DIRS[d] of c, by a stack's move rules (in the map, no
-// cliff, open to the group, no squeezing between blocked corners, same group or empty; flyers
-// ignore cliffs); 0 = can't go.
+// cliff, open in this layer, no squeezing between blocked corners, same group or empty; only the
+// ground has cliffs); 0 = can't go.
 uint room_toward(ivec2 c, int d, uint group) {
 	ivec2 nb = c + DIRS[d];
-	bool flyer = is_flyer_group(group);
-	if (!open_for(nb, group) || (!flyer && cliff_between(c, nb))) {
+	if (!open_here(nb) || (L == HL_GROUND && cliff_between(c, nb))) {
 		return 0u;
 	}
-	if ((d & 1) == 1 && !open_for(c + ivec2(DIRS[d].x, 0), group) && !open_for(c + ivec2(0, DIRS[d].y), group)) {
+	if ((d & 1) == 1 && !open_here(c + ivec2(DIRS[d].x, 0)) && !open_here(c + ivec2(0, DIRS[d].y))) {
 		return 0u;
 	}
-	uint other = cells[idx(nb)];
+	uint other = cells[cidx(nb)];
 	uint other_n = count_of(other);
 	if (other_n > 0u && group_of(other) != group) {
 		return 0u;
@@ -424,7 +449,7 @@ void propose_digger(ivec2 c, int i, uint cell, uint n, uint cap) {
 			}
 			continue;
 		}
-		uint other = cells[idx(nb)];
+		uint other = cells[cidx(nb)];
 		uint other_n = count_of(other);
 		if (other_n > 0u && group_of(other) != group) {
 			continue;
@@ -480,7 +505,7 @@ void propose_flyer(ivec2 c, int i, uint cell, uint n, uint cap) {
 		if (nd >= INF_DIST * 0.5) {
 			continue;
 		}
-		uint other_n = count_of(cells[idx(nb)]);
+		uint other_n = count_of(cells[cidx(nb)]);
 		float score = (nd - base) / ((d & 1) == 1 ? 1.41421 : 1.0)
 			- FLY_FLOCK * sqrt(float(other_n) / float(cap)) - FLY_BUZZ * rand_at(c, 40u + uint(d));
 		if (score < best_score) {
@@ -499,16 +524,138 @@ void propose_flyer(ivec2 c, int i, uint cell, uint n, uint cap) {
 	}
 }
 
+// --- Hidden diggers (underground layer) ----------------------------------------------
+
+// A standing building within SURFACE_REACH of pixel c (sampled on three rings of eight), or the
+// core within SURFACE_CORE along the diggers' field: a hidden stack here wants to come up.
+bool near_target(ivec2 c) {
+	if (field_dist(c, FIELD_DIG) < SURFACE_CORE) {
+		return true;
+	}
+	if (p.buildings_block == 0u) {
+		return false;
+	}
+	for (int r = 1; r <= 3; r++) {
+		float reach = SURFACE_REACH * float(r) / 3.0;
+		for (int d = 0; d < 8; d++) {
+			ivec2 q = c + ivec2(round(vec2(DIRS[d]) * reach / length(vec2(DIRS[d]))));
+			if (in_map(q) && building_on(q) != 0u) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Room for hidden stack [param group] to come up on pixel c: no building, wall, core or bedrock on
+// the ground there (rock is fine: it breaks as they surface), and the ground cell empty or holding
+// the same group with room.
+uint surface_room(ivec2 c, uint group) {
+	uint m = mat_at(c);
+	if (building_on(c) != 0u || m == M_WALL || m == M_CORE || m == M_BEDROCK) {
+		return 0u;
+	}
+	uint above = cells[cidx_in(c, HL_GROUND)];
+	uint above_n = count_of(above);
+	if (above_n > 0u && group_of(above) != group) {
+		return 0u;
+	}
+	uint cap = cap_of(group);
+	return cap - min(above_n, cap);
+}
+
+// A hidden stack's move: down the diggers' field under rock, walls and buildings alike, at
+// UNDER_MOVE_CHANCE, spreading a little like walkers. A stack that can surface here waits for the
+// SURFACE pass instead.
+void propose_under(ivec2 c, int i, uint cell, uint n, uint cap) {
+	uint group = group_of(cell);
+	if (near_target(c) && surface_room(c, group) > 0u) {
+		return;
+	}
+	if (rand_at(c, 2u) >= UNDER_MOVE_CHANCE) {
+		return;
+	}
+	float here = field_dist(c, FIELD_DIG);
+	float base = here < INF_DIST * 0.5 ? here : 1.0e8;
+	int best = -1;
+	float best_score = 0.0;
+	uint best_room = 0u;
+	for (int d = 0; d < 8; d++) {
+		ivec2 nb = c + DIRS[d];
+		if (is_core(nb)) {
+			best = d;
+			best_score = -1.0e9;
+			best_room = 255u;
+			continue;
+		}
+		uint room = room_toward(c, d, group);
+		if (room == 0u) {
+			continue;
+		}
+		float nd = field_dist(nb, FIELD_DIG);
+		if (nd >= INF_DIST * 0.5) {
+			continue;
+		}
+		uint other_n = count_of(cells[cidx(nb)]);
+		float score = (nd - base) / ((d & 1) == 1 ? 1.41421 : 1.0)
+			+ p.crowd * (float(other_n) - float(n)) / float(cap) - p.jitter * rand_at(c, 50u + uint(d));
+		if (score < best_score) {
+			best = d;
+			best_score = score;
+			best_room = room;
+		}
+	}
+	if (best < 0) {
+		return;
+	}
+	uint amount = min(min(uint(ceil(float(n) * p.move_share)), n), best_room);
+	if (amount > 0u) {
+		intent[i] = INTENT_VALID | (group << 11u) | (amount << 3u) | uint(best);
+	}
+}
+
+// SURFACE (after APPLY, over the underground layer): a hidden stack near a building or the core
+// comes up onto the ground at its own pixel, as much of it as fits; rock there breaks into a pile
+// (quietly: enemy digging makes no noise). One thread per pixel touches both of its cells, so no
+// other pass races it.
+void surface(ivec2 c) {
+	int i = cidx_in(c, HL_UNDER);
+	uint cell = cells[i];
+	uint n = count_of(cell);
+	if (n == 0u || !near_target(c)) {
+		return;
+	}
+	uint group = group_of(cell);
+	uint room = surface_room(c, group);
+	if (room == 0u) {
+		return;
+	}
+	uint w = imageLoad(world, c).r;
+	uint m = mat_of(w);
+	if ((m == M_STONE || m == M_ORE) && !wear_rock_by(c, w, 1.0e6, false)) {
+		return; // Someone else changed the pixel this tick: try again next tick.
+	}
+	uint up = min(n, room);
+	int g = cidx_in(c, HL_GROUND);
+	uint above = cells[g];
+	cells[g] = make_stack(count_of(above) + up, group, count_of(above) > 0u ? wound_of(above) : 0u);
+	cells[i] = make_stack(n - up, group, wound_of(cell));
+}
+
 // Each stack picks one neighbor to send part of itself to: down the flow field, toward emptier
 // pixels, with jitter so the horde seethes instead of marching in lines. A stack whose way
 // down is a building presses on it and bites it instead of moving.
 void propose(ivec2 c) {
-	int i = idx(c);
+	int i = cidx(c);
 	intent[i] = 0u;
 	uint cell = cells[i];
 	uint n = count_of(cell);
 	if (n == 0u) {
 		return;
+	}
+	if (L == HL_UNDER) {
+		propose_under(c, i, cell, n, cap_of(group_of(cell)));
+		return; // Nothing reaches them down there: no statuses, no pushes.
 	}
 	uint w0 = horde_status[i * HORDE_STATUS_WORDS];
 	uint w1 = horde_status[i * HORDE_STATUS_WORDS + 1u];
@@ -524,7 +671,7 @@ void propose(ivec2 c) {
 	}
 	uint group = group_of(cell);
 	uint cap = cap_of(group);
-	bool flyer = is_flyer_group(group);
+	bool flyer = L == HL_AIR;
 	float fullness = float(n) / float(cap);
 	float chance = flyer ? FLY_MOVE_CHANCE : p.move_chance * (0.6 + 0.4 * fullness);
 	if (hstatus_ticks(w0, w1, ST_CHILLED) > 0u) {
@@ -581,7 +728,7 @@ void propose(ivec2 c) {
 			}
 			continue;
 		}
-		uint other = cells[idx(nb)];
+		uint other = cells[cidx(nb)];
 		uint other_n = count_of(other);
 		if (other_n > 0u && group_of(other) != group) {
 			continue;
@@ -620,13 +767,12 @@ void propose(ivec2 c) {
 // empty pixel takes the first group that arrives, then only that group, up to its cap.
 // The core takes everything.
 void accept(ivec2 c) {
-	int i = idx(c);
+	int i = cidx(c);
 	accepted[i] = 0u;
 	bool core_cell = is_core(c);
-	if (!core_cell && !air_open(c)) {
-		return; // Rock: nobody comes in. Walls and buildings take flyers only (below).
+	if (!core_cell && !open_here(c)) {
+		return; // Closed in this layer: nobody comes in.
 	}
-	bool ground_open = core_cell || walkable(c);
 	uint cell = cells[i];
 	uint taken = count_of(cell);
 	uint group = group_of(cell);
@@ -639,7 +785,7 @@ void accept(ivec2 c) {
 		if (!in_map(nb)) {
 			continue;
 		}
-		uint it = intent[idx(nb)];
+		uint it = intent[cidx(nb)];
 		// The neighbor at DIRS[d] reaches us by moving the opposite way.
 		if ((it & INTENT_VALID) == 0u || (it & 7u) != ((d + 4u) & 7u)) {
 			continue;
@@ -650,9 +796,6 @@ void accept(ivec2 c) {
 		}
 		uint amount = (it >> 3u) & 0xFFu;
 		uint their_group = (it >> 11u) & 0xFFu;
-		if (!ground_open && !is_flyer_group(their_group)) {
-			continue;
-		}
 		if (!has_group) {
 			group = their_group;
 			has_group = true;
@@ -679,7 +822,7 @@ void apply(ivec2 c, bool inside) {
 	uint reached = 0u;
 	uint core_hit = 0u;
 	if (inside) {
-		int i = idx(c);
+		int i = cidx(c);
 		uint cell = cells[i];
 		uint n = count_of(cell);
 		uint group = group_of(cell);
@@ -688,7 +831,7 @@ void apply(ivec2 c, bool inside) {
 		if ((it & INTENT_VALID) != 0u) {
 			uint dir = it & 7u;
 			ivec2 target = c + DIRS[dir];
-			if ((accepted[idx(target)] & (1u << ((dir + 4u) & 7u))) != 0u) {
+			if ((accepted[cidx(target)] & (1u << ((dir + 4u) & 7u))) != 0u) {
 				n -= (it >> 3u) & 0xFFu;
 			}
 		}
@@ -697,7 +840,7 @@ void apply(ivec2 c, bool inside) {
 		uint mask = accepted[i];
 		for (uint d = 0u; d < 8u; d++) {
 			if ((mask & (1u << d)) != 0u) {
-				uint their = intent[idx(c + DIRS[d])];
+				uint their = intent[cidx(c + DIRS[d])];
 				uint amount = (their >> 3u) & 0xFFu;
 				arrived += amount;
 				group = (their >> 11u) & 0xFFu;
@@ -721,7 +864,7 @@ void apply(ivec2 c, bool inside) {
 		cells[i] = make_stack(n, group, wound);
 		alive = n;
 		if (n > 0u) {
-			atomicMax(s_front, horde_front_key(group_dist(c, group), uvec2(c) % HORDE_BIN));
+			atomicMax(s_front, horde_front_key(layer_dist(c), uvec2(c) % HORDE_BIN));
 		}
 	}
 	s_alive[lane] = alive;
@@ -741,9 +884,9 @@ void apply(ivec2 c, bool inside) {
 			atomicAdd(horde_stats[0], a);
 			uint side = horde_bins_side(p.world_size);
 			uvec2 bin = min(uvec2(gl_WorkGroupID.xy * 8u) / HORDE_BIN, uvec2(side - 1u));
-			uint b = bin.y * side + bin.x;
+			uint b = horde_bins_base(p.world_size, L) + bin.y * side + bin.x;
 			atomicAdd(horde_bins[b], a);
-			atomicMax(horde_bins[side * side + b], s_front);
+			atomicMax(horde_bins[b + side * side], s_front);
 		}
 		if (e > 0u) {
 			atomicAdd(horde_stats[1], e);
@@ -854,8 +997,9 @@ uint tick_down(uint w, bool push_word) {
 
 void take_damage(ivec2 c, bool inside) {
 	uint killed = 0u;
-	if (inside) {
-		int i = idx(c);
+	// Underground nothing hurts them and nothing marks them: no work at all.
+	if (inside && L != HL_UNDER) {
+		int i = cidx(c);
 		uint raw = horde_damage[i];
 		horde_damage[i] = 0u;
 		uint cell = cells[i];
@@ -864,9 +1008,8 @@ void take_damage(ivec2 c, bool inside) {
 		uint w0 = horde_status[si];
 		uint w1 = horde_status[si + 1u];
 		uint m = mat_at(c);
-		bool flyer = n > 0u && hflyer(cell);
-		if (flyer && m != M_BLAST) {
-			m = M_EMPTY; // Flyers are above the ground: of what lies on it, only a blast reaches them.
+		if (L == HL_AIR && m != M_BLAST) {
+			m = M_EMPTY; // The air is above the ground: of what lies on it, only a blast reaches up.
 		}
 		if (n > 0u && m == M_WATER) {
 			uint wet = hstatus_ticks_for(WATER_WET_SECONDS, p.dt);
@@ -949,14 +1092,36 @@ vec3 kind_color(uint kind) {
 // pixel shows bodies jostling, a grain that changes a few times a second and gets busier with
 // the count, and dark gaps where a sparse stack shows the ground between bodies; the crowd's
 // edge is outlined dark. Both hidden under fog.
+// A hidden stack's tremor: how often a seen ground pixel over one flickers dusty, from a lone
+// digger to a full stack.
+const float TREMOR_CHANCE = 0.06;
+
+// One pass for every layer, so the topmost wins the pixel: the air over the ground, the ground over
+// a hidden stack's tremor.
 void render(ivec2 c) {
-	uint cell = cells[idx(c)];
-	uint n = count_of(cell);
-	bool flyer = hflyer(cell);
-	// Fog: ground stacks need the ground seen (bit 0), flyers the air above it (bit 1).
-	if (n == 0u || (imageLoad(vis, c).r & (flyer ? 2u : 1u)) == 0u) {
+	uint seen = imageLoad(vis, c).r;
+	uint layer = HL_UNDER + 1u;
+	uint cell = 0u;
+	if ((seen & 2u) != 0u && count_of(cells[cidx_in(c, HL_AIR)]) > 0u) {
+		layer = HL_AIR;
+	} else if ((seen & 1u) != 0u && count_of(cells[cidx_in(c, HL_GROUND)]) > 0u) {
+		layer = HL_GROUND;
+	} else if ((seen & 1u) != 0u && count_of(cells[cidx_in(c, HL_UNDER)]) > 0u) {
+		// Hidden diggers: now and then the ground over them shakes a little dust loose.
+		uint under = cells[cidx_in(c, HL_UNDER)];
+		float level = float(count_of(under)) / float(cap_of(group_of(under)));
+		if (rand_at(c, 24u) < TREMOR_CHANCE * (0.5 + level)) {
+			imageStore(color_out, c, vec4(vec3(0.42, 0.36, 0.3) * (0.8 + 0.4 * rand_at(c, 25u)), TAG_UNIT));
+		}
 		return;
 	}
+	if (layer > HL_UNDER) {
+		return;
+	}
+	int ci = cidx_in(c, layer);
+	cell = cells[ci];
+	uint n = count_of(cell);
+	bool flyer = layer == HL_AIR;
 	float level = log2(1.0 + float(n)) / log2(1.0 + float(cap_of(group_of(cell))));
 	vec3 base = kind_color(hkind_of(cell));
 	vec3 color;
@@ -970,7 +1135,7 @@ void render(ivec2 c) {
 		bool edge = false;
 		for (int d = 0; d < 8; d += 2) {
 			ivec2 nb = c + DIRS[d];
-			edge = edge || (in_map(nb) && count_of(cells[idx(nb)]) == 0u);
+			edge = edge || (in_map(nb) && count_of(cells[cidx_in(nb, layer)]) == 0u);
 		}
 		float shade = 0.55 + 0.45 * grain + 0.25 * level;
 		color = base * shade * (edge ? 0.55 : 1.0);
@@ -978,9 +1143,9 @@ void render(ivec2 c) {
 		float shimmer = 0.9 + 0.2 * rand_at(c, 20u);
 		color = base * (0.35 + 0.65 * level) * shimmer;
 	}
-	// The ground's strongest status tints the stack on it, as agents are tinted.
-	uint w0 = horde_status[uint(idx(c)) * HORDE_STATUS_WORDS];
-	uint w1 = horde_status[uint(idx(c)) * HORDE_STATUS_WORDS + 1u];
+	// The strongest status on the stack's cell tints it, as agents are tinted.
+	uint w0 = horde_status[uint(ci) * HORDE_STATUS_WORDS];
+	uint w1 = horde_status[uint(ci) * HORDE_STATUS_WORDS + 1u];
 	for (uint s = 0u; s < ST_COUNT; s++) {
 		uint k = ST_DRAW_ORDER[s];
 		if (hstatus_ticks(w0, w1, k) > 0u) {
@@ -997,6 +1162,7 @@ void render(ivec2 c) {
 
 void main() {
 	ivec2 c = ivec2(gl_GlobalInvocationID.xy);
+	L = min(gl_GlobalInvocationID.z, HORDE_LAYERS - 1u);
 	if (p.mode == MODE_APPLY) {
 		// Every thread reaches the barriers inside, so no early return here.
 		apply(c, in_map(c));
@@ -1007,8 +1173,9 @@ void main() {
 		return;
 	}
 	if (p.mode == MODE_SPAWN || p.mode == MODE_SPAWN_AREA) {
-		// Dispatched over the ring's bounding box only.
+		// Dispatched over the ring's bounding box only, in the layer its kind spawns in.
 		c += ivec2(floor(p.spawn_at - p.spawn_radius));
+		L = hspawn_layer(p.spawn_kind);
 	}
 	if (!in_map(c)) {
 		return;
@@ -1021,6 +1188,8 @@ void main() {
 		propose(c);
 	} else if (p.mode == MODE_ACCEPT) {
 		accept(c);
+	} else if (p.mode == MODE_SURFACE) {
+		surface(c);
 	} else if (p.mode == MODE_RENDER) {
 		render(c);
 	}

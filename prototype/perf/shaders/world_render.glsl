@@ -28,6 +28,7 @@ layout(push_constant, std430) uniform Params {
 	uint hide_unexplored; // 1 = never-seen ground is black; 0 = the map is known (shown dim).
 	float time; // Real seconds (wraps every hour): ore twinkles run on it.
 	uint pad2;
+	vec4 core_color; // rgb: the core's color, the player's pick (GpuWorld.core_color).
 } p;
 
 float height_at(ivec2 q) {
@@ -131,7 +132,7 @@ vec3 material_color(uint m, uint life, float shade, uint flicker, float mottle, 
 	if (m == M_BLAST) return vec3(1.0, 0.95, 0.75);
 	if (m == M_WALL) return PAL_WALL;
 	if (m == M_BEDROCK) return PAL_BEDROCK * (0.9 + 0.2 * mottle);
-	if (m == M_CORE) return vec3(0.3, 0.9, 1.0);
+	if (m == M_CORE) return p.core_color.rgb;
 	if (m == M_SMOKE) return mix(soil, PAL_SMOKE, 0.6);
 	if (m == M_ORE) return PAL_ORE + 0.15 * step(0.4, shade); // Copper with glints.
 	return soil;

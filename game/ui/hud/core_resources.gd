@@ -20,7 +20,8 @@ var _core_fill: StyleBoxFlat
 
 
 func _ready() -> void:
-	core_icon.texture = UiIcons.symbol(&"core", 2, Color(0.45, 0.9, 1.0))
+	_show_core_color(Preferences.core_color)
+	Preferences.core_color_changed.connect(_show_core_color)
 	_core_fill = (get_theme_stylebox(&"fill", &"ProgressBar") as StyleBoxFlat).duplicate()
 	core_bar.add_theme_stylebox_override(&"fill", _core_fill)
 	for resource: int in UiContent.resource_ids():
@@ -43,6 +44,10 @@ func set_core_hp(hp: int, max_hp: int) -> void:
 		token = &"warning"
 	_core_fill.bg_color = get_theme_color(token, &"UiTokens")
 	tooltip_text = "Core %d / %d\nIf it falls, the run is lost." % [hp, max_hp]
+
+
+func _show_core_color(color: Color) -> void:
+	core_icon.texture = UiIcons.symbol(&"core", 2, color.lightened(0.15))
 
 
 ## Shows only the [param pinned] resources (ResourceCatalog ids).

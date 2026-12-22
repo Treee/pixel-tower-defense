@@ -259,6 +259,9 @@ var turret_range_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
 @export var dig_rate: float = 0.15
 ## Draw a contour line at every tier of height.
 @export var show_contours: bool = true
+## The core's color (the player picks it in Settings: Preferences.core_color); its night glow is a
+## paler shade of it.
+@export var core_color: Color = Color(0.3, 0.9, 1.0)
 ## Guns and railguns can't shoot through hills. Off = they see through them (for perf tests).
 @export var line_of_sight: bool = true
 
@@ -1330,23 +1333,28 @@ func horde_settings() -> HordeLayer.Settings:
 	return settings
 
 
-## Debug (sync readback; tests and playtests only): horde enemies per stack height
-## ("stacks", "enemies", "biggest") over [param area], or the whole map.
+## Debug (sync readback; tests and playtests only): horde stacks over [param area], or the whole
+## map, in every layer: "stacks", "enemies", "biggest", and enemies per layer in "ground", "air"
+## and "under" (hidden diggers).
 func debug_horde(area: Rect2i = Rect2i()) -> Dictionary[String, int]:
-	var totals: Dictionary[String, int] = {"stacks": 0, "enemies": 0, "biggest": 0}
+	var totals: Dictionary[String, int] = {"stacks": 0, "enemies": 0, "biggest": 0, "ground": 0, "air": 0, "under": 0}
 	if _horde == null:
 		return totals
 	var data: PackedInt32Array = _horde.debug_cells()
 	var clipped: Rect2i = Rect2i(0, 0, world_size, world_size)
 	if area.has_area():
 		clipped = area.intersection(clipped)
-	for y: int in range(clipped.position.y, clipped.end.y):
-		for x: int in range(clipped.position.x, clipped.end.x):
-			var count: int = data[y * world_size + x] & 0xFF
-			if count > 0:
-				totals["stacks"] += 1
-				totals["enemies"] += count
-				totals["biggest"] = maxi(totals["biggest"], count)
+	var layer_names: Array[String] = ["ground", "air", "under"]
+	for layer: int in HordeLayer.LAYERS:
+		var base: int = layer * world_size * world_size
+		for y: int in range(clipped.position.y, clipped.end.y):
+			for x: int in range(clipped.position.x, clipped.end.x):
+				var count: int = data[base + y * world_size + x] & 0xFF
+				if count > 0:
+					totals["stacks"] += 1
+					totals["enemies"] += count
+					totals[layer_names[layer]] += count
+					totals["biggest"] = maxi(totals["biggest"], count)
 	return totals
 
 
@@ -1843,7 +1851,8 @@ func _gpu_frame(tick: TickInput) -> void:
 	# paused (view only) agents and turrets are only drawn.
 	_dispatch(list, _p_render, _set_render, _push([ws, ws, cell_px, int(tick.flow_view), _frame, collect_radius,
 		terrain.hill_height, int(show_contours), tick.preview.x, tick.preview.y, tick.preview.z, int(tick.preview.w),
-		int(lighting), int(hide_unexplored), tick.time, 0]),
+		int(lighting), int(hide_unexplored), tick.time, 0,
+		core_color.r, core_color.g, core_color.b, 0.0]),
 		world_groups, world_groups)
 	# The pixel horde moves and is drawn over the ground, under agents, turrets and bullets.
 	if _horde != null and tick.horde:
@@ -1891,6 +1900,7 @@ func _gpu_frame(tick: TickInput) -> void:
 			_dispatch(list, _p_light_map, _set_light_map, _push([ws, ws, map_size, map_size, mode, 0, 0, 0]),
 				map_groups, map_groups)
 	var fire_strength: float = fire_light * lerpf(fire_light_by_day, 1.0, night_share)
+	var core_glow: Color = core_color.lerp(Color.WHITE, 0.3)
 	var dir: Vector3 = light_direction
 	_dispatch(list, _p_light, _set_light, _push([ws, ws, _frame, int(lighting),
 		dir.x, dir.y, dir.z, 0.0,
@@ -1898,7 +1908,8 @@ func _gpu_frame(tick: TickInput) -> void:
 		ambient_light.r, ambient_light.g, ambient_light.b, 0.0,
 		light_relief, rock_height, shadow_strength, occlusion_strength,
 		building_glow.r, building_glow.g, building_glow.b, building_glow.a,
-		fire_strength, float(LIGHT_MAP_CELL), 0.0, 0.0]), world_groups, world_groups)
+		fire_strength, float(LIGHT_MAP_CELL), 0.0, 0.0,
+		core_glow.r, core_glow.g, core_glow.b, 0.0]), world_groups, world_groups)
 	if not tick.view_only:
 		# Transmitters pick up after the turrets pass has applied this tick's deliveries (the perf
 		# spiral has none).

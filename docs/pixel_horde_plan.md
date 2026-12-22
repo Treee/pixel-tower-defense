@@ -306,6 +306,41 @@ effects per pixel, with no merging when stacks meet. Same status ids as the agen
   like the walkers; **the teal is close to the core's cyan**; clumping isn't visible in the open
   (biggest stack 9 of 64 in the wall test).
 
+## Layers as built (2026-12-21; DESIGN.md "Horde layers")
+- **Layout:** cells, damage, intent, accepted and statuses hold `HordeLayer.LAYERS` (3) map-sized slices:
+  ground 0, air 1, underground 2 (`HL_*` in horde_common.glslinc). Slot = layer × w × h + pixel
+  (`cidx`/`cidx_in` in horde.glsl, `horde_index(q, layer)` in horde_hit.glslinc). Bins: one set per
+  layer from `horde_bins_base`. At 1024² that is ~72 MB of buffers (cells 12, damage 12, intent 12,
+  accepted 12, status 24). **Cost:** the four sim passes now run over all three layers whenever any
+  stack is alive, so about 3x the horde's GPU time per tick even with only walkers out (not measured;
+  skip empty layers by a per-layer alive count if it shows).
+- **Passes:** DAMAGE, PROPOSE, ACCEPT, APPLY dispatch with z = layer (`gl_GlobalInvocationID.z` sets
+  the global `L`); SPAWN takes the layer from its kind (`hspawn_layer`: flyers air, diggers underground);
+  a new SURFACE pass (z = 1) lifts hidden stacks onto the ground; RENDER is one pass over all layers
+  (air over ground over a hidden stack's tremor).
+- **Air:** `open_here` = `air_open`; the flyer-only rules in ACCEPT are gone (layers can't mix). The
+  damage pass ignores the ground under a flock except a blast. A Sprayer shot marks the ground slice,
+  a hit on a flock marks the air slice.
+- **Hitters:** `horde_can_hit(t, q, layer)` / `horde_reaches(t, layer)`: ground always, air with the
+  whitelist's flyer bit, underground never. `find_horde` looks in both layers and returns the layer;
+  pulse rings both; the Drill's beam hits the air too when the turret reaches it; the Sprayer cone and
+  the Charge's shockwave act on the ground only; bullets hit the first stack on their path, ground
+  before air at each pixel. The probe looks at air then ground; hidden diggers are never hovered.
+- **Hidden diggers:** `propose_under` follows the diggers' field (`dig_dist`) through everything but
+  bedrock at `UNDER_MOVE_CHANCE` 0.3; `near_target` = a standing building within `SURFACE_REACH` 9 px
+  (three rings of eight samples) or `SURFACE_CORE` 24 px of the core along the field; `surface_room`
+  refuses buildings, walls, the core and bedrock, and breaks stone/ore with `wear_rock_by(.., false)`
+  (quiet). Underground stacks take no damage and get no statuses. Tremor: `TREMOR_CHANCE` 0.06 a frame.
+- **Tests:** GUT `test_kinds_spawn_in_their_layer`; `test_horde_digger_scenarios.gd` rewritten (5):
+  diggers pass under a stone bar (160 hidden at 2 s, 0 up, bar untouched, 22 at the core), no kills
+  while hidden (Riveter: 0 in 3 s, kills once up), a stone ring round the core gets broken from inside
+  (812 → 790), plain walkers still go round, 120 diggers dig more than 12 (26 vs 11 stone in 12 s,
+  a narrow margin: the 2x assert passed once). `test_flyers_pass_over_a_packed_ground_stream`: 3000
+  walkers jammed at a wall ring, 300 flyers over them: 100 at the core after 6.3 s, as fast as with no
+  crowd. Full run 70/70.
+- **MCP look:** core in the picked color; the flock reads teal over the hollow. Spawning 600 next to the
+  core killed it again before a look at the tremor.
+
 ## Risks
 - GPU cost at 1024²: the prototype ran 0.47 ms a tick at 512². Expect about 2 ms at 1024² before
   tiles are skipped. If it runs over, skip 32 px tiles with no stacks (an active-tile list built

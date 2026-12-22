@@ -56,6 +56,24 @@ func test_flyers_cross_a_wall_ring_that_stops_walkers() -> void:
 	assert_eq(world.horde_core_total, 0, "plain stacks can't cross the walls")
 
 
+func test_flyers_pass_over_a_packed_ground_stream() -> void:
+	await start_game()
+	_tough_core()
+	_ring(PixelMaterial.WALL, 1)
+	await run_for(1.0)
+	# Walkers pile up against the north of the ring, right on the flock's way in.
+	spawn_horde(3000, Vector2(0, -45))
+	await run_for(3.0)
+	spawn_horde_of(_flyer(), 300, SPAWN)
+	var started: float = game_time
+	var crossed: bool = await run_until(func() -> bool: return world.horde_core_total >= 100, 15.0)
+	var census: Dictionary[String, int] = world.debug_horde()
+	gut.p("flyers over a packed stream: %d reached the core after %.1f s; %d walkers, %d flyers alive"
+		% [world.horde_core_total, game_time - started, census["ground"], census["air"]])
+	assert_true(crossed, "the flock flew over the crowd and the wall (%d)" % world.horde_core_total)
+	assert_gt(census["ground"], 2000, "the walkers are still held at the wall")
+
+
 func test_rock_stops_flyers() -> void:
 	await start_game()
 	_tough_core()

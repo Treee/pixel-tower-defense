@@ -1,6 +1,7 @@
 class_name SettingsWindow
 extends Control
-## The centered settings window: window mode, resolution and interface size. Changes apply at
+## The centered settings window: window mode, resolution, interface size and the core's color
+## (a ColorPickerButton: a button showing the color that opens a picker). Changes apply at
 ## once through the Preferences autoload (which saves them). Gameplay keeps running while it is
 ## open; Hud closes it on Escape.
 
@@ -8,6 +9,7 @@ extends Control
 @onready var mode_option: OptionButton = %ModeOption
 @onready var resolution_option: OptionButton = %ResolutionOption
 @onready var ui_scale_option: OptionButton = %UiScaleOption
+@onready var core_color_button: ColorPickerButton = %CoreColorButton
 @onready var close_button: Button = %CloseButton
 @onready var note_label: Label = %NoteLabel
 
@@ -24,6 +26,10 @@ func _ready() -> void:
 	resolution_option.item_selected.connect(func(_index: int) -> void: _apply())
 	ui_scale_option.item_selected.connect(func(index: int) -> void:
 		Preferences.set_ui_scale(UiPreferences.UI_SCALES[index]))
+	core_color_button.edit_alpha = false
+	# Live while the player drags in the picker, saved once it closes.
+	core_color_button.color_changed.connect(func(color: Color) -> void: Preferences.set_core_color(color, false))
+	core_color_button.popup_closed.connect(Preferences.save)
 	close_button.icon = UiIcons.symbol(&"close")
 	close_button.text = ""
 	close_button.pressed.connect(close)
@@ -43,6 +49,7 @@ func close() -> void:
 
 func _refresh() -> void:
 	mode_option.select(Preferences.window_mode)
+	core_color_button.color = Preferences.core_color
 	ui_scale_option.select(maxi(UiPreferences.UI_SCALES.find(Preferences.ui_scale), 0))
 	var screen: Vector2i = DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()).size
 	for i: int in UiPreferences.RESOLUTIONS.size():

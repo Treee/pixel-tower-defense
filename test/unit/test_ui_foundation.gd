@@ -39,6 +39,23 @@ func test_settings_survive_a_save_and_load() -> void:
 	assert_eq(loaded.resolution, Vector2i(1920, 1080))
 
 
+func test_the_core_color_is_kept_opaque_and_falls_back_to_cyan() -> void:
+	var saved: UiPreferences = autofree(UiPreferences.new())
+	saved.load_from(TEST_PATH)
+	watch_signals(saved)
+	saved.set_core_color(Color(1.0, 0.2, 0.4, 0.3))
+	assert_signal_emitted_with_parameters(saved, "core_color_changed", [Color(1.0, 0.2, 0.4, 1.0)])
+	var loaded: UiPreferences = autofree(UiPreferences.new())
+	loaded.load_from(TEST_PATH)
+	assert_eq(loaded.core_color, Color(1.0, 0.2, 0.4, 1.0), "saved, and never see-through")
+	var file: ConfigFile = ConfigFile.new()
+	file.load(TEST_PATH)
+	file.set_value(UiPreferences.DISPLAY, "core_color", "red")
+	file.save(TEST_PATH)
+	loaded.load_from(TEST_PATH)
+	assert_eq(loaded.core_color, UiPreferences.DEFAULT_CORE_COLOR, "a bad value falls back")
+
+
 func test_unknown_values_fall_back_to_defaults() -> void:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value(UiPreferences.DISPLAY, "window_mode", 7)

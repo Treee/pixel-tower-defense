@@ -27,6 +27,7 @@ layout(push_constant, std430) uniform Params {
 	vec4 tune; // x terrain relief (levels to px), y rock height, z shadow strength, w occlusion strength.
 	vec4 glow; // Buildings' own light: rgb, w = strength (0 by day).
 	vec4 fire; // x: strength of the light map (fire and blasts; stronger at night), y: its cell size in px.
+	vec4 core_glow; // rgb: the core's light at night, a pale shade of the player's core color.
 } p;
 
 // Heights in world pixels above the ground.
@@ -41,8 +42,8 @@ const float BUILDING_FLOOR = 0.5;
 // Building glow: the light map's alpha is the blurred share of building pixels around a pixel;
 // GLOW_GAIN turns it into light (a lone building ~0.6 next to it, a packed block saturates).
 const float GLOW_GAIN = 18.0;
-// The core lights the hollow around it at night (it stands in the middle of the map).
-const vec3 CORE_GLOW = vec3(0.5, 0.85, 1.0);
+// The core lights the hollow around it at night (it stands in the middle of the map) in its own
+// color (p.core_glow).
 const float CORE_GLOW_RADIUS = 50.0;
 
 // The light map at [param g], blended between its four nearest cells: rgb fire and blast light,
@@ -199,7 +200,7 @@ void main() {
 		float near = building ? 1.0 : 1.0 - exp(-map.a * GLOW_GAIN);
 		light += p.glow.rgb * p.glow.w * near * (building ? 0.8 : ao);
 		float core_d = distance(vec2(g) + 0.5, vec2(p.size) * 0.5);
-		light += CORE_GLOW * p.glow.w * 0.6 * (1.0 - smoothstep(4.0, CORE_GLOW_RADIUS, core_d)) * ao;
+		light += p.core_glow.rgb * p.glow.w * 0.6 * (1.0 - smoothstep(4.0, CORE_GLOW_RADIUS, core_d)) * ao;
 	}
 	// Fire, acid, blasts and beams light their surroundings.
 	if (p.fire.x > 0.0) {
