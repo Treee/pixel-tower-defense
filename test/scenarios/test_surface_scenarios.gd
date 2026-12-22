@@ -60,3 +60,75 @@ func test_biomes_on_the_map_follow_the_plan() -> void:
 	gut.p("%d of %d region seeds show their own biome; biomes seen: %s" % [matched, counted, found.keys()])
 	assert_gt(matched, counted * 0.8, "the GPU's regions follow the plan")
 	assert_false(found.has(BiomeCatalog.CLASSIC), "every pixel has a biome")
+
+
+func test_every_biome_has_its_own_floor_decoration() -> void:
+	await start_game(false)
+	var full: Rect2i = Rect2i(0, 0, world_px, world_px)
+	var biomes: PackedByteArray = world.debug_biomes(full)
+	var deco: PackedByteArray = world.debug_deco(full)
+	var ground: PackedByteArray = world.debug_materials(full)
+	var floor_px: Array[int] = []
+	var decorated: Array[int] = []
+	floor_px.resize(BiomeCatalog.count())
+	decorated.resize(BiomeCatalog.count())
+	var strays: int = 0
+	for i: int in biomes.size():
+		var kind: int = DecoCatalog.kind_of(deco[i])
+		var material: int = ground[i]
+		if material != PixelMaterial.EMPTY and material != PixelMaterial.GRASS:
+			continue
+		var id: int = biomes[i]
+		floor_px[id] += 1
+		if kind == DecoCatalog.NONE:
+			continue
+		decorated[id] += 1
+		if not DecoCatalog.BY_BIOME[id].has(kind):
+			strays += 1
+	for id: int in BiomeCatalog.count():
+		if floor_px[id] < 2000:
+			continue # Too little of this biome on this seed to judge.
+		var share: float = decorated[id] / float(floor_px[id])
+		gut.p("%s: %.0f%% of %d floor px decorated" % [BiomeCatalog.name_of(id), share * 100.0, floor_px[id]])
+		assert_gt(share, 0.05, "%s has floor decoration" % BiomeCatalog.name_of(id))
+		assert_lt(share, 0.8, "%s keeps some bare floor" % BiomeCatalog.name_of(id))
+	assert_eq(strays, 0, "every deco belongs to its pixel's biome")
+
+
+func test_fire_leaves_scorch_marks() -> void:
+	arena = 192
+	await start_game()
+	var spot: Vector2i = Vector2i(core_at) + Vector2i(40, 0)
+	var area: Rect2i = Rect2i(spot - Vector2i(4, 4), Vector2i(9, 9))
+	for value: int in world.debug_deco(area):
+		assert_eq(DecoCatalog.kind_of(value), DecoCatalog.NONE, "the blank arena starts bare")
+	world.paint(spot, 4, PixelMaterial.FIRE) # Lights about half the brush's ~50 cells.
+	await run_for(3.0)
+	var scorched: int = 0
+	for value: int in world.debug_deco(area):
+		if DecoCatalog.kind_of(value) == DecoCatalog.SCORCH:
+			scorched += 1
+	assert_gt(scorched, 10, "the burnt ground keeps scorch marks")
+
+
+func _scorch_strength(area: Rect2i) -> int:
+	var total: int = 0
+	for value: int in world.debug_deco(area):
+		if DecoCatalog.kind_of(value) == DecoCatalog.SCORCH:
+			total += DecoCatalog.variant_of(value)
+	return total
+
+
+func test_scorch_marks_fade() -> void:
+	arena = 192
+	await start_game()
+	var spot: Vector2i = Vector2i(core_at) + Vector2i(40, 0)
+	var area: Rect2i = Rect2i(spot - Vector2i(4, 4), Vector2i(9, 9))
+	world.paint(spot, 4, PixelMaterial.FIRE)
+	await run_for(2.0) # The fire burns out, leaving fresh marks.
+	var fresh: int = _scorch_strength(area)
+	await run_for(30.0)
+	var later: int = _scorch_strength(area)
+	gut.p("scorch strength %d fresh, %d after 30 s" % [fresh, later])
+	assert_gt(fresh, 0, "the fire left marks")
+	assert_clearly_more(fresh, later, 1.15, "scorch marks fade")

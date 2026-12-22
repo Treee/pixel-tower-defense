@@ -6,6 +6,7 @@
 // Mobile materials settle by density: the denser of two neighbors takes the lower ground,
 // so liquids run downhill and rest in basins. Explosions dig the ground down (to a limit).
 #include "common.glslinc"
+#include "deco.glslinc"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, r32ui) uniform restrict uimage2D world;
@@ -14,6 +15,8 @@ layout(set = 0, binding = 1, rg32f) uniform restrict image2D height;
 layout(set = 0, binding = 2, std430) restrict buffer Stats {
 	uint stats[];
 };
+// Floor decoration (deco.glslinc): fire and blasts leave scorch marks, which fade.
+layout(set = 0, binding = 3, r8ui) uniform restrict uimage2D deco;
 
 layout(push_constant, std430) uniform Params {
 	ivec2 size;
@@ -42,6 +45,10 @@ const float WATER_DECAY = 0.08;
 // Steepest wall a crater may have, per pixel (diagonals included). Below CLIFF_STEP, so
 // digging never makes a cliff.
 const float CRATER_SLOPE = 1.0;
+
+// Scorch marks: chance per pass a block's marks fade one step (the variant, 7 = fresh). At 120
+// passes a second a fresh mark is gone in about two minutes.
+const float SCORCH_FADE = 0.0005;
 
 // Neighbors may be lowered by other threads in this pass; heights only go down, so a
 // stale read is the higher value and only makes the crater shallower.
@@ -221,8 +228,20 @@ void main() {
 		}
 	}
 
+	bool fade = rand01(hash(h ^ 0x5C0A7Cu)) < SCORCH_FADE;
 	for (int i = 0; i < 4; i++) {
 		imageStore(world, pos[i], uvec4(c[i]));
+		uint burnt = mat_of(c[i]);
+		if (burnt == M_FIRE || burnt == M_BLAST) {
+			imageStore(deco, pos[i], uvec4(make_deco(DECO_SCORCH, 6u + (hash(h + uint(i) * 31u) & 1u))));
+		} else if (fade) {
+			// Only blocks whose dice came up read their deco: the image stays untouched otherwise.
+			uint d = imageLoad(deco, pos[i]).r;
+			if (deco_kind(d) == DECO_SCORCH) {
+				uint v = deco_variant(d);
+				imageStore(deco, pos[i], uvec4(v > 1u ? make_deco(DECO_SCORCH, v - 1u) : DECO_NONE));
+			}
+		}
 		if (dug) {
 			imageStore(height, pos[i], vec4(hg[i], 0.0, 0.0));
 		}

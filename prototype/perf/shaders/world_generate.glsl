@@ -8,6 +8,7 @@
 #include "common.glslinc"
 #include "cocoon.glslinc"
 #include "biome.glslinc"
+#include "deco.glslinc"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, r32ui) uniform restrict writeonly uimage2D world;
@@ -52,6 +53,8 @@ layout(set = 0, binding = 5, std430) restrict readonly buffer Biomes {
 };
 // Each pixel's biome id (BIOME_CLASSIC off the surface world).
 layout(set = 0, binding = 6, r8ui) uniform restrict writeonly uimage2D biome_out;
+// Each pixel's floor decoration (deco.glslinc; DECO_NONE off the surface world).
+layout(set = 0, binding = 7, r8ui) uniform restrict writeonly uimage2D deco_out;
 
 layout(push_constant, std430) uniform Params {
 	ivec2 size;
@@ -283,6 +286,188 @@ uint hardness_at(vec2 q, float d, float soft_dirt, float hard_rock) {
 	return HARD_STONE;
 }
 
+// ---- Floor decoration (surface world phase 2) ----
+// Noise stretched to roughly fill 0-1 (fbm sits near 0.5), so thresholds read as shares.
+float patchy(vec2 q, float scale, uint s) {
+	return clamp(0.5 + (fbm(q / scale, p.seed + s, 3) - 0.5) * 2.2, 0.0, 1.0);
+}
+
+// Distance in px to the nearest border of a Voronoi pattern with cells about [param scale] px
+// wide: thin lines where it is small (cracks).
+float voronoi_edge(vec2 q, float scale, uint s) {
+	vec2 x = q / scale;
+	ivec2 c = ivec2(floor(x));
+	float f1 = 1.0e9;
+	float f2 = 1.0e9;
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 n = c + ivec2(dx, dy);
+			uint hh = hash3(uint(n.x + 8192), uint(n.y + 8192), p.seed + s);
+			vec2 point = vec2(n) + vec2(rand01(hh), rand01(hash(hh)));
+			float dd = distance(x, point);
+			if (dd < f1) {
+				f2 = f1;
+				f1 = dd;
+			} else if (dd < f2) {
+				f2 = dd;
+			}
+		}
+	}
+	return (f2 - f1) * 0.5 * scale;
+}
+
+// Small stamped things (flowers, pebbles, mushrooms...): one candidate per DECO_CELL square at a
+// random spot; a pixel looks at its own cell and the eight around it, since stamps spill over.
+const int DECO_CELL = 6;
+
+// The variant + 1 of stamp [param kind] at offset [param o] from its anchor (0 = not covered);
+// [param h] is the stamp's own dice (shape and color).
+uint stamp_at(uint kind, ivec2 o, uint h) {
+	bool big = (h & 1u) != 0u;
+	if (kind == DECO_FLOWER) {
+		uint petal = (h >> 4) % 5u;
+		if (o == ivec2(0)) return big ? 8u : petal + 1u;
+		return big && abs(o.x) + abs(o.y) == 1 ? petal + 1u : 0u;
+	}
+	if (kind == DECO_TUFT) {
+		if (o == ivec2(0) || o == ivec2(0, -1)) return 2u;
+		if (o == ivec2(-1, -1) || o == ivec2(1, -1) || (big && o == ivec2(0, -2))) return 1u;
+		return 0u;
+	}
+	if (kind == DECO_PEBBLE) {
+		if (!big) return o == ivec2(0) ? 1u : (o == ivec2(0, 1) ? 2u : 0u);
+		if (o == ivec2(0)) return 3u;
+		if (o == ivec2(1, 0) || o == ivec2(0, 1)) return 1u;
+		return o == ivec2(1, 1) || o == ivec2(0, 2) || o == ivec2(1, 2) ? 2u : 0u;
+	}
+	if (kind == DECO_MUSHROOM) {
+		uint cap = (h >> 4) & 1u;
+		if (o == ivec2(0) || o == ivec2(1, 0) || (big && o == ivec2(-1, 0))) return cap + 1u;
+		return o == ivec2(0, 1) ? 8u : 0u;
+	}
+	if (kind == DECO_FERN) {
+		bool flip = ((h >> 5) & 1u) != 0u;
+		int s = flip ? -1 : 1;
+		if (o.x == 0 && o.y <= 0 && o.y >= -3) return 1u; // Stem.
+		return o == ivec2(s, -1) || o == ivec2(-s, -2) || o == ivec2(s, -3) ? 1u : 0u;
+	}
+	if (kind == DECO_BONE) {
+		ivec2 dir = big ? ivec2(1, 1) : ivec2(1, 0);
+		ivec2 side = big ? ivec2(1, -1) : ivec2(0, 1);
+		for (int k = 0; k <= 3; k++) {
+			if (o == dir * k) return 1u;
+		}
+		return o == side || o == dir * 3 + side ? 1u : 0u;
+	}
+	if (kind == DECO_CINDER) {
+		if (o == ivec2(0)) return 1u;
+		return big && o == ivec2(1, 0) ? 2u : 0u;
+	}
+	return 0u;
+}
+
+// The stamps of each biome (up to three) and how likely a cell holds each.
+void biome_stamps(uint biome, out uint kinds[3], out float chances[3]) {
+	kinds = uint[3](DECO_NONE, DECO_NONE, DECO_NONE);
+	chances = float[3](0.0, 0.0, 0.0);
+	if (biome == BIOME_MEADOW) {
+		kinds = uint[3](DECO_FLOWER, DECO_TUFT, DECO_PEBBLE);
+		chances = float[3](0.22, 0.3, 0.08);
+	} else if (biome == BIOME_FOREST) {
+		kinds = uint[3](DECO_FERN, DECO_MUSHROOM, DECO_PEBBLE);
+		chances = float[3](0.22, 0.07, 0.04);
+	} else if (biome == BIOME_BADLANDS) {
+		kinds = uint[3](DECO_PEBBLE, DECO_BONE, DECO_TUFT);
+		chances = float[3](0.18, 0.035, 0.04);
+	} else if (biome == BIOME_TUNDRA) {
+		kinds = uint[3](DECO_PEBBLE, DECO_TUFT, DECO_NONE);
+		chances = float[3](0.12, 0.08, 0.0);
+	} else if (biome == BIOME_VOLCANIC) {
+		kinds = uint[3](DECO_CINDER, DECO_PEBBLE, DECO_NONE);
+		chances = float[3](0.35, 0.08, 0.0);
+	}
+}
+
+uint stamped_deco(ivec2 g, uint biome) {
+	uint kinds[3];
+	float chances[3];
+	biome_stamps(biome, kinds, chances);
+	ivec2 cell = g / DECO_CELL;
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 c = cell + ivec2(dx, dy);
+			uint h = hash3(uint(c.x + 4096), uint(c.y + 4096), p.seed + 5100u);
+			float roll = rand01(h);
+			uint kind = DECO_NONE;
+			float total = 0.0;
+			for (int k = 0; k < 3; k++) {
+				total += chances[k];
+				if (kind == DECO_NONE && roll < total) {
+					kind = kinds[k];
+				}
+			}
+			if (kind == DECO_NONE) {
+				continue;
+			}
+			uint h2 = hash(h ^ 0x9E3779B9u);
+			ivec2 anchor = c * DECO_CELL + 1 + ivec2(int(h2 % uint(DECO_CELL - 2)), int((h2 >> 8) % uint(DECO_CELL - 2)));
+			uint v = stamp_at(kind, g - anchor, hash(h2));
+			if (v > 0u) {
+				return make_deco(kind, v - 1u);
+			}
+		}
+	}
+	return DECO_NONE;
+}
+
+// Patterns spread over the ground (clover, leaf litter, cracks, ripples, frost, ash...).
+uint field_deco(ivec2 g, uint biome) {
+	vec2 q = vec2(g);
+	float dice = rand01(hash3(uint(g.x), uint(g.y), p.seed + 5200u));
+	uint pick = hash3(uint(g.x), uint(g.y), p.seed + 5300u);
+	if (biome == BIOME_MEADOW) {
+		if (patchy(q, 14.0, 5400u) > 0.72 && dice < 0.55) return make_deco(DECO_CLOVER, 0u);
+	} else if (biome == BIOME_FOREST) {
+		float root = 1.0 - abs(fbm(q / 18.0, p.seed + 5500u, 3) * 2.0 - 1.0);
+		if (root > 0.97 && patchy(q, 40.0, 5600u) > 0.45) return make_deco(DECO_ROOT, 0u);
+		if (dice < 0.06 + 0.3 * smoothstep(0.4, 0.9, patchy(q, 20.0, 5700u))) return make_deco(DECO_LEAF, pick % 4u);
+	} else if (biome == BIOME_BADLANDS) {
+		vec2 jitter = vec2(fbm(q / 6.0, p.seed + 5800u, 2), fbm(q / 6.0 + 9.0, p.seed + 5900u, 2)) - 0.5;
+		float cracked = patchy(q, 50.0, 6000u);
+		if (cracked > 0.5 && voronoi_edge(q + jitter * 3.0, 10.0, 6100u) < 0.6) return make_deco(DECO_CRACK, 0u);
+		if (cracked < 0.38) {
+			float wave = fract(dot(q, vec2(0.8, 0.6)) / 4.5 + fbm(q / 24.0, p.seed + 6200u, 2) * 3.0);
+			if (wave < 0.2) return make_deco(DECO_RIPPLE, 0u);
+		}
+	} else if (biome == BIOME_TUNDRA) {
+		float drift = patchy(q, 30.0, 6300u);
+		if (drift > 0.74) return make_deco(DECO_DRIFT, drift < 0.77 ? 1u : 0u);
+		if (patchy(q, 22.0, 6400u) > 0.55 && dice < 0.6) return make_deco(DECO_FROST, 0u);
+	} else if (biome == BIOME_VOLCANIC) {
+		vec2 jitter = vec2(fbm(q / 6.0, p.seed + 6500u, 2), fbm(q / 6.0 + 9.0, p.seed + 6600u, 2)) - 0.5;
+		// Glowing cracks: lava seams that run hot and cool along their length (heat noise), wider
+		// where hotter, cooling toward the edge of their patch into dark crust.
+		float seams = patchy(q, 60.0, 6700u);
+		if (seams > 0.55) {
+			float heat = patchy(q, 16.0, 7000u) * smoothstep(0.55, 0.75, seams);
+			float width = 0.35 + 1.4 * heat;
+			float edge = voronoi_edge(q + jitter * 3.0, 14.0, 6800u);
+			if (edge < width) {
+				float middle = 1.0 - edge / width; // 1 down the seam's middle: hottest.
+				return make_deco(DECO_EMBER, uint(clamp(heat * 6.0 + middle * 2.0 - 0.5, 0.0, 7.0)));
+			}
+		}
+		if (patchy(q, 26.0, 6900u) > 0.55 && dice < 0.7) return make_deco(DECO_ASH, pick % 2u);
+	}
+	return DECO_NONE;
+}
+
+// The decoration of floor pixel [param g] in [param biome]: stamps win over fields.
+uint deco_at(ivec2 g, uint biome) {
+	uint d = stamped_deco(g, biome);
+	return d != DECO_NONE ? d : field_deco(g, biome);
+}
+
 void main() {
 	ivec2 g = ivec2(gl_GlobalInvocationID.xy);
 	if (g.x >= p.size.x || g.y >= p.size.y) {
@@ -420,7 +605,12 @@ void main() {
 	if (m == M_STONE && (p.cave_count > 0u || p.region_side > 0u)) {
 		cell = with_hardness(cell, hardness_at(q, d, soft_dirt, hard_rock));
 	}
+	uint deco = DECO_NONE;
+	if (biome != BIOME_CLASSIC && (m == M_EMPTY || m == M_GRASS) && d > p.core_radius + 3.0) {
+		deco = deco_at(g, biome);
+	}
 	imageStore(world, g, uvec4(cell));
 	imageStore(biome_out, g, uvec4(biome));
+	imageStore(deco_out, g, uvec4(deco));
 	imageStore(height_out, g, vec4(h, max(h - p.dig_limit, 0.0), 0.0, 0.0));
 }

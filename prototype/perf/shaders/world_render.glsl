@@ -3,6 +3,7 @@
 // Turns world cells into colors for display. Agents draw on top afterwards.
 #include "common.glslinc"
 #include "biome.glslinc"
+#include "deco.glslinc"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, r32ui) uniform restrict readonly uimage2D world;
@@ -19,6 +20,8 @@ layout(set = 0, binding = 6, r8ui) uniform restrict readonly uimage2D biome_ids;
 layout(set = 0, binding = 7, std430) restrict readonly buffer Biomes {
 	Biome biomes[];
 };
+// Floor decoration (deco.glslinc), drawn on empty ground and grass only.
+layout(set = 0, binding = 8, r8ui) uniform restrict readonly uimage2D deco_ids;
 
 layout(push_constant, std430) uniform Params {
 	ivec2 size;
@@ -132,6 +135,68 @@ vec3 grass_color(uint biome) {
 	return biome == BIOME_CLASSIC ? PAL_GRASS : biomes[biome].grass.rgb;
 }
 
+// Muted colors (DESIGN.md palette rule: the floor stays low-contrast, enemies and buildings keep
+// the strong colors).
+const vec3 DECO_PETALS[5] = vec3[5](vec3(0.62, 0.42, 0.45), vec3(0.68, 0.62, 0.36),
+	vec3(0.50, 0.45, 0.62), vec3(0.70, 0.68, 0.60), vec3(0.66, 0.48, 0.32));
+const vec3 DECO_LEAVES[4] = vec3[4](vec3(0.30, 0.20, 0.11), vec3(0.38, 0.20, 0.10),
+	vec3(0.40, 0.32, 0.14), vec3(0.13, 0.10, 0.07));
+const vec3 DECO_BONE_COLOR = vec3(0.74, 0.70, 0.60);
+const vec3 DECO_SNOW = vec3(0.80, 0.84, 0.88);
+const vec3 DECO_ASH_COLOR = vec3(0.36, 0.35, 0.34);
+// Glowing cracks by heat: cooled crust, dull red, orange, white-hot.
+const vec3 DECO_CRUST = vec3(0.13, 0.06, 0.05);
+const vec3 DECO_EMBER_DULL = vec3(0.45, 0.08, 0.03);
+const vec3 DECO_EMBER_COLOR = vec3(0.88, 0.34, 0.08);
+const vec3 DECO_EMBER_HOT = vec3(1.0, 0.82, 0.45);
+
+// Floor pixel color [param floor_col] with decoration [param d] on it; [param glow] is set for
+// deco that stays bright at night (ember cracks).
+vec3 deco_color(uint d, vec3 floor_col, uint biome, float mottle, ivec2 g, out bool glow) {
+	glow = false;
+	uint kind = deco_kind(d);
+	uint v = deco_variant(d);
+	vec3 grass = grass_color(biome);
+	if (kind == DECO_FLOWER) return mix(floor_col, v == 7u ? vec3(0.72, 0.62, 0.30) : DECO_PETALS[min(v, 4u)], 0.7);
+	if (kind == DECO_TUFT) return mix(floor_col, grass * (v == 0u ? 1.2 : 0.78), 0.75);
+	if (kind == DECO_PEBBLE) {
+		vec3 stone = stone_color(biome, mottle);
+		if (v == 1u) return floor_col * 0.7;
+		return v == 2u ? stone * 1.2 : mix(floor_col, stone, 0.75);
+	}
+	if (kind == DECO_CLOVER) return mix(floor_col, grass * 1.05, 0.35);
+	if (kind == DECO_LEAF) return mix(floor_col, DECO_LEAVES[min(v, 3u)], 0.6);
+	if (kind == DECO_ROOT) return floor_col * vec3(0.62, 0.58, 0.52);
+	if (kind == DECO_MUSHROOM) {
+		if (v == 7u) return vec3(0.58, 0.54, 0.48);
+		return v == 0u ? vec3(0.62, 0.52, 0.42) : vec3(0.55, 0.25, 0.20);
+	}
+	if (kind == DECO_FERN) return mix(floor_col, grass * 1.3, 0.7);
+	if (kind == DECO_CRACK) return floor_col * 0.62;
+	if (kind == DECO_RIPPLE) return floor_col * 1.12;
+	if (kind == DECO_BONE) return mix(floor_col, DECO_BONE_COLOR, 0.8);
+	if (kind == DECO_FROST) return mix(floor_col, vec3(0.78, 0.84, 0.88), 0.35);
+	if (kind == DECO_DRIFT) return mix(floor_col, v == 0u ? DECO_SNOW : DECO_SNOW * 0.84, 0.85);
+	if (kind == DECO_ASH) return mix(floor_col, DECO_ASH_COLOR * (v == 0u ? 1.0 : 1.25), 0.5);
+	if (kind == DECO_CINDER) return v == 0u ? vec3(0.06, 0.05, 0.05) : vec3(0.35, 0.12, 0.06);
+	if (kind == DECO_EMBER) {
+		if (v < 2u) return mix(floor_col * 0.5, DECO_CRUST, 0.6); // Cooled: dark, no glow.
+		float heat = float(v - 2u) / 5.0;
+		vec3 lava = heat < 0.6 ? mix(DECO_EMBER_DULL, DECO_EMBER_COLOR, heat / 0.6)
+			: mix(DECO_EMBER_COLOR, DECO_EMBER_HOT, (heat - 0.6) / 0.4);
+		// Brightness drifts along the seams (moving noise), so the lava seems to flow.
+		float flow = value_noise(vec2(g) + vec2(p.time * 3.0, p.time * 1.7), 9.0);
+		glow = true;
+		return lava * (0.6 + 0.55 * flow * (0.5 + heat));
+	}
+	if (kind == DECO_SCORCH) {
+		// Darker while fresh (variant 7), with a patchy grain.
+		float strength = float(v) / 7.0 * (0.75 + 0.25 * rand01(hash3(uint(g.x), uint(g.y), 77u)));
+		return floor_col * (1.0 - 0.55 * strength);
+	}
+	return floor_col;
+}
+
 // Colors come from the palette in common.glslinc and the pixel's biome; [param mottle] is broad
 // value noise (0-1) that varies soil and rock in patches; [param at] is the pixel (for water's
 // ripples).
@@ -188,6 +253,11 @@ void main() {
 		// Hard rock: the biome's rock darker, with pale crystal flecks.
 		col = shade > 0.42 ? mix(biomes[biome].rock.rgb, vec3(0.85), 0.45) : biomes[biome].rock_alt.rgb * 0.72;
 	}
+	bool deco_glow = false;
+	uint deco = imageLoad(deco_ids, g).r;
+	if ((m == M_EMPTY || m == M_GRASS) && deco_kind(deco) != DECO_NONE) {
+		col = deco_color(deco, col, biome, mottle, g, deco_glow);
+	}
 	col *= 1.0 + shade * 0.15;
 
 	// Stone and ore marked for mining: warm diagonal stripes.
@@ -229,6 +299,9 @@ void main() {
 	float tag = TAG_TERRAIN;
 	if ((imageLoad(vis, g).r & 1u) != 0u) {
 		imageStore(memory, g, vec4(col, 1.0));
+		if (deco_glow) {
+			tag = TAG_GLOW;
+		}
 		// Ore glints.
 		float spark = sparkle_near(g) * SPARKLE_STRENGTH;
 		if (spark > 0.03) {

@@ -24,7 +24,7 @@ Load `godot-practices` too: its rule 5 (sim in compute shaders on the main Rende
 4. Free any new texture/buffer in `_free_gpu` (shaders free their own pipelines and sets).
 5. Reimport and compile-check (below), check the editor console, then a scenario test for behavior or an MCP look for visuals.
 
-A new world-sized image (like the biome image `_biome_tex`, r8ui, 2026-12-22) touches: `_init_gpu` (make it, and `texture_clear` it if made without data), the uniform set of every pass that reads it, `_free_gpu`, and `MapFile`/`_save_map`/`load_world` if it belongs to the map.
+A new world-sized image (like the biome image `_biome_tex` or the deco image `_deco_tex`, r8ui, 2026-12-22) touches: `_init_gpu` (make it, and `texture_clear` it if made without data), the uniform set of every pass that reads it, `_free_gpu`, and `MapFile`/`_save_map`/`load_world` (plus the `world_load` array size checked in `_run_tick`/`_gpu_frame`) if it belongs to the map.
 
 ## Push constants
 - `_push([...])` writes each value as 4 bytes and pads the total to a multiple of 16. The shader's `Params` block (`layout(push_constant, std430)`) must have **exactly** that padded size: add `pad0..` fields to reach it. A size mismatch is an error at dispatch and a black or grey world.

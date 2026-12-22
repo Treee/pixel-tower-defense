@@ -600,7 +600,7 @@ func _apply_map_setup() -> void:
 			gpu_world.terrain = MapFile.dict_to_terrain(info["terrain"])
 			gpu_world.world_seed = info["seed"]
 			_set_hollow(info["hollow"])
-			gpu_world.load_world(saved["world"], saved["heights"], saved["biome"])
+			gpu_world.load_world(saved["world"], saved["heights"], saved["biome"], saved["deco"])
 			return
 	if MapSetup.terrain != null:
 		gpu_world.terrain = MapSetup.terrain.duplicate()

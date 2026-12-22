@@ -445,6 +445,9 @@ var _regions_buf: RID
 var _sites_buf: RID
 var _biome_table_buf: RID
 var _biome_tex: RID
+## Each pixel's floor decoration (r8ui, deco.glslinc / DecoCatalog: kind + variant; none off the
+## surface world but scorch marks).
+var _deco_tex: RID
 var _p_probe: RID
 var _set_probe: RID
 # The enemy variant table: spawn counts per slot (VARIANT_HEADER), then VARIANT_SLOTS
@@ -892,7 +895,18 @@ func debug_materials(area: Rect2i) -> PackedByteArray:
 ## Each pixel's biome id in [param area] (BiomeCatalog; CLASSIC off the surface world), row by
 ## row (sync readback: tests and debugging only).
 func debug_biomes(area: Rect2i) -> PackedByteArray:
-	var data: PackedByteArray = _rd.texture_get_data(_biome_tex, 0)
+	return _debug_bytes(_biome_tex, area)
+
+
+## Each pixel's floor decoration in [param area] (DecoCatalog: kind in bits 0-4, variant in 5-7),
+## row by row (sync readback: tests and debugging only).
+func debug_deco(area: Rect2i) -> PackedByteArray:
+	return _debug_bytes(_deco_tex, area)
+
+
+# One byte per pixel of an r8 world image in [param area], row by row (sync readback).
+func _debug_bytes(texture: RID, area: Rect2i) -> PackedByteArray:
+	var data: PackedByteArray = _rd.texture_get_data(texture, 0)
 	var clipped: Rect2i = area.intersection(Rect2i(0, 0, world_size, world_size))
 	var ids: PackedByteArray = PackedByteArray()
 	ids.resize(clipped.get_area())
@@ -1406,13 +1420,19 @@ func save_map(path: String, meta: Dictionary) -> void:
 
 
 ## Replaces the generated world with a saved one (MapFile.read) once generation has run.
-## [param biome] is the biome image (empty for a map saved before biomes: the classic palette).
-func load_world(world: PackedByteArray, heights: PackedByteArray, biome: PackedByteArray = PackedByteArray()) -> void:
-	if biome.size() != world_size * world_size:
+## [param biome] is the biome image (empty for a map saved before biomes: the classic palette),
+## [param deco] the floor decoration (empty for a map saved before it: bare floor).
+func load_world(world: PackedByteArray, heights: PackedByteArray, biome: PackedByteArray = PackedByteArray(),
+		deco: PackedByteArray = PackedByteArray()) -> void:
+	var pixels: int = world_size * world_size
+	if biome.size() != pixels:
 		biome = PackedByteArray()
-		biome.resize(world_size * world_size)
+		biome.resize(pixels)
 		biome.fill(BiomeCatalog.CLASSIC)
-	_world_load = [world, heights, biome]
+	if deco.size() != pixels:
+		deco = PackedByteArray()
+		deco.resize(pixels)
+	_world_load = [world, heights, biome, deco]
 
 
 # One variant record (Variant in common.glslinc).
@@ -1651,6 +1671,9 @@ func _init_gpu() -> void:
 	classic.resize(world_size * world_size)
 	classic.fill(BiomeCatalog.CLASSIC)
 	_biome_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8_UINT, storage, classic)
+	var bare: PackedByteArray = PackedByteArray()
+	bare.resize(world_size * world_size)
+	_deco_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8_UINT, storage, bare)
 	# Until the game loads a wave's variants, slots 0-3 hold the plain kinds (the perf scene's
 	# auto-respawn uses 0 and 1).
 	for kind: int in EnemyCatalog.count():
@@ -1721,13 +1744,15 @@ func _init_gpu() -> void:
 		_image(2, _light_map_a), _image(3, _light_map_b)])
 
 	_set_generate = _make_set(generate_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _cave_buf),
-		_buffer(3, _regions_buf), _buffer(4, _sites_buf), _buffer(5, _biome_table_buf), _image(6, _biome_tex)])
-	_set_step = _make_set(step_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _stats_buf)])
+		_buffer(3, _regions_buf), _buffer(4, _sites_buf), _buffer(5, _biome_table_buf), _image(6, _biome_tex),
+		_image(7, _deco_tex)])
+	_set_step = _make_set(step_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _stats_buf),
+		_image(3, _deco_tex)])
 	_set_paint = _make_set(paint_shader, [_image(0, _world_tex)])
 	_set_mark = _make_set(mark_shader, [_image(0, _world_tex)])
 	_set_render = _make_set(render_shader, [_image(0, _world_tex), _image(1, _dist_a), _image(2, _color_tex),
 		_image(3, _height_tex), _image(4, _vis_tex), _image(5, _memory_tex), _image(6, _biome_tex),
-		_buffer(7, _biome_table_buf)])
+		_buffer(7, _biome_table_buf), _image(8, _deco_tex)])
 	_set_cost = _make_set(cost_shader, [_image(0, _world_tex), _image(1, _cost_tex), _image(2, _height_tex),
 		_image(3, _occupancy_tex), _image(4, _sap_cost_tex), _image(5, _fly_cost_tex), _image(6, _dig_cost_tex)])
 	_set_relax_ab = _make_set(relax_shader, [_image(0, _cost_tex), _image(1, _dist_a), _image(2, _dist_b)])
@@ -1809,7 +1834,8 @@ func _save_map(path: String, meta: Dictionary) -> void:
 		var world: PackedByteArray = _rd.texture_get_data(_world_tex, 0)
 		var heights: PackedByteArray = _rd.texture_get_data(_height_tex, 0)
 		var biome: PackedByteArray = _rd.texture_get_data(_biome_tex, 0)
-		ok = MapFile.write(path, meta, world, heights, biome) == OK
+		var deco: PackedByteArray = _rd.texture_get_data(_deco_tex, 0)
+		ok = MapFile.write(path, meta, world, heights, biome, deco) == OK
 	map_saved.emit.call_deferred(path, ok)
 
 
@@ -1874,7 +1900,7 @@ func _gpu_frame(tick: TickInput) -> void:
 	for slot: int in tick.variant_uploads:
 		_rd.buffer_update(_variants_buf, VARIANT_HEADER + slot * VARIANT_BYTES, VARIANT_BYTES, tick.variant_uploads[slot])
 	if _horde != null:
-		if tick.regenerate or tick.kill_all or tick.world_load.size() == 3:
+		if tick.regenerate or tick.kill_all or tick.world_load.size() == 4:
 			_horde.clear()
 		_horde.clear_stats(not tick.view_only)
 		for kind: int in tick.horde_kinds:
@@ -1883,10 +1909,11 @@ func _gpu_frame(tick: TickInput) -> void:
 		# Every enemy but the nests.
 		var keep: int = _structure_slots() * AGENT_BYTES
 		_rd.buffer_clear(_agents_buf, keep, max_agents * AGENT_BYTES - keep)
-	if tick.world_load.size() == 3:
+	if tick.world_load.size() == 4:
 		_rd.texture_update(_world_tex, 0, tick.world_load[0])
 		_rd.texture_update(_height_tex, 0, tick.world_load[1])
 		_rd.texture_update(_biome_tex, 0, tick.world_load[2])
+		_rd.texture_update(_deco_tex, 0, tick.world_load[3])
 	var spawn_bytes: PackedByteArray = tick.spawn_budget.to_byte_array()
 	_rd.buffer_update(_variants_buf, 0, spawn_bytes.size(), spawn_bytes)
 	_update_fog_textures(tick)
@@ -2324,7 +2351,7 @@ func _free_gpu() -> void:
 			_dig_cost_tex, _dig_dist_a, _dig_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
 			_xp_gain_buf, _blasts_buf, _debris_buf, _bullets_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
 			_occupancy_tex, _building_damage_buf, _status_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf,
-			_regions_buf, _sites_buf, _biome_table_buf, _biome_tex]:
+			_regions_buf, _sites_buf, _biome_table_buf, _biome_tex, _deco_tex]:
 		if rid.is_valid():
 			_rd.free_rid(rid)
 	_shaders.clear()

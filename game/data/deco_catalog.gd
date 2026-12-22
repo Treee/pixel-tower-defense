@@ -1,0 +1,55 @@
+class_name DecoCatalog
+extends RefCounted
+## Floor decoration of the surface world (phase 2; DESIGN.md "Surface world, phase 2 as built"):
+## looks only. Each pixel holds one byte in GpuWorld's deco image: the kind in bits 0-4, a
+## variant in bits 5-7. The ids mirror DECO_* in deco.glslinc; the generator picks them by biome
+## and world_render.glsl colors them.
+
+const NONE: int = 0
+const FLOWER: int = 1
+const TUFT: int = 2
+const PEBBLE: int = 3
+const CLOVER: int = 4
+const LEAF: int = 5
+const ROOT: int = 6
+const MUSHROOM: int = 7
+const FERN: int = 8
+const CRACK: int = 9
+const RIPPLE: int = 10
+const BONE: int = 11
+const FROST: int = 12
+const DRIFT: int = 13
+const ASH: int = 14
+const CINDER: int = 15
+const EMBER: int = 16
+const SCORCH: int = 17
+
+const NAMES: Array[String] = [
+	"", "Flowers", "Grass tuft", "Pebbles", "Clover", "Leaf litter", "Roots", "Mushrooms", "Fern",
+	"Cracked earth", "Sand ripples", "Bones", "Frost", "Snow drift", "Ash", "Cinders",
+	"Glowing cracks", "Scorch marks",
+]
+
+## The kinds each biome's generator may stamp (BiomeCatalog ids; scorch comes from fire anywhere).
+const BY_BIOME: Array[Array] = [
+	[FLOWER, TUFT, PEBBLE, CLOVER],
+	[FERN, MUSHROOM, PEBBLE, LEAF, ROOT],
+	[PEBBLE, BONE, TUFT, CRACK, RIPPLE],
+	[PEBBLE, TUFT, FROST, DRIFT],
+	[CINDER, PEBBLE, ASH, EMBER],
+]
+
+
+## The kind of a deco byte [param value] (bits 0-4).
+static func kind_of(value: int) -> int:
+	return value & 31
+
+
+## The variant of a deco byte [param value] (bits 5-7): a color, or a strength (scorch, heat).
+static func variant_of(value: int) -> int:
+	return (value >> 5) & 7
+
+
+## The name of kind [param kind] ("" for NONE or an unknown id).
+static func name_of(kind: int) -> String:
+	return NAMES[kind] if kind > 0 and kind < NAMES.size() else ""

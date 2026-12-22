@@ -4,6 +4,12 @@
 // cocoon layouts, test arenas, old saved maps), which keep the classic palette.
 
 #define BIOME_CLASSIC 255u
+// Ids, as in BiomeCatalog.
+#define BIOME_MEADOW 0u
+#define BIOME_FOREST 1u
+#define BIOME_BADLANDS 2u
+#define BIOME_TUNDRA 3u
+#define BIOME_VOLCANIC 4u
 
 // BiomeCatalog.BIOME_BYTES = 128: five colors (vec4, 16-byte aligned), ten floats, two pads.
 struct Biome {

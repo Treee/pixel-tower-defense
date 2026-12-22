@@ -31,11 +31,13 @@ func test_a_saved_map_reads_back_the_same() -> void:
 	var world: PackedByteArray = PackedByteArray([1, 2, 3, 4, 16, 0, 0, 0])
 	var heights: PackedByteArray = PackedByteArray([9, 8, 7, 6])
 	var biome: PackedByteArray = PackedByteArray([2, 255])
-	assert_eq(MapFile.write(TEST_PATH, MapFile.meta(terrain, 1234, 50.0, 512), world, heights, biome), OK)
+	var deco: PackedByteArray = PackedByteArray([0, 17])
+	assert_eq(MapFile.write(TEST_PATH, MapFile.meta(terrain, 1234, 50.0, 512), world, heights, biome, deco), OK)
 	var saved: Dictionary = MapFile.read(TEST_PATH)
 	assert_eq(saved["world"], world)
 	assert_eq(saved["heights"], heights)
 	assert_eq(saved["biome"], biome)
+	assert_eq(saved["deco"], deco)
 	var info: Dictionary = saved["meta"]
 	assert_eq(info["seed"], 1234)
 	assert_eq(info["size"], 512)
@@ -53,6 +55,7 @@ func test_a_map_saved_before_biomes_reads_with_no_biome() -> void:
 	var saved: Dictionary = MapFile.read(TEST_PATH)
 	assert_false(saved.is_empty(), "an old map still loads")
 	assert_true((saved["biome"] as PackedByteArray).is_empty())
+	assert_true((saved["deco"] as PackedByteArray).is_empty())
 
 
 func test_a_missing_map_reads_as_empty() -> void:

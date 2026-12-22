@@ -1,0 +1,35 @@
+// Floor decoration (surface world phase 2; DESIGN.md "Surface world, phase 2 as built"): looks
+// only, never in the way. Each pixel's deco is one byte in the deco image (r8ui): the kind in
+// bits 0-4, a variant (0-7) in bits 5-7. world_generate.glsl stamps it by biome, world_render.glsl
+// draws it on floor cells only (empty ground and grass), so piles, walls, buildings and enemies
+// cover it. world_step.glsl leaves DECO_SCORCH wherever fire or a blast burns. Ids mirror
+// DecoCatalog.
+
+#define DECO_NONE 0u
+// Meadow
+#define DECO_FLOWER 1u // Variant 0-4: petal color; 7: the flower's eye.
+#define DECO_TUFT 2u // Variant 0-1: light/dark blade.
+#define DECO_PEBBLE 3u // Variant 0: stone, 1: its shadow, 2: its glint.
+#define DECO_CLOVER 4u
+// Forest
+#define DECO_LEAF 5u // Variant 0-3: brown, rust, ochre, dark.
+#define DECO_ROOT 6u
+#define DECO_MUSHROOM 7u // Variant 0-1: cap color; 7: stem.
+#define DECO_FERN 8u
+// Badlands
+#define DECO_CRACK 9u
+#define DECO_RIPPLE 10u
+#define DECO_BONE 11u
+// Tundra
+#define DECO_FROST 12u
+#define DECO_DRIFT 13u // Variant 0: snow, 1: its shaded edge.
+// Volcanic
+#define DECO_ASH 14u
+#define DECO_CINDER 15u
+#define DECO_EMBER 16u // Glowing cracks; variant = heat (0-1 cooled crust, 7 white-hot).
+// Anywhere
+#define DECO_SCORCH 17u // Left by fire and blasts; variant = strength (7 fresh), fades to none.
+
+uint deco_kind(uint d) { return d & 31u; }
+uint deco_variant(uint d) { return d >> 5; }
+uint make_deco(uint kind, uint variant) { return kind | (min(variant, 7u) << 5); }
