@@ -302,7 +302,7 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 
 ### light.glsl
 
-Lighting: lights the finished picture (terrain, enemies, buildings) with the sun or the moon. Every pixel gets a surface height: the ground's height plus raised rock, walls, buildings, enemies and a little bump from each cell's shade byte. Normals come from that height field (a Sobel filter), shadows from a short march toward the light, and ambient occlusion from taller surfaces close by. The color image's alpha says what drew each pixel (TAG_* in common.glslinc). Writes a separate image, so neighbors can be read while others are written. With lighting off it only copies the picture (alpha back to 1).
+Lighting: lights the finished picture (terrain, enemies, buildings) with the sun or the moon. Every pixel gets a surface height: the ground's height plus raised rock, walls, buildings, enemies and a little bump from each cell's shade byte. Normals come from that height field (a Sobel filter), shadows from a short march toward the light, and ambient occlusion from taller surfaces close by. The land itself reads in depth: its slope is also measured a few px wide and exaggerated, valleys get less sky light, and hills cast long shadows (a coarse march over the ground); cliffs show as terraces (a face painted below each shelf that drops down the screen, lit rims on shelf edges). The color image's alpha says what drew each pixel (TAG_* in common.glslinc). Writes a separate image, so neighbors can be read while others are written. With lighting off it only copies the picture (alpha back to 1).
 
 - workgroup 8×8
 - includes `common.glslinc`

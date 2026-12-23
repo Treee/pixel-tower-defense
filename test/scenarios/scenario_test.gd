@@ -311,7 +311,10 @@ func follow_enemy(offset: Vector2, max_seconds: float = 3.0) -> bool:
 	world.probing = true
 	var found: Array[ProbeResult.Enemy] = []
 	var look: Callable = func(result: ProbeResult) -> void:
-		if result.hovered != null and found.is_empty():
+		# Readbacks lag a tick or two: skip a result still following the last enemy or probing
+		# the last spot (it would hand back the enemy followed before).
+		if result.hovered != null and found.is_empty() and result.follow_asked == -1 \
+				and result.hovered.position.distance_to(world.probe_at) <= 8.0:
 			found.append(result.hovered)
 	world.probe_read.connect(look)
 	var seen: bool = await run_until(func() -> bool: return not found.is_empty(), max_seconds)

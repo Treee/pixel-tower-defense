@@ -328,23 +328,14 @@ void main() {
 			&& rand01(hash3(uint(g.x), uint(g.y), 31u)) < rock_wear(c) * 0.8) {
 		col *= 0.55;
 	}
-	// Terrain: bare ground gets lighter with height; steep cliff faces show as rock.
+	// Terrain: lit, the lighting pass shows height in depth (terraces, 2026-12-23) and this only
+	// adds a light tint by height. Unlit, the map is drawn flat (user, 2026-12-23).
 	float h = height_at(g);
-	float hx = height_at(g + ivec2(1, 0)) - height_at(g - ivec2(1, 0));
-	float hy = height_at(g + ivec2(0, 1)) - height_at(g - ivec2(0, 1));
-	float slope = max(abs(hx), abs(hy)) * 0.5;
-	if (m == M_EMPTY || m == M_GRASS || m == M_BRUSH || m == M_MUD || is_debris(m)) {
+	if (p.lit != 0u && (m == M_EMPTY || m == M_GRASS || m == M_BRUSH || m == M_MUD || is_debris(m))) {
 		float rel = clamp(h / max(p.hill_height, 0.001), 0.0, 1.5);
-		col = mix(col * 0.6, col * 1.5 + vec3(0.04, 0.04, 0.02), rel);
+		col = mix(col * 0.8, col * 1.2, rel);
 	}
 	if (!is_liquid(m) && !is_gas(m)) {
-		if (slope > CLIFF_STEP * 0.6) {
-			col = mix(col, PAL_CLIFF * (1.0 + shade * 0.2), 0.7);
-		}
-		// Hill shading, lit from the top left.
-		if (p.lit == 0u) {
-			col *= clamp(1.0 - (hx + hy) * 0.3, 0.45, 1.6);
-		}
 		// Contour line where the tier changes.
 		if (p.show_contours != 0u) {
 			float t = floor(h / TIER);

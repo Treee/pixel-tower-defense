@@ -179,6 +179,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_status_scenarios](scripts/test_status_scenarios.md) | ScenarioTest |  | Enemy status (user, 2026-12-21; build order step 2)… |
 | [test_surface_scenarios](scripts/test_surface_scenarios.md) | ScenarioTest |  | The surface world (main.tscn's default map since 2026-12-22; DESIGN.md "Surface world and biomes")… |
 | [test_target_scenarios](scripts/test_target_scenarios.md) | ScenarioTest |  | Still targets (2026-12-16)… |
+| [test_terrain_scenarios](scripts/test_terrain_scenarios.md) | ScenarioTest |  | Terrain depth bench (user, 2026-12-23; DESIGN.md "Look and lighting", "Terrain depth")… |
 
 ## test/unit/
 

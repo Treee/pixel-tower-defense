@@ -69,4 +69,4 @@ Map generator settings: the shape of the land and how much water it holds. One R
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_cave_layout](test_cave_layout.md), [test_sandbox_tools](test_sandbox_tools.md), [test_surface_layout](test_surface_layout.md)
+[ScenarioTest](ScenarioTest.md), [test_cave_layout](test_cave_layout.md), [test_sandbox_tools](test_sandbox_tools.md), [test_surface_layout](test_surface_layout.md), [test_terrain_scenarios](test_terrain_scenarios.md)

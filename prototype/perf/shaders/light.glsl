@@ -4,7 +4,10 @@
 // Every pixel gets a surface height: the ground's height plus raised rock, walls, buildings,
 // enemies and a little bump from each cell's shade byte. Normals come from that height field
 // (a Sobel filter), shadows from a short march toward the light, and ambient occlusion from
-// taller surfaces close by. The color image's alpha says what drew each pixel (TAG_* in
+// taller surfaces close by. The land itself reads in depth: its slope is also measured a few px
+// wide and exaggerated, valleys get less sky light, and hills cast long shadows (a coarse march
+// over the ground); cliffs show as terraces (a face painted below each shelf that drops down the
+// screen, lit rims on shelf edges). The color image's alpha says what drew each pixel (TAG_* in
 // common.glslinc). Writes a separate image, so neighbors can be read while others are written.
 // With lighting off it only copies the picture (alpha back to 1).
 #include "common.glslinc"
@@ -21,14 +24,15 @@ layout(push_constant, std430) uniform Params {
 	ivec2 size;
 	uint frame;
 	uint enabled;
-	vec4 light_dir; // xyz: toward the sun or moon (x east, y south, z up).
+	vec4 light_dir; // xyz: toward the sun or moon (x east, y south, z up); w: terrain shading (slope gain).
 	vec4 light_color; // rgb, w = strength.
-	vec4 ambient; // rgb: sky light that reaches everything not occluded.
+	vec4 ambient; // rgb: sky light that reaches everything not occluded; w: valley shade (0 = none).
 	vec4 tune; // x terrain relief (levels to px), y rock height, z shadow strength, w occlusion strength.
 	vec4 glow; // Buildings' own light: rgb, w = strength (0 by day).
 	vec4 fire; // x: strength of the light map (fire and blasts; stronger at night), y: its cell size in px,
 	// z: real seconds (cloud drift), w: cloud shadow strength (0 = none).
-	vec4 core_glow; // rgb: the core's light at night, a pale shade of the player's core color.
+	vec4 core_glow; // rgb: the core's light at night, a pale shade of the player's core color;
+	// w: how far hills cast their shadows, in px (0 = only the short near shadows).
 } p;
 
 // Heights in world pixels above the ground.
@@ -44,6 +48,30 @@ const float CANOPY_DOME = 2.5;
 const float CLOUD_SCALE = 180.0;
 const vec2 CLOUD_DRIFT = vec2(6.0, 2.5); // px per second.
 const int SHADOW_STEPS = 12;
+// Terrain depth (user, 2026-12-23): the land's slope is also measured SLOPE_SPAN px each way, so
+// gentle hills spread over many pixels still tilt the light (times the slope gain, p.light_dir.w).
+const int SLOPE_SPAN = 3;
+const float SLOPE_CAP = 0.8; // The steepest the exaggerated slope gets (rise per px, ~40°).
+// Valleys: ground lower than the land VALLEY_RADIUS px around gets less sky light, fully so
+// VALLEY_LEVELS levels below it.
+const float VALLEY_RADIUS = 12.0;
+const float VALLEY_LEVELS = 4.0;
+// Hill shadows: a coarse march over the ground alone, HILL_STEP px a step, out to p.core_glow.w px.
+const float HILL_STEP = 3.0;
+const int HILL_STEPS_MAX = 24;
+// Terraces (user, 2026-12-23): where the land drops toward the bottom of the screen at least
+// 1/FACE_PX levels a pixel (about a cliff, CLIFF_STEP), the upper shelf's face is painted onto the
+// lower ground below the edge, FACE_PX px per level of drop, at most FACE_MAX px. Nothing moves:
+// it only covers a few px of ground in the picture. Shelf edges get a lit rim (RIM_LIGHT), and
+// edges dropping any other way a dark line at their foot (FOOT_DARK).
+const float FACE_PX = 0.75;
+const int FACE_MAX = 12;
+const float RIM_LIGHT = 1.35;
+const float FOOT_DARK = 0.7;
+// A face's color leans toward bare stone, and it is lit "wrapped" (half the sun even facing away,
+// as from light bounced off the ground below), so a wall in shade still reads as a wall.
+const vec3 FACE_STONE = vec3(0.56, 0.49, 0.41);
+const float FACE_SUN = 0.7;
 // The least light an enemy or building gets, so they stay readable at night and in shadow.
 const float UNIT_FLOOR = 0.6;
 const float BUILDING_FLOOR = 0.5;
@@ -133,6 +161,27 @@ float surface_at(ivec2 q, bool with_units) {
 	return h; // Liquids, gases, fire: flat.
 }
 
+// The ground's height at [param q] in levels (no rock, buildings or units on it).
+float ground_at(ivec2 q) {
+	return imageLoad(height, clamp(q, ivec2(0), p.size - 1)).r;
+}
+
+// How far down the painted cliff face [param g] lies: 0 just under the shelf's edge, 1 at its
+// foot, -1 when no face covers it (see FACE_PX).
+float face_depth(ivec2 g) {
+	float h = ground_at(g);
+	float best_len = 0.0;
+	int best_k = 0;
+	for (int k = 1; k <= FACE_MAX; k++) {
+		float len = (ground_at(g - ivec2(0, k)) - h) * FACE_PX;
+		if (len >= float(k) && len > best_len) {
+			best_len = len;
+			best_k = k;
+		}
+	}
+	return best_k == 0 ? -1.0 : clamp((float(best_k) - 0.5) / best_len, 0.0, 1.0);
+}
+
 // The share of the sun's light that gets through the clouds at [param g].
 float cloud_light(ivec2 g) {
 	if (p.fire.w <= 0.0) {
@@ -164,6 +213,32 @@ void main() {
 		return;
 	}
 
+	// Terraces: the painted cliff face below a shelf, lit rims on shelf edges, dark lines at the
+	// foot of edges that drop sideways or up the screen.
+	// Terrain depth is on while the slope gain is above 0 (GpuWorld.terrain_depth).
+	bool depth = terrain && p.light_dir.w > 0.0;
+	float face = depth && !is_gas(m) ? face_depth(g) : -1.0;
+	float edge = 1.0;
+	if (depth && face < 0.0) {
+		float h0 = ground_at(g);
+		float cliff = 1.0 / FACE_PX;
+		bool rim = false;
+		bool foot = false;
+		const ivec2 SIDES[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+		for (int k = 0; k < 4; k++) {
+			float diff = h0 - ground_at(g + SIDES[k]);
+			rim = rim || diff >= cliff;
+			// A shelf above (k 3) casts a face here instead.
+			foot = foot || (k != 3 && -diff >= cliff);
+		}
+		edge = rim ? RIM_LIGHT : (foot ? FOOT_DARK : 1.0);
+	}
+	if (face >= 0.0) {
+		// Strata: rows alternate, with a little grain every 2 px.
+		float band = (g.y & 1) == 0 ? 0.88 : 1.0;
+		col = mix(col, FACE_STONE, 0.4) * band * (0.92 + 0.1 * rand01(hash3(uint(g.x >> 1), uint(g.y), 13u)));
+	}
+
 	// Normal from the height field (Sobel); enemies are lit as flat tops.
 	float base = surface_at(g, true);
 	vec3 n = vec3(0.0, 0.0, 1.0);
@@ -176,9 +251,25 @@ void main() {
 		}
 		float gx = ((s[2] + 2.0 * s[5] + s[8]) - (s[0] + 2.0 * s[3] + s[6])) / 8.0;
 		float gy = ((s[6] + 2.0 * s[7] + s[8]) - (s[0] + 2.0 * s[1] + s[2])) / 8.0;
+		if (depth && !is_liquid(m)) {
+			// The land's own slope, measured wide and exaggerated: hills read round, ramps tilt.
+			ivec2 dx = ivec2(SLOPE_SPAN, 0);
+			ivec2 dy = ivec2(0, SLOPE_SPAN);
+			vec2 wide = vec2(ground_at(g + dx) - ground_at(g - dx), ground_at(g + dy) - ground_at(g - dy))
+				/ float(2 * SLOPE_SPAN) * p.light_dir.w;
+			// Cap: gentle slopes get the whole gain, steep ones stop at SLOPE_CAP (else a steep
+			// bank facing away from the noon sun tips past it and turns black).
+			wide *= min(1.0, SLOPE_CAP / max(length(wide), 1e-4));
+			gx += wide.x;
+			gy += wide.y;
+		}
 		n = normalize(vec3(-gx, -gy, 1.0));
 	}
-	if (terrain && is_liquid(m)) {
+	if (face >= 0.0) {
+		// A face looks down the screen (south): rounded over at the top, upright lower down.
+		n = normalize(vec3(0.0, 1.0, mix(0.8, 0.15, face)));
+	}
+	if (terrain && is_liquid(m) && face < 0.0) {
 		// Slow ripples on liquids.
 		float t = float(p.frame) * 0.05;
 		vec2 q = vec2(g);
@@ -186,12 +277,12 @@ void main() {
 	}
 
 	vec3 l = normalize(p.light_dir.xyz);
-	float diffuse = max(dot(n, l), 0.0);
+	float diffuse = face >= 0.0 ? clamp(dot(n, l) * 0.5 + 0.5, 0.0, 1.0) * FACE_SUN : max(dot(n, l), 0.0);
 
 	// Shadow: march toward the light; anything taller than the ray blocks it.
 	float shadow = 0.0;
 	float flat_len = length(l.xy);
-	if (l.z > 0.0 && diffuse > 0.0 && flat_len > 1e-3) {
+	if (l.z > 0.0 && diffuse > 0.0 && flat_len > 1e-3 && face < 0.0) {
 		vec2 dir = l.xy / flat_len;
 		float rise = l.z / flat_len;
 		vec2 start = vec2(g) + 0.5;
@@ -203,6 +294,31 @@ void main() {
 				break;
 			}
 		}
+		// Hill shadows: the same test farther out, coarser, over the ground alone. The start is
+		// jittered per pixel (fixed, so it doesn't flicker) so the steps don't show as bands.
+		int hill_steps = min(int(p.core_glow.w / HILL_STEP), HILL_STEPS_MAX);
+		float jitter = rand01(hash3(uint(g.x), uint(g.y), 71u)) * HILL_STEP;
+		for (int i = 1; i <= HILL_STEPS_MAX && shadow < 1.0; i++) {
+			if (i > hill_steps) {
+				break;
+			}
+			float dist = float(i) * HILL_STEP + jitter;
+			float ray = base + rise * dist + 0.3;
+			float over = ground_at(ivec2(start + dir * dist)) * p.tune.x - ray;
+			shadow = max(shadow, clamp(over * 0.5, 0.0, 1.0));
+		}
+	}
+
+	// Valleys: ground below the land around it gets less sky light (and a little less sun).
+	float valley = 1.0;
+	if (terrain && p.ambient.w > 0.0) {
+		float around = 0.0;
+		for (int k = 0; k < 8; k++) {
+			float ang = float(k) * 0.785398;
+			around += ground_at(g + ivec2(round(vec2(cos(ang), sin(ang)) * VALLEY_RADIUS)));
+		}
+		float deep = around / 8.0 - ground_at(g);
+		valley = 1.0 - p.ambient.w * smoothstep(0.0, VALLEY_LEVELS, deep);
 	}
 
 	// Ambient occlusion: taller surfaces 2 or 4 px away (alternating by direction) block some sky light.
@@ -218,9 +334,13 @@ void main() {
 		}
 		ao = 1.0 - clamp(occ / 6.4, 0.0, 1.0) * p.tune.w;
 	}
+	if (face >= 0.0) {
+		ao = 1.0 - 0.3 * face; // Darker toward the foot.
+	}
 
 	float lit_share = diffuse * (1.0 - shadow * p.tune.z) * cloud_light(g);
-	vec3 light = p.ambient.rgb * ao + p.light_color.rgb * p.light_color.w * lit_share;
+	vec3 light = p.ambient.rgb * ao * valley + p.light_color.rgb * p.light_color.w * lit_share * (0.5 + 0.5 * valley);
+	light *= edge;
 	if (unit) {
 		light = max(light, vec3(UNIT_FLOOR));
 	} else if (building) {

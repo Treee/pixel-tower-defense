@@ -196,6 +196,7 @@ const TIMESTAMP_END: String = "pixel_world_end"
 const TIMESTAMP_TURRETS: String = "pixel_world_turrets"
 const TIMESTAMP_BULLETS: String = "pixel_world_bullets"
 const TIMESTAMP_LIGHT: String = "pixel_world_light"
+const TIMESTAMP_LIGHT_END: String = "pixel_world_light_end"
 const TIMESTAMP_CANOPY: String = "pixel_world_canopy"
 const TIMESTAMP_HORDE: String = "pixel_world_horde"
 const TIMESTAMP_HORDE_END: String = "pixel_world_horde_end"
@@ -286,8 +287,9 @@ var turret_range_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
 @export var terrain: TerrainSettings = TerrainSettings.new()
 ## Levels an explosion digs per sim pass (limited by [member TerrainSettings.dig_limit]).
 @export var dig_rate: float = 0.15
-## Draw a contour line at every tier of height.
-@export var show_contours: bool = true
+## Draw a contour line at every tier of height (a debug view, off by default: the lit terrain
+## shows height on its own; DESIGN.md "Terrain depth").
+@export var show_contours: bool = false
 ## The core's color (the player picks it in Settings: Preferences.core_color); its night glow is a
 ## paler shade of it.
 @export var core_color: Color = Color(0.3, 0.9, 1.0)
@@ -322,10 +324,11 @@ var turret_range_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
 	set(value):
 		spiral_kind = value
 		_turrets_dirty = true
-## Perf: time the turret and bullets passes on their own (pass_ms). Splits the tick's compute
-## list in three, which costs a little itself.
+## Perf: time some passes on their own (pass_ms). Splits the tick's compute list at each, which
+## costs a little itself.
 @export var time_passes: bool = false
-## With time_passes: GPU ms of the turrets and bullets passes, averaged over about a second.
+## With time_passes: GPU ms of the horde, turrets, bullets, canopy and light (light map + light)
+## passes, averaged over about a second.
 var pass_ms: Dictionary[String, float] = {}
 ## Prototype (2026-12-21): guns fire flying bullets (bullets.glsl) instead of hitting at once.
 @export var bullets: bool = false:
@@ -375,6 +378,17 @@ var horde_killed_total: int = 0
 @export_range(0.0, 1.0) var shadow_strength: float = 0.8
 ## How much nearby taller surfaces darken the ground.
 @export_range(0.0, 1.0) var occlusion_strength: float = 0.5
+## Terrain depth (user, 2026-12-23; DESIGN.md "Terrain depth"): the lit land's wide slope
+## shading, valleys, hill shadows and terraces. Off = the lighting from before (for comparing
+## looks and measuring the cost).
+@export var terrain_depth: bool = true
+## How many times steeper the land's slopes look in the light
+## than they are, measured a few px wide, so gentle hills and ramps read (1 = true slope only).
+@export_range(0.0, 20.0) var terrain_shading: float = 5.0
+## How much less sky light valleys get (ground below the land about 12 px around it).
+@export_range(0.0, 1.0) var valley_shade: float = 0.35
+## How far hills and cliffs cast their shadows, in world pixels (0 = only short near shadows).
+@export_range(0.0, 72.0) var hill_shadow_reach: float = 48.0
 ## How brightly fire, acid, blasts and beams light their surroundings at night.
 @export var fire_light: float = 7.0
 ## Share of that light by day.
@@ -554,6 +568,7 @@ var _horde_grace: int = 0 # Ticks the horde passes run on after a spawn whatever
 ## Nests' and dens' positions by structure slot, as the GPU placed them.
 var structure_positions: Dictionary[int, Vector2] = {}
 var _world_load: Array[PackedByteArray] = []
+var _height_load: PackedByteArray = PackedByteArray()
 var _texture_assigned: bool = false
 
 # Render-thread state below.
@@ -727,6 +742,7 @@ class TickInput:
 	var probe_at: Vector2
 	var probe_follow: int
 	var world_load: Array[PackedByteArray]
+	var height_load: PackedByteArray
 	var element_writes: Dictionary[int, int]
 	var element_adds: Dictionary[int, float]
 	var status_writes: Array[Vector3]
@@ -870,6 +886,9 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	if not _regenerate_requested and not _world_load.is_empty():
 		tick.world_load = _world_load
 		_world_load = []
+	if not _regenerate_requested and not _height_load.is_empty():
+		tick.height_load = _height_load
+		_height_load = PackedByteArray()
 	tick.flow_view = show_flow
 	tick.routes = _route_count()
 	tick.route_seed = _route_seed
@@ -967,6 +986,14 @@ func debug_materials(area: Rect2i) -> PackedByteArray:
 ## row (sync readback: tests and debugging only).
 func debug_biomes(area: Rect2i) -> PackedByteArray:
 	return _debug_bytes(_biome_tex, area)
+
+
+## Tests: replaces the whole height map with [param heights] on the next tick, materials left as
+## they are. The bytes are the rg32f height image, row by row: per pixel the height in levels
+## (r) and the dig floor (g), as two floats.
+func debug_set_heights(heights: PackedByteArray) -> void:
+	assert(heights.size() == world_size * world_size * 8, "one rg32f pixel per world pixel")
+	_height_load = heights
 
 
 ## Tests: makes every pixel within [param radius] of [param center] a sealed hazard pocket of
@@ -2066,6 +2093,8 @@ func _gpu_frame(tick: TickInput) -> void:
 		_rd.texture_update(_height_tex, 0, tick.world_load[1])
 		_rd.texture_update(_biome_tex, 0, tick.world_load[2])
 		_rd.texture_update(_deco_tex, 0, tick.world_load[3])
+	if not tick.height_load.is_empty():
+		_rd.texture_update(_height_tex, 0, tick.height_load)
 	var spawn_bytes: PackedByteArray = tick.spawn_budget.to_byte_array()
 	_rd.buffer_update(_variants_buf, 0, spawn_bytes.size(), spawn_bytes)
 	_update_fog_textures(tick)
@@ -2178,13 +2207,15 @@ func _gpu_frame(tick: TickInput) -> void:
 	var core_glow: Color = core_color.lerp(Color.WHITE, 0.3)
 	var dir: Vector3 = light_direction
 	_dispatch(list, _p_light, _set_light, _push([ws, ws, _frame, int(lighting),
-		dir.x, dir.y, dir.z, 0.0,
+		dir.x, dir.y, dir.z, terrain_shading if terrain_depth else 0.0,
 		light_color.r, light_color.g, light_color.b, light_color.a,
-		ambient_light.r, ambient_light.g, ambient_light.b, 0.0,
+		ambient_light.r, ambient_light.g, ambient_light.b, valley_shade if terrain_depth else 0.0,
 		light_relief, rock_height, shadow_strength, occlusion_strength,
 		building_glow.r, building_glow.g, building_glow.b, building_glow.a,
 		fire_strength, float(LIGHT_MAP_CELL), tick.time, cloud_shadows,
-		core_glow.r, core_glow.g, core_glow.b, 0.0]), world_groups, world_groups)
+		core_glow.r, core_glow.g, core_glow.b, hill_shadow_reach if terrain_depth else 0.0]), world_groups, world_groups)
+	if time_passes:
+		list = _split_list(list, TIMESTAMP_LIGHT_END)
 	if not tick.view_only:
 		# Transmitters pick up after the turrets pass has applied this tick's deliveries (the perf
 		# spiral has none).
@@ -2525,7 +2556,7 @@ func _report_gpu_time() -> void:
 			start_ns = _rd.get_captured_timestamp_gpu_time(i)
 		elif timestamp_name == TIMESTAMP_END:
 			end_ns = _rd.get_captured_timestamp_gpu_time(i)
-		elif timestamp_name in [TIMESTAMP_TURRETS, TIMESTAMP_BULLETS, TIMESTAMP_LIGHT, TIMESTAMP_HORDE, TIMESTAMP_HORDE_END, TIMESTAMP_CANOPY]:
+		elif timestamp_name in [TIMESTAMP_TURRETS, TIMESTAMP_BULLETS, TIMESTAMP_LIGHT, TIMESTAMP_HORDE, TIMESTAMP_HORDE_END, TIMESTAMP_CANOPY, TIMESTAMP_LIGHT_END]:
 			marks[timestamp_name] = _rd.get_captured_timestamp_gpu_time(i)
 	if marks.has(TIMESTAMP_HORDE) and marks.has(TIMESTAMP_HORDE_END):
 		_set_pass_ms.call_deferred({"horde": (marks[TIMESTAMP_HORDE_END] - marks[TIMESTAMP_HORDE]) / 1.0e6} as Dictionary[String, float])
@@ -2535,6 +2566,9 @@ func _report_gpu_time() -> void:
 			"bullets": (marks[TIMESTAMP_CANOPY] - marks[TIMESTAMP_BULLETS]) / 1.0e6,
 			"canopy": (marks[TIMESTAMP_LIGHT] - marks[TIMESTAMP_CANOPY]) / 1.0e6,
 		} as Dictionary[String, float])
+	if marks.has(TIMESTAMP_LIGHT) and marks.has(TIMESTAMP_LIGHT_END):
+		# The light map's three passes and the light pass.
+		_set_pass_ms.call_deferred({"light": (marks[TIMESTAMP_LIGHT_END] - marks[TIMESTAMP_LIGHT]) / 1.0e6} as Dictionary[String, float])
 	if start_ns >= 0 and end_ns >= start_ns:
 		gpu_time_measured.emit.call_deferred((end_ns - start_ns) / 1.0e6)
 
