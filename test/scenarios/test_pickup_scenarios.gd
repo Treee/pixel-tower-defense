@@ -54,12 +54,14 @@ func test_a_wave_boss_pays_its_essence() -> void:
 	var boss: EnemyVariant = waves.boss_for(10, RandomNumberGenerator.new())
 	boss.element = ElementCatalog.NONE
 	assert_gt(boss.essence, 0, "a wave boss carries essence")
-	var target: Vector2 = Vector2(16.0, 0.0)
+	var target: Vector2 = Vector2(12.0, 0.0) # Well inside the core's pickup, shards spill round it.
 	await spawn_still(boss, target)
 	for spot: Vector2 in [Vector2(10.0, -10.0), Vector2(10.0, 10.0), Vector2(24.0, -10.0), Vector2(24.0, 10.0)]:
 		assert_gt(place_built(spot, BuildingCatalog.GUN), BuildingLayout.NO_BUILDING, "a Riveter stands")
+	var died: bool = await run_until(func() -> bool: return kills > 0, 90.0)
+	assert_true(died, "the Riveters killed the boss")
 	var paid: bool = await run_until(func() -> bool:
-		return run_state.amount_of(ResourceCatalog.ESSENCE) >= boss.essence, 60.0)
+		return run_state.amount_of(ResourceCatalog.ESSENCE) >= boss.essence, 30.0)
 	gut.p("kills %d, essence %d of %d" % [kills, run_state.amount_of(ResourceCatalog.ESSENCE), boss.essence])
 	assert_gt(kills, 0, "the boss died")
 	assert_true(paid, "its essence reached the core")

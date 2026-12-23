@@ -11,7 +11,7 @@ The per-wave tuning readout: what each wave brought and how the run did against 
 ## Methods
 
 - `begin(plan: WavePlan) -> void`: Starts the record for the wave in *plan*.
-- `finish(seconds: float, turrets: int, mix: Array[int] = []) -> Record`: Ends the current wave's fight after *seconds*, with *turrets* built (*mix*: built turrets per kind, for the burn measurement).
+- `finish(seconds: float, turrets: int, mix: Array[int] = [], dps: float = 0.0, expected_dps: float = 0.0) -> Record`: Ends the current wave's fight after *seconds*, with *turrets* built (*mix*: built turrets per kind, for the burn measurement; *dps* the base's turret damage per second and *expected_dps* the boss curve's, for the power readout).
 - `add_ammo(kind: int, power: int) -> void`: Counts build power sent as ammo to a turret of *kind*.
 - `add_ruin(_slot: int) -> void`: Counts a building wrecked by enemies.
 - `add_acid_ate(units: int) -> void`: Counts pile units acid dissolved.
@@ -43,6 +43,8 @@ The per-wave tuning readout: what each wave brought and how the run did against 
 - `repair_power: int = 0`
 - `acid_ate: int = 0`: Rubble and ore-bit units acid dissolved from piles on the ground.
 - `turret_mix: Array[int] = []`: Built turrets per kind when the wave ended.
+- `dps: float = 0.0`: The base's turret damage per second when the wave ended (Buildings.total_dps), and what the boss curve expects at this wave (WaveDirector.expected_dps); 0 = not measured.
+- `expected_dps: float = 0.0`
 - `rubble_sources: Dictionary[String, int] = {}`: Rubble earned per flow source (RunState sources: "Salvage", "Core pickup", ...).
 
 ### Methods

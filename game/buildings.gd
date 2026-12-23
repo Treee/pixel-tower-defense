@@ -631,8 +631,29 @@ func _turret_info(slot: int, kind: int, result: BuildingInfo) -> void:
 	result.damage_bonus = scales.x * level_damage - 1.0
 	result.rate_bonus = scales.y * level_rate - 1.0
 	result.reach_bonus = scales.z - 1.0
-	result.dps = BuildingCatalog.BASE_DPS[kind] * scales.x * scales.y * level_damage * level_rate
+	result.dps = turret_dps(slot)
 	result.reach = BuildingCatalog.RANGES[kind] * scales.z
+
+
+## Rough damage per second of the turret in [param slot]: its kind's base DPS with the combat
+## upgrades and its turret level (0 for anything else).
+func turret_dps(slot: int) -> float:
+	var kind: int = layout.kind_of(slot)
+	if not BuildingCatalog.is_turret(kind):
+		return 0.0
+	var level: int = TurretLevels.level_of(_xp.get(slot, 0.0))
+	var scales: Vector3 = combat_scales(kind)
+	return BuildingCatalog.BASE_DPS[kind] * scales.x * scales.y * TurretLevels.damage_scale(level) * TurretLevels.rate_scale(level)
+
+
+## The whole base's rough turret damage per second: turret_dps of every built turret (for the
+## wave log, against WaveDirector.expected_dps).
+func total_dps() -> float:
+	var total: float = 0.0
+	for slot: int in layout.slots():
+		if layout.is_built(slot):
+			total += turret_dps(slot)
+	return total
 
 
 ## A turret kind's combat upgrade multipliers: (damage, fire rate, range).

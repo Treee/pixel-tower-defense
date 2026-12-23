@@ -31,6 +31,10 @@ class Record:
 	var acid_ate: int = 0
 	## Built turrets per kind when the wave ended.
 	var turret_mix: Array[int] = []
+	## The base's turret damage per second when the wave ended (Buildings.total_dps), and what
+	## the boss curve expects at this wave (WaveDirector.expected_dps); 0 = not measured.
+	var dps: float = 0.0
+	var expected_dps: float = 0.0
 	## Rubble earned per flow source (RunState sources: "Salvage", "Core pickup", ...).
 	var rubble_sources: Dictionary[String, int] = {}
 
@@ -63,6 +67,8 @@ class Record:
 			if counts[kind] > 0:
 				mix.append("%d %s" % [counts[kind], EnemyCatalog.NAMES[kind].to_lower()])
 		var fight: String = "%ds, %d turrets" % [roundi(seconds), turrets] if ended() else "fighting"
+		if ended() and expected_dps > 0.0:
+			fight += ", dps %d of %d expected" % [roundi(dps), roundi(expected_dps)]
 		return "W%d: %s (%d HP) | kills %d, core -%d, ruins %d, acid ate %d | %s | %s" % [
 			wave, ", ".join(mix), roundi(total_hp), kills, core_damage, ruins, acid_ate, fight, ", ".join(economy)]
 
@@ -85,13 +91,16 @@ func begin(plan: WavePlan) -> void:
 
 
 ## Ends the current wave's fight after [param seconds], with [param turrets] built
-## ([param mix]: built turrets per kind, for the burn measurement).
-func finish(seconds: float, turrets: int, mix: Array[int] = []) -> Record:
+## ([param mix]: built turrets per kind, for the burn measurement; [param dps] the base's turret
+## damage per second and [param expected_dps] the boss curve's, for the power readout).
+func finish(seconds: float, turrets: int, mix: Array[int] = [], dps: float = 0.0, expected_dps: float = 0.0) -> Record:
 	var record: Record = current()
 	if record != null and not record.ended():
 		record.seconds = seconds
 		record.turrets = turrets
 		record.turret_mix = mix.duplicate()
+		record.dps = dps
+		record.expected_dps = expected_dps
 	return record
 
 

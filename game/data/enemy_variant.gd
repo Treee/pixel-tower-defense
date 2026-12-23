@@ -45,6 +45,14 @@ var still: bool = false
 var essence: int = 0
 ## A den's boss (named "Den Boss"; DenDirector.boss_for), not a wave's.
 var from_den: bool = false
+## A wave's big boss (named "Big Boss"; user 2026-12-22: every 25 waves), not a medium one.
+var big: bool = false
+## HP set outright, whatever the wave's HP scale (wave bosses, sized from WaveDirector's expected
+## power curve; user 2026-12-22). 0 = from the kind, the HP scale and hp_multiplier.
+var fixed_hp: float = 0.0
+## Pixels per second set outright (wave bosses, user 2026-12-22: slow, so they spend longer under
+## fire). 0 = from the kind, affixes and size.
+var fixed_speed: float = 0.0
 
 
 func _init(base_kind: int = EnemyCatalog.SWARM, how_many: int = 0) -> void:
@@ -65,6 +73,8 @@ func hp_multiplier() -> float:
 
 ## HP of one, in a wave with [param hp_scale].
 func max_hp(hp_scale: float) -> float:
+	if fixed_hp > 0.0:
+		return fixed_hp
 	return EnemyCatalog.MAX_HP[kind] * hp_scale * hp_multiplier()
 
 
@@ -72,6 +82,8 @@ func max_hp(hp_scale: float) -> float:
 func speed() -> float:
 	if still:
 		return 0.0
+	if fixed_speed > 0.0:
+		return fixed_speed
 	var grown: float = float(size) / EnemyCatalog.SIZES[kind]
 	return EnemyCatalog.SPEEDS[kind] * (FAST_SPEED if has(FAST) else 1.0) * (BOSS_SPEED if has(BOSS) else 1.0) / sqrt(grown)
 
@@ -137,7 +149,9 @@ func display_name() -> String:
 func _name() -> String:
 	if not has(BOSS):
 		return EnemyCatalog.NAMES[kind]
-	return "Den Boss" if from_den else "Boss"
+	if from_den:
+		return "Den Boss"
+	return "Big Boss" if big else "Boss"
 
 
 ## The forecast line, e.g. "12 Multipixel · Lv 4 · Frost · Fast · 3 px".

@@ -93,6 +93,8 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `problem_of(slot: int) -> int`: *slot*'s most urgent `Problem`, or -1.
 - `info(slot: int) -> BuildingInfo`: A snapshot of *slot* (or Network.CORE) for the UI, or null when there is no such building (sold). See BuildingInfo.
 - `infos(slots: Array[int]) -> Array[BuildingInfo]`: Snapshots of several buildings at once (the request queues are only gathered once); sold slots are left out.
+- `turret_dps(slot: int) -> float`: Rough damage per second of the turret in *slot*: its kind's base DPS with the combat upgrades and its turret level (0 for anything else).
+- `total_dps() -> float`: The whole base's rough turret damage per second: turret_dps of every built turret (for the wave log, against WaveDirector.expected_dps).
 - `combat_scales(kind: int) -> Vector3`: A turret kind's combat upgrade multipliers: (damage, fire rate, range).
 - `set_ammo_levels(levels: PackedVector4Array) -> void`: Takes the turrets' ammo, the transmitters' stores and every building's wear as read from the GPU (see `GpuWorld.ammo_read`); buildings worn down to nothing become ruins.
 - `set_element_shots(shots: PackedFloat32Array) -> void`: Takes each slot's element charges as read from the GPU (see `GpuWorld.element_shots_read`), then lets the refineries' auras top turrets up.

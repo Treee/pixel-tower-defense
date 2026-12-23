@@ -23,6 +23,7 @@ WaveDirector's plans (the forecast), WavePlan totals and the per-wave WaveLog.
 - `test_expected_ore_sums_drop_chances_and_caps_at_one() -> void`
 - `test_log_tracks_one_wave() -> void`
 - `test_log_economy_runs_until_the_next_wave() -> void`
+- `test_log_shows_the_bases_dps_against_the_expected_curve() -> void`
 - `test_log_measures_ammo_burn_and_rubble_sources() -> void`
 - `test_kill_drops_grow_with_wave_toughness() -> void`
 - `test_early_waves_are_plain() -> void`
@@ -37,6 +38,7 @@ WaveDirector's plans (the forecast), WavePlan totals and the per-wave WaveLog.
 - `test_sealed_stream_levels_rise_but_nothing_spawns() -> void`
 - `test_opening_a_pocket_after_a_sealed_level_pours_out_a_surge() -> void`
 - `test_opening_in_the_first_sealed_level_brings_no_surge() -> void`
+- `test_no_surge_runs_during_a_boss_level() -> void`
 
 ## Private methods
 

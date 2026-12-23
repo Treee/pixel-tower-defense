@@ -963,7 +963,8 @@ func _finish_wave_record() -> void:
 	var record: WaveLog.Record = _wave_log.current()
 	if record == null or record.ended():
 		return
-	_wave_log.finish(wave_director.elapsed, _built_turrets(), _turret_mix())
+	_wave_log.finish(wave_director.elapsed, _built_turrets(), _turret_mix(), buildings.total_dps(),
+		wave_director.expected_dps(record.wave))
 	print(record.summary())
 	print(record.burn_summary())
 	debug_overlay.set_report(_wave_log.recent_lines(REPORT_WAVES))

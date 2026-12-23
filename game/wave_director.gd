@@ -79,14 +79,38 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 @export var sapper_from_wave: int = 16
 @export var sapper_chance_per_wave: float = 0.04
 @export var sapper_chance_max: float = 0.3
-## A boss comes every this many waves (on top of the wave), the first at BOSS_BASE_SIZE px
-## and each later one this many px bigger. 0 = no bosses.
-@export var boss_every: int = 10
-@export var boss_growth: int = 2
+## Boss ladder (user, 2026-12-22): a medium boss every boss_every waves from boss_from_wave,
+## and a big boss every big_boss_every waves in place of that wave's medium one. 0 = none.
+@export var boss_from_wave: int = 10
+@export var boss_every: int = 5
+@export var big_boss_every: int = 25
+## Bosses test the player's power (user, 2026-12-22: a fixed curve, not the player's measured
+## DPS): a boss's HP is this many seconds of the expected base's whole turret damage per second
+## at its wave (expected_dps). Only part of a base reaches a boss's path, so it lives far longer.
+@export var boss_seconds: float = 3.0
+@export var big_boss_seconds: float = 10.0
+## The expected base's total turret DPS on a first run (no tech points) at the waves in
+## power_waves, growing evenly (exponentially) in between and past the last at the last
+## stretch's rate. Claude's first guess (2026-12-22): ~35 turrets at W10, ~150 at W25 and ~400
+## at W50 at 4 DPS each, upgrades ×1.3 / ×2.5 / ×4.
+@export var power_waves: PackedInt32Array = [1, 10, 25, 50]
+@export var power_dps: PackedFloat32Array = [8.0, 180.0, 1500.0, 6400.0]
+## Body size: a medium boss starts at boss_size px and grows boss_growth px every 10 waves; a big
+## boss at big_boss_size, big_boss_growth px more each. Size sets speed and crush, not HP.
+@export var boss_size: int = 7
+@export var boss_growth: int = 1
+@export var big_boss_size: int = 13
+@export var big_boss_growth: int = 2
+## Pixels per second (user, 2026-12-22: slow bosses down, so the turrets along their path get
+## longer at them; a 7 px boss walked ~10.5 px/s by its size). Size no longer sets their speed.
+@export var boss_speed: float = 4.0
+@export var big_boss_speed: float = 3.0
 ## Essence a wave boss spills as shards when it dies (user, 2026-12-22: bosses give essence;
-## Core repair's first level costs 5), plus boss_essence_growth for each boss after the first.
+## Core repair's first level costs 5): a medium boss boss_essence plus boss_essence_growth for
+## each medium boss before it, a big boss big_boss_essence.
 @export var boss_essence: int = 5
-@export var boss_essence_growth: int = 3
+@export var boss_essence_growth: int = 1
+@export var big_boss_essence: int = 20
 @export_group("Spawn sites")
 ## A wave comes from 1 site until this wave, then from 1 to max_sites.
 @export var multi_site_from_wave: int = 4
@@ -357,17 +381,54 @@ func roll_variants(number: int, counts: Array[int]) -> Array[EnemyVariant]:
 	return list
 
 
-## Wave [param number]'s boss, or null when it has none: one huge multipixel every boss_every
-## waves, growing boss_growth px per boss; it may roll an element like the rest. It carries
-## boss_essence, boss_essence_growth more per boss.
+## Whether wave [param number] brings a boss (medium or big).
+func is_boss_wave(number: int) -> bool:
+	if boss_every <= 0 or number < boss_from_wave:
+		return false
+	return (number - boss_from_wave) % boss_every == 0 or is_big_boss_wave(number)
+
+
+## Whether wave [param number]'s boss is a big one.
+func is_big_boss_wave(number: int) -> bool:
+	return big_boss_every > 0 and number >= boss_from_wave and number % big_boss_every == 0
+
+
+## The expected base's whole turret damage per second at wave [param number] (power_waves /
+## power_dps: even growth between the points, the last stretch's growth past the end).
+func expected_dps(number: int) -> float:
+	var last: int = mini(power_waves.size(), power_dps.size()) - 1
+	if last < 0:
+		return 0.0
+	if last == 0 or number <= power_waves[0]:
+		return power_dps[0]
+	var i: int = 1
+	while i < last and number > power_waves[i]:
+		i += 1
+	var t: float = float(number - power_waves[i - 1]) / (power_waves[i] - power_waves[i - 1])
+	return power_dps[i - 1] * pow(power_dps[i] / power_dps[i - 1], t)
+
+
+## Wave [param number]'s boss, or null when it has none: a medium boss every boss_every waves
+## from boss_from_wave, a big one every big_boss_every waves instead (is_big_boss_wave). Its HP
+## is seconds of expected_dps, not the wave's HP scale; it may roll an element like the rest.
 func boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant:
-	if boss_every <= 0 or number % boss_every != 0:
+	if not is_boss_wave(number):
 		return null
 	var boss: EnemyVariant = EnemyVariant.new(EnemyCatalog.MULTIPIXEL, 1)
 	boss.level = number
 	boss.affixes = EnemyVariant.BOSS
-	boss.size = EnemyVariant.BOSS_BASE_SIZE + boss_growth * (number / boss_every - 1)
-	boss.essence = boss_essence + boss_essence_growth * (number / boss_every - 1)
+	boss.big = is_big_boss_wave(number)
+	if boss.big:
+		boss.size = big_boss_size + big_boss_growth * (floori(float(number) / big_boss_every) - 1)
+		boss.fixed_hp = big_boss_seconds * expected_dps(number)
+		boss.fixed_speed = big_boss_speed
+		boss.essence = big_boss_essence
+	else:
+		var since: int = number - boss_from_wave
+		boss.size = boss_size + boss_growth * floori(since / 10.0)
+		boss.fixed_hp = boss_seconds * expected_dps(number)
+		boss.fixed_speed = boss_speed
+		boss.essence = boss_essence + boss_essence_growth * floori(float(since) / boss_every)
 	if rng.randf() < _chance(number, element_from_wave, element_chance_per_wave, element_chance_max):
 		boss.element = rng.randi_range(ElementCatalog.FIRE, ElementCatalog.count() - 1)
 	return boss
@@ -389,6 +450,9 @@ func allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant:
 	copy.still = variant.still
 	copy.essence = variant.essence
 	copy.from_den = variant.from_den
+	copy.big = variant.big
+	copy.fixed_hp = variant.fixed_hp
+	copy.fixed_speed = variant.fixed_speed
 	if number >= grow_from_wave: # The pixels it grew, on top of its (maybe new) kind's body.
 		var grown: int = variant.size - EnemyVariant.new(variant.kind).size
 		copy.size = mini(copy.size + grown, maxi(EnemyVariant.MAX_SIZE, copy.size))
@@ -578,6 +642,15 @@ func _pour_out() -> void:
 	_spawn_bosses()
 
 
+## Stream mode: whether the surge clock waits (user, 2026-12-22: no surges on a boss wave). It
+## waits through a boss level, and near the end of the level before one, so a surge (its warning
+## and its run) never reaches into a boss level. A surge already announced still comes.
+func surge_held() -> bool:
+	if is_boss_wave(wave):
+		return true
+	return is_boss_wave(wave + 1) and _level_left < surge_warning + surge_seconds
+
+
 func _schedule_surge() -> void:
 	_surge_in = _rng.randf_range(surge_gap_min, maxf(surge_gap_max, surge_gap_min))
 	_surge_warned = false
@@ -654,6 +727,8 @@ func _stream_tick(delta: float) -> void:
 	else:
 		stream_rate = _level_count() * stream_share / maxf(stream_level_seconds, 1.0)
 		_surge_in -= delta * surge_clock()
+		if not _surge_warned and surge_held():
+			_surge_in = maxf(_surge_in, surge_warning * surge_clock() + 0.01) # Waits just short of its warning.
 		if not _surge_warned and _surge_in <= surge_warning * surge_clock():
 			_surge_warned = true
 			_surge_nest = surge_nest()

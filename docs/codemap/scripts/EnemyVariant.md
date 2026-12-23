@@ -15,6 +15,9 @@ One kind of enemy in a wave: a base body (EnemyCatalog kind) with a level, a siz
 - `still: bool = false`: Stands where it spawns and never moves (2026-12-16: targets for scenario tests and sandbox dummies). A sandbox spawn puts it exactly on the spot, not scattered round it (GPU flag VF_STILL).
 - `essence: int = 0`: Essence it spills as shards when it dies (den bosses, user 2026-12-17; wave bosses, user 2026-12-22; GPU flag VF_ESSENCE, the amount in the record's ore drop field). 0 = none.
 - `from_den: bool = false`: A den's boss (named "Den Boss"; DenDirector.boss_for), not a wave's.
+- `big: bool = false`: A wave's big boss (named "Big Boss"; user 2026-12-22: every 25 waves), not a medium one.
+- `fixed_hp: float = 0.0`: HP set outright, whatever the wave's HP scale (wave bosses, sized from WaveDirector's expected power curve; user 2026-12-22). 0 = from the kind, the HP scale and hp_multiplier.
+- `fixed_speed: float = 0.0`: Pixels per second set outright (wave bosses, user 2026-12-22: slow, so they spend longer under fire). 0 = from the kind, affixes and size.
 
 ## Constants
 

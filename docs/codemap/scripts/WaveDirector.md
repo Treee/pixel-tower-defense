@@ -48,10 +48,22 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `@export sapper_from_wave: int = 16`: Sapper (ground kinds only): from this wave, chance per wave and most.
 - `@export sapper_chance_per_wave: float = 0.04`
 - `@export sapper_chance_max: float = 0.3`
-- `@export boss_every: int = 10`: A boss comes every this many waves (on top of the wave), the first at BOSS_BASE_SIZE px and each later one this many px bigger. 0 = no bosses.
-- `@export boss_growth: int = 2`
-- `@export boss_essence: int = 5`: Essence a wave boss spills as shards when it dies (user, 2026-12-22: bosses give essence; Core repair's first level costs 5), plus boss_essence_growth for each boss after the first.
-- `@export boss_essence_growth: int = 3`
+- `@export boss_from_wave: int = 10`: Boss ladder (user, 2026-12-22): a medium boss every boss_every waves from boss_from_wave, and a big boss every big_boss_every waves in place of that wave's medium one. 0 = none.
+- `@export boss_every: int = 5`
+- `@export big_boss_every: int = 25`
+- `@export boss_seconds: float = 3.0`: Bosses test the player's power (user, 2026-12-22: a fixed curve, not the player's measured DPS): a boss's HP is this many seconds of the expected base's whole turret damage per second at its wave (expected_dps). Only part of a base reaches a boss's path, so it lives far longer.
+- `@export big_boss_seconds: float = 10.0`
+- `@export power_waves: PackedInt32Array = [1, 10, 25, 50]`: The expected base's total turret DPS on a first run (no tech points) at the waves in power_waves, growing evenly (exponentially) in between and past the last at the last stretch's rate. Claude's first guess (2026-12-22): ~35 turrets at W10, ~150 at W25 and ~400 at W50 at 4 DPS each, upgrades ×1.3 / ×2.5 / ×4.
+- `@export power_dps: PackedFloat32Array = [8.0, 180.0, 1500.0, 6400.0]`
+- `@export boss_size: int = 7`: Body size: a medium boss starts at boss_size px and grows boss_growth px every 10 waves; a big boss at big_boss_size, big_boss_growth px more each. Size sets speed and crush, not HP.
+- `@export boss_growth: int = 1`
+- `@export big_boss_size: int = 13`
+- `@export big_boss_growth: int = 2`
+- `@export boss_speed: float = 4.0`: Pixels per second (user, 2026-12-22: slow bosses down, so the turrets along their path get longer at them; a 7 px boss walked ~10.5 px/s by its size). Size no longer sets their speed.
+- `@export big_boss_speed: float = 3.0`
+- `@export boss_essence: int = 5`: Essence a wave boss spills as shards when it dies (user, 2026-12-22: bosses give essence; Core repair's first level costs 5): a medium boss boss_essence plus boss_essence_growth for each medium boss before it, a big boss big_boss_essence.
+- `@export boss_essence_growth: int = 1`
+- `@export big_boss_essence: int = 20`
 - `@export multi_site_from_wave: int = 4`: A wave comes from 1 site until this wave, then from 1 to max_sites.
 - `@export_range(1, 3) max_sites: int = 3`
 - `@export site_spacing_degrees: float = 60.0`: Least angle between two sites of one wave.
@@ -100,11 +112,15 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `pick_nests(number: int, plan: WavePlan) -> void`: Which nests wave *number* streams out of: 1 early on, later 1 to max_sites (never more than stand). Sets *plan*'s sites (their directions) and site_nests. Seeded like the variants, so the forecast matches the wave while the nests stay the same.
 - `roll_sites(number: int) -> PackedFloat32Array`: Where wave *number* comes from: 1 direction early on, later 1 to max_sites, at least site_spacing_degrees apart. Seeded by run_seed and the wave, like the variants.
 - `roll_variants(number: int, counts: Array[int]) -> Array[EnemyVariant]`: Rolls wave *number*'s variants from its plain *counts* per kind: a kind with many enemies splits in two; each variant may roll an element, a bigger body and affixes (more likely in later waves). A tougher variant comes in fewer (count / HP multiplier). Seeded by run_seed and the wave, so the forecast matches what spawns.
-- `boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant`: Wave *number*'s boss, or null when it has none: one huge multipixel every boss_every waves, growing boss_growth px per boss; it may roll an element like the rest. It carries boss_essence, boss_essence_growth more per boss.
+- `is_boss_wave(number: int) -> bool`: Whether wave *number* brings a boss (medium or big).
+- `is_big_boss_wave(number: int) -> bool`: Whether wave *number*'s boss is a big one.
+- `expected_dps(number: int) -> float`: The expected base's whole turret damage per second at wave *number* (power_waves / power_dps: even growth between the points, the last stretch's growth past the end).
+- `boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant`: Wave *number*'s boss, or null when it has none: a medium boss every boss_every waves from boss_from_wave, a big one every big_boss_every waves instead (is_big_boss_wave). Its HP is seconds of expected_dps, not the wave's HP scale; it may roll an element like the rest.
 - `allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant`: A copy of *variant* with only what wave *number* allows (user, 2026-12-17: dens follow the waves): a digger or flyer before its wave comes as a plain swarm or multipixel, and elements, bigger bodies and affixes not yet in play are dropped. The Boss flag stays.
 - `growth_after(number: int, early: float, late: float, taper: float) -> float`: How much *number* grows into the next: *early* before the taper starts, then easing toward *late* by *taper* per wave.
 - `mix_for(number: int) -> Array[float]`: Share of each EnemyCatalog kind in wave *number* (sums to 1): later waves bring more multipixels, then diggers, then flyers.
 - `timeout_for(plan: WavePlan) -> float`: How long after its last spawn *plan*'s wave may run before the next break starts: wave_timeout plus timeout_per_enemy for each of its enemies, capped at wave_timeout_max.
+- `surge_held() -> bool`: Stream mode: whether the surge clock waits (user, 2026-12-22: no surges on a boss wave). It waits through a boss level, and near the end of the level before one, so a surge (its warning and its run) never reaches into a boss level. A surge already announced still comes.
 - `set_nest_rates(rates: Dictionary[int, float]) -> void`: Stream mode: the nests' shares of the stream (see nest_rates).
 - `rate_of_nest(slot: int) -> float`: A nest's share of the stream (1 when unknown).
 - `surge_clock() -> float`: How much faster the surge clock runs: as fast as the most stirred nest streams, never slower than normal (user, 2026-12-17: a stirred-up nest brings the next surge early).

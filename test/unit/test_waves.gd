@@ -89,7 +89,7 @@ func test_with_multipixels_off_only_bosses_are_bigger_than_a_pixel() -> void:
 			assert_eq(variant.size, EnemyVariant.new(variant.kind).size, "wave %d: no grown bodies" % wave)
 			if variant.kind != EnemyCatalog.SWARM:
 				assert_true(GpuWorld.routes_to_horde(variant), "wave %d: kind %d comes as horde stacks" % [wave, variant.kind])
-	assert_eq(bosses, 6, "a boss every 10 waves")
+	assert_eq(bosses, 11, "a boss every 5 waves from W10")
 
 
 func test_plan_is_the_same_every_time() -> void:
@@ -147,6 +147,14 @@ func test_log_economy_runs_until_the_next_wave() -> void:
 	wave_log.begin(WavePlan.new(2, [], 1.0))
 	assert_eq(wave_log.recent_lines(1).size(), 1)
 	assert_eq(wave_log.records.size(), 2)
+
+
+func test_log_shows_the_bases_dps_against_the_expected_curve() -> void:
+	# 2026-12-22: the boss curve's yardstick, read from bot runs.
+	var wave_log: WaveLog = WaveLog.new()
+	wave_log.begin(WavePlan.new(10, [], 1.0))
+	var record: WaveLog.Record = wave_log.finish(30.0, 33, [], 120.4, 180.0)
+	assert_string_contains(record.summary(), "dps 120 of 180 expected")
 
 
 func test_log_measures_ammo_burn_and_rubble_sources() -> void:
@@ -331,3 +339,29 @@ func test_opening_in_the_first_sealed_level_brings_no_surge() -> void:
 	_run_stream(5)
 	assert_signal_not_emitted(director, "surge_started")
 	assert_eq(director.wave, 1)
+
+
+func test_no_surge_runs_during_a_boss_level() -> void:
+	# User, 2026-12-22: no surges on a boss wave. Bosses every other level, surges due often.
+	director.boss_from_wave = 2
+	director.boss_every = 2
+	director.big_boss_every = 0
+	director.surge_gap_min = 30.0
+	director.surge_gap_max = 30.0
+	director.start(7)
+	director.stream = true
+	var nests: Dictionary[int, float] = {3: 1.0}
+	director.set_nests(nests)
+	var surges: int = 0
+	var surging_in_boss_level: int = 0
+	var was_surging: bool = false
+	for second: int in int(director.first_break_seconds + director.stream_level_seconds * 10):
+		director._physics_process(1.0)
+		var surging: bool = director._surge_left > 0.0
+		if surging and not was_surging:
+			surges += 1
+		if surging and director.is_boss_wave(director.wave):
+			surging_in_boss_level += 1
+		was_surging = surging
+	assert_gt(surges, 2, "surges still come between boss levels")
+	assert_eq(surging_in_boss_level, 0, "no surge second falls in a boss level")
