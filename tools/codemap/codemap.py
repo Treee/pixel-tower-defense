@@ -384,7 +384,8 @@ class GdReader:
         if method is None or method.type != "identifier":
             return
         call = self.text(method)
-        if call in ("emit_signal",) or (call in SIGNAL_CALLS and self.first_arg(n).startswith(('"', "&\""))):
+        if call == "emit_signal" or (call in ("connect", "disconnect")
+                                     and self.first_arg(n).startswith(('"', "&\""))):
             sig = self.first_arg(n).strip('&"')  # old style: obj.connect("name", callable)
             handler = ""
             args = next((x for x in n.named_children if x.type == "arguments"), None)
@@ -447,7 +448,11 @@ class GdReader:
         if not arg.startswith(('"', '&"')):
             return
         call = "emit" if self.text(fn) == "emit_signal" else "connect"
-        self.sites.append(SignalSite(arg.strip('&"'), call, "", self.enclosing_func(n), "", True))
+        args = next((x for x in n.named_children if x.type == "arguments"), None)
+        handler = ""
+        if call == "connect" and args is not None and len(args.named_children) > 1:
+            handler = squash(self.text(args.named_children[1]))
+        self.sites.append(SignalSite(arg.strip('&"'), call, "", self.enclosing_func(n), handler, True))
 
 
 # ---------------------------------------------------------------- scenes and resources

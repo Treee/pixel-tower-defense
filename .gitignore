@@ -18,3 +18,4 @@ desktop.ini
 
 # Code map generator virtualenv (tools/codemap/requirements.txt)
 tools/codemap/.venv/
+__pycache__/
