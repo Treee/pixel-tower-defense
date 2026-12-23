@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code map · Pixel Tower Defense</title>
+<!-- Template for docs/codemap/browse.html: tools/codemap/codemap.py puts the map's data where
+     CODEMAP_DATA is and writes the result. Edit this file, not browse.html. -->
+<style>
+:root {
+	--bg: #121419; --panel: #191c23; --panel2: #1f232c; --line: #2a2f3b; --text: #d8dbe2; --dim: #8a91a2;
+	--faint: #5c6273; --accent: #6cb6ff; --warm: #f0a35e; --good: #7bd88f; --bad: #ff7a6b;
+	--mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+	font: 14px/1.5 system-ui, "Segoe UI", sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--panel2); padding: 1px 4px; border-radius: 3px; }
+body { display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 18px; padding: 0 16px; height: 48px; flex: none;
+	background: var(--panel); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; letter-spacing: .5px; display: flex; align-items: center; gap: 8px; }
+.brand i { width: 12px; height: 12px; background: var(--accent); box-shadow: 4px 4px 0 var(--warm); display: inline-block; }
+nav a { color: var(--dim); padding: 13px 10px; display: inline-block; border-bottom: 2px solid transparent; }
+nav a:hover { color: var(--text); text-decoration: none; }
+nav a.on { color: var(--text); border-bottom-color: var(--accent); }
+.search { margin-left: auto; position: relative; }
+.search input, .filter { background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 4px;
+	padding: 6px 10px; font: inherit; outline: none; }
+.search input { width: 380px; }
+.search input:focus, .filter:focus { border-color: var(--accent); }
+#results { position: absolute; right: 0; top: 38px; width: 560px; max-height: 70vh; overflow: auto; z-index: 10;
+	background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 30px #0008; display: none; }
+#results a { display: flex; gap: 10px; padding: 6px 12px; color: var(--text); align-items: baseline; }
+#results a.sel, #results a:hover { background: var(--panel2); text-decoration: none; }
+#results .k { font-size: 11px; color: var(--faint); width: 50px; flex: none; text-transform: uppercase; }
+#results .s { color: var(--dim); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+main { flex: 1; display: flex; min-height: 0; }
+aside { width: 290px; flex: none; overflow: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 10px 0 30px; }
+aside .top { padding: 0 12px 8px; display: flex; flex-direction: column; gap: 6px; }
+aside .filter { width: 100%; }
+aside .opt { color: var(--dim); font-size: 12px; }
+aside h4 { margin: 12px 12px 2px; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .6px;
+	display: flex; gap: 4px; cursor: pointer; user-select: none; }
+aside h4 span { margin-left: auto; }
+aside h4::before { content: "▾ "; }
+aside h4.shut::before { content: "▸ "; }
+aside .item { display: flex; align-items: center; gap: 8px; padding: 2px 12px 2px 18px; color: var(--text); white-space: nowrap; }
+aside .item:hover { background: var(--panel2); text-decoration: none; }
+aside .item.on { background: #2a3550; }
+aside .item .n { margin-left: auto; color: var(--faint); font-size: 11px; }
+aside .item span.t { overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--c, var(--dim)); }
+#detail { flex: 1; overflow: auto; padding: 22px 34px 80px; }
+#detail > * { max-width: 1100px; }
+h1 { margin: 0 0 4px; font-size: 24px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+h2 { font-size: 15px; margin: 28px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--text);
+	display: flex; gap: 10px; align-items: baseline; }
+h2 .n { color: var(--faint); font-weight: 400; font-size: 12px; }
+h3 { font-size: 14px; margin: 18px 0 6px; }
+.meta { color: var(--dim); margin-bottom: 12px; }
+.badge { font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 10px; background: var(--panel2);
+	color: var(--dim); border: 1px solid var(--line); }
+.badge.auto { color: var(--good); border-color: #3d6b48; }
+.badge.tool { color: var(--warm); border-color: #6b5137; }
+.doc p { margin: 0 0 8px; }
+.doc ul { margin: 0 0 8px; padding-left: 22px; }
+.member { padding: 6px 10px; border-left: 2px solid transparent; }
+.member:hover { background: var(--panel); }
+.member.flash { border-left-color: var(--accent); background: #22304a; transition: background 1.5s; }
+.sig { font-family: var(--mono); font-size: 13px; color: var(--dim); word-break: break-word; }
+.sig b { color: var(--text); font-weight: 600; }
+.sig .kw { color: var(--faint); }
+.member .doc { margin: 2px 0 0 18px; color: #c3c7d0; font-size: 13.5px; }
+.member .doc p:last-child { margin-bottom: 0; }
+.sites { margin: 4px 0 0 18px; font-size: 12.5px; color: var(--dim); }
+.sites div { margin: 1px 0; }
+.sites .l { color: var(--faint); display: inline-block; width: 90px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+a.sl { color: var(--text); border-bottom: 1px solid var(--c, var(--line)); }
+a.sl:hover { text-decoration: none; color: var(--c, var(--accent)); }
+.chips a.sl { border: 1px solid var(--line); border-left: 3px solid var(--c, var(--dim)); padding: 1px 8px; border-radius: 3px;
+	background: var(--panel); font-size: 13px; }
+.fn { color: var(--dim); }
+details > summary { cursor: pointer; color: var(--dim); margin: 4px 0; }
+.compact { font-family: var(--mono); font-size: 12.5px; color: var(--dim); line-height: 1.9; }
+.compact span { margin-right: 14px; white-space: nowrap; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: left; color: var(--faint); font-weight: 500; font-size: 11px; text-transform: uppercase; padding: 4px 8px; }
+td { padding: 4px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+tr:hover td { background: var(--panel); }
+.ego { margin: 18px 0 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.ego svg { display: block; width: 100%; }
+.ego a text { fill: var(--text); font-size: 12px; }
+.ego a rect { fill: var(--panel2); stroke: var(--line); }
+.ego a:hover rect { stroke: var(--accent); }
+.ego path { fill: none; stroke-width: 1.2; opacity: .35; }
+.ego a:hover path { opacity: 1; stroke-width: 2; }
+.ego .hdr { fill: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+.membar { display: flex; gap: 10px; align-items: center; margin: 22px 0 0; }
+.tree .node { display: flex; gap: 8px; align-items: baseline; padding: 1px 0; font-size: 13px; }
+.tree .nm { font-family: var(--mono); }
+.tree .ty { color: var(--faint); font-size: 12px; }
+.tree .plain .nm { color: var(--dim); }
+.stats { display: flex; gap: 12px; flex-wrap: wrap; margin: 14px 0 4px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 16px; min-width: 120px; }
+.stat b { font-size: 22px; display: block; }
+.stat span { color: var(--dim); font-size: 12px; }
+.warn { color: var(--bad); font-weight: 600; }
+.sigcard { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.empty { color: var(--faint); font-style: italic; }
+/* graph */
+.graph { flex: 1; position: relative; overflow: hidden; }
+.graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+.graph canvas.drag { cursor: grabbing; }
+.gtools { position: absolute; top: 12px; left: 12px; display: flex; gap: 10px; align-items: center;
+	background: #191c23e8; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 12px; color: var(--dim); }
+.gtools button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 10px; font: inherit; cursor: pointer; }
+.legend { position: absolute; bottom: 12px; left: 12px; background: #191c23e8; border: 1px solid var(--line); border-radius: 6px;
+	padding: 8px 10px; font-size: 12px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; }
+.legend label { display: flex; gap: 6px; align-items: center; cursor: pointer; color: var(--text); }
+.legend label.off { color: var(--faint); }
+.legend label.off .dot { opacity: .25; }
+.ginfo { position: absolute; top: 12px; right: 12px; width: 330px; background: #191c23f0; border: 1px solid var(--line);
+	border-radius: 6px; padding: 12px 14px; font-size: 13px; display: none; max-height: calc(100% - 24px); overflow: auto; }
+.ginfo h3 { margin: 0 0 4px; display: flex; gap: 8px; align-items: center; }
+.ghelp { position: absolute; bottom: 12px; right: 12px; color: var(--faint); font-size: 12px; text-align: right; }
+.ghelp b { color: var(--accent); font-weight: 500; } .ghelp i { color: var(--warm); font-style: normal; }
+</style>
+</head>
+<body>
+<header>
+	<div class="brand"><i></i>Code map</div>
+	<nav id="tabs">
+		<a data-view="scripts" href="#/scripts">Scripts</a>
+		<a data-view="graph" href="#/graph">Graph</a>
+		<a data-view="signals" href="#/signals">Signals</a>
+		<a data-view="scenes" href="#/scenes">Scenes</a>
+		<a data-view="shaders" href="#/shaders">Shaders</a>
+	</nav>
+	<div class="search">
+		<input id="q" placeholder="Search scripts, members, signals, shaders, scenes   ( / )" autocomplete="off" spellcheck="false">
+		<div id="results"></div>
+	</div>
+</header>
+<main id="main"></main>
+<script>const DATA = /*CODEMAP_DATA*/null;</script>
+<script>
+"use strict";
+// ------------------------------------------------------------------ lookups and helpers
+const $ = (sel, el = document) => el.querySelector(sel);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const enc = encodeURIComponent;
+const byPage = new Map(DATA.scripts.map(s => [s.page, s]));
+const byClass = new Map(DATA.scripts.filter(s => s.class_name).map(s => [s.class_name, s]));
+const byScriptPath = new Map(DATA.scripts.map(s => [s.path, s]));
+const shaderByPath = new Map(DATA.shaders.map(s => [s.path, s]));
+const sceneByPath = new Map(DATA.scenes.map(s => [s.path, s]));
+const signalsOf = new Map();
+for (const e of DATA.signals) {
+	if (!signalsOf.has(e.script)) signalsOf.set(e.script, []);
+	signalsOf.get(e.script).push(e);
+}
+const folders = [...new Set(DATA.scripts.map(s => s.folder))].sort();
+const PALETTE = ["#6cb6ff", "#f0a35e", "#7bd88f", "#e06c9f", "#c49bff", "#e5c07b", "#56d4dd", "#ff7a6b",
+	"#9ccc65", "#b0b8ff", "#d19a66", "#80cbc4", "#f48fb1", "#a1887f", "#90a4ae"];
+const folderColor = new Map(folders.map((f, i) => [f, PALETTE[i % PALETTE.length]]));
+const colorOf = page => byPage.has(page) ? folderColor.get(byPage.get(page).folder) : "#5c6273";
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function scriptLink(page, label, member) {
+	if (!byPage.has(page)) return esc(label ?? page);
+	const href = `#/script/${enc(page)}` + (member ? `/${enc(member)}` : "");
+	return `<a class="sl" style="--c:${colorOf(page)}" href="${href}">${esc(label ?? page)}</a>`;
+}
+
+/** A `code` span: links class names, Class.member, and project file paths. */
+function linkCode(code) {
+	const bare = code.replace(/\(\)$/, "");
+	if (byPage.has(bare)) return scriptLink(bare, code);
+	const m = bare.match(/^([A-Za-z_]\w*)\.(\w+)$/);
+	if (m && byPage.has(m[1])) return scriptLink(m[1], code, m[2]);
+	if (shaderByPath.has(code)) return `<a href="#/shaders/${enc(code)}">${esc(code)}</a>`;
+	if (sceneByPath.has(code)) return `<a href="#/scenes/${enc(code)}">${esc(code)}</a>`;
+	if (byScriptPath.has(code)) return scriptLink(byScriptPath.get(code).page, code);
+	return esc(code);
+}
+
+/** Bare class names in prose become links (docs often name classes without backticks). */
+const linkWords = html => html.replace(/\b([A-Z][A-Za-z0-9]+)\b/g, w => byClass.has(w) ? scriptLink(w) : w);
+
+function inline(text) {
+	return String(text ?? "").split(/(`[^`]*`)/).map(part => {
+		if (part.length >= 2 && part.startsWith("`") && part.endsWith("`")) return `<code>${linkCode(part.slice(1, -1))}</code>`;
+		let h = esc(part);
+		h = h.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<i>$2</i>");
+		return linkWords(h);
+	}).join("");
+}
+
+/** The generator's markdown subset: paragraphs, tight lists, inline code/bold/italic. */
+function md(text) {
+	if (!text) return "";
+	return text.split(/\n\n+/).map(block => {
+		let html = "", list = null;
+		for (const line of block.split("\n")) {
+			const m = line.match(/^\s*(?:[-*]|\d+\.) (.*)$/);
+			if (m) { (list ??= []).push(m[1]); continue; }
+			if (list) { html += "<ul>" + list.map(i => `<li>${inline(i)}</li>`).join("") + "</ul>"; list = null; }
+			if (line.trim()) html += `<p>${inline(line)}</p>`;
+		}
+		if (list) html += "<ul>" + list.map(i => `<li>${inline(i)}</li>`).join("") + "</ul>";
+		return html;
+	}).join("");
+}
+
+/** A signature with the member's name bold and project types linked. */
+function sigHtml(m) {
+	const linkTypes = s => esc(s).replace(/\b([A-Z][A-Za-z0-9_]*)\b/g, w => byClass.has(w) ? scriptLink(w) : w);
+	const i = m.sig.indexOf(m.name);
+	const kw = { method: "func", signal: "signal", var: "var", const: "const", enum: "enum" }[m.kind] || "";
+	const pre = `<span class="kw">${m.static ? "static " : ""}${kw}</span> `;
+	if (i < 0) return pre + linkTypes(m.sig);
+	return pre + linkTypes(m.sig.slice(0, i)) + `<b>${esc(m.name)}</b>` + linkTypes(m.sig.slice(i + m.name.length));
+}
+
+/** "Page.func → `handler` (?)" from the signal tables: the script part becomes a link. */
+function siteHtml(str) {
+	const m = str.match(/^(\S+)(.*)$/s);
+	if (!m) return inline(str);
+	const [, head, rest] = m;
+	let page = null, func = "";
+	if (byPage.has(head)) page = head;
+	else {
+		const k = head.lastIndexOf(".");
+		if (k > 0 && byPage.has(head.slice(0, k))) { page = head.slice(0, k); func = head.slice(k + 1); }
+	}
+	if (!page) return inline(str);
+	return `<a class="sl" style="--c:${colorOf(page)}" href="#/script/${enc(page)}${func ? "/" + enc(func) : ""}">${esc(page)}`
+		+ `${func ? `<span class="fn">.${esc(func)}</span>` : ""}</a>${inline(rest)}`;
+}
+
+const chips = pages => pages.length ? `<div class="chips">${pages.map(p => scriptLink(p)).join("")}</div>` : `<span class="empty">none</span>`;
+
+// ------------------------------------------------------------------ routing
+const main = $("#main");
+let currentView = "";
+
+function route() {
+	const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+	let [view, ...rest] = parts;
+	if (view === "script") view = "scripts";
+	if (!["scripts", "graph", "signals", "scenes", "shaders"].includes(view)) view = "scripts";
+	for (const a of document.querySelectorAll("#tabs a")) a.classList.toggle("on", a.dataset.view === view);
+	const fresh = view !== currentView;
+	currentView = view;
+	if (view !== "graph") graph.stop();
+	({ scripts: viewScripts, graph: viewGraph, signals: viewSignals, scenes: viewScenes, shaders: viewShaders })[view](rest, fresh);
+}
+window.addEventListener("hashchange", route);
+
+function layout(sideHtml) {
+	main.innerHTML = `<aside id="side">${sideHtml}</aside><section id="detail"></section>`;
+	for (const h of main.querySelectorAll("aside h4")) {
+		h.addEventListener("click", () => {
+			h.classList.toggle("shut");
+			let el = h.nextElementSibling;
+			while (el && el.tagName !== "H4") { el.style.display = h.classList.contains("shut") ? "none" : ""; el = el.nextElementSibling; }
+		});
+	}
+}
+
+function markActive(href) {
+	for (const a of main.querySelectorAll("aside .item")) a.classList.toggle("on", a.getAttribute("href") === href);
+	const on = $("aside .item.on", main);
+	if (on) {
+		const side = $("#side"), r = on.getBoundingClientRect(), sr = side.getBoundingClientRect();
+		if (r.top < sr.top || r.bottom > sr.bottom) on.scrollIntoView({ block: "center" });
+	}
+}
+
+function sideFilter(input, extra) {
+	input.addEventListener("input", () => {
+		const q = input.value.toLowerCase();
+		for (const a of main.querySelectorAll("aside .item")) {
+			const hit = a.dataset.k.includes(q) && (!extra || extra(a));
+			a.style.display = hit ? "" : "none";
+		}
+	});
+}
+
+// ------------------------------------------------------------------ scripts
+let showTests = false;
+
+function viewScripts(rest, fresh) {
+	if (fresh) {
+		let side = `<div class="top"><input class="filter" id="sf" placeholder="Filter scripts">
+			<label class="opt"><input type="checkbox" id="st" ${showTests ? "checked" : ""}> show test scripts</label></div>
+			<a class="item" href="#/scripts" data-k="" style="padding-left:12px"><span class="t">Overview</span></a>`;
+		for (const f of folders) {
+			const list = DATA.scripts.filter(s => s.folder === f).sort((a, b) => a.page.localeCompare(b.page));
+			const test = list[0].test ? " data-test" : "";
+			side += `<h4${test}>${esc(f)}/ <span>${list.length}</span></h4>`;
+			for (const s of list) {
+				side += `<a class="item" href="#/script/${enc(s.page)}" data-k="${esc((s.page + " " + s.path).toLowerCase())}"${test} title="${esc(s.summary)}">
+					<i class="dot" style="--c:${folderColor.get(f)}"></i><span class="t">${esc(s.page)}</span>
+					<span class="n">${s.used_by.length || ""}</span></a>`;
+			}
+		}
+		layout(side);
+		const applyTests = () => {
+			for (const el of main.querySelectorAll("aside [data-test]")) el.style.display = showTests ? "" : "none";
+		};
+		$("#st").addEventListener("change", e => { showTests = e.target.checked; applyTests(); });
+		sideFilter($("#sf"), a => showTests || !a.hasAttribute("data-test"));
+		applyTests();
+	}
+	const [page, member] = rest;
+	const s = byPage.get(page);
+	const detail = $("#detail");
+	if (!s) { detail.innerHTML = overview(); markActive("#/scripts"); detail.scrollTop = 0; return; }
+	detail.innerHTML = scriptDetail(s);
+	markActive(`#/script/${enc(s.page)}`);
+	const mf = $("#mf");
+	if (mf) mf.addEventListener("input", () => {
+		const q = mf.value.toLowerCase();
+		for (const el of detail.querySelectorAll(".member")) el.style.display = el.dataset.k.includes(q) ? "" : "none";
+		for (const d of detail.querySelectorAll("details.priv")) if (q) d.open = true;
+	});
+	if (member) {
+		const el = document.getElementById("m-" + member);
+		if (el) {
+			const d = el.closest("details"); if (d) d.open = true;
+			el.scrollIntoView({ block: "center" });
+			el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600);
+		}
+	} else detail.scrollTop = 0;
+}
+
+function overview() {
+	const methods = DATA.scripts.reduce((n, s) => n + s.members.filter(m => m.kind === "method").length, 0);
+	const game = DATA.scripts.filter(s => !s.test);
+	const hubs = [...game].sort((a, b) => b.used_by.length - a.used_by.length).slice(0, 12);
+	let h = `<h1>Code map</h1>
+		<div class="meta">Generated by <code>tools/codemap/codemap.py</code> from the scripts, scenes and shaders. For line numbers
+		and exact references use the Godot language server.</div>
+		<div class="stats">
+			<div class="stat"><b>${game.length}</b><span>game scripts</span></div>
+			<div class="stat"><b>${DATA.scripts.length - game.length}</b><span>test scripts</span></div>
+			<div class="stat"><b>${methods}</b><span>methods</span></div>
+			<div class="stat"><b>${DATA.signals.length}</b><span>signals</span></div>
+			<div class="stat"><b>${DATA.scenes.length}</b><span>scenes</span></div>
+			<div class="stat"><b>${DATA.shaders.length}</b><span>compute shaders</span></div>
+		</div>
+		<h2>Most used <span class="n">by other game scripts</span></h2>
+		<div class="chips">${hubs.map(s => scriptLink(s.page, `${s.page}  ${s.used_by.length}`)).join("")}</div>`;
+	for (const f of folders) {
+		const list = DATA.scripts.filter(s => s.folder === f).sort((a, b) => a.page.localeCompare(b.page));
+		h += `<h2><i class="dot" style="--c:${folderColor.get(f)}"></i>${esc(f)}/ <span class="n">${list.length}</span></h2>
+			<table><tr><th>Script</th><th>Extends</th><th>Used by</th><th>What it is</th></tr>`;
+		for (const s of list) {
+			h += `<tr><td>${scriptLink(s.page)}</td><td>${s.extends_page ? scriptLink(s.extends_page) : esc(s.extends)}</td>
+				<td>${s.used_by.length || ""}</td><td>${inline(s.summary)}</td></tr>`;
+		}
+		h += "</table>";
+	}
+	return h;
+}
+
+function memberHtml(m, extra = "") {
+	return `<div class="member" id="m-${esc(m.name)}" data-k="${esc((m.name + " " + m.doc).toLowerCase())}">
+		<div class="sig">${sigHtml(m)}</div>${m.doc ? `<div class="doc">${md(m.doc)}</div>` : ""}${extra}</div>`;
+}
+
+function membersHtml(members, owner, level) {
+	const H = level === 2 ? "h2" : "h3";
+	const of = (kind, priv = false) => members.filter(m => m.kind === kind && m.private === priv);
+	let h = "";
+	const section = (title, items, extra) => {
+		if (!items.length) return;
+		h += `<${H}>${title} <span class="n">${items.length}</span></${H}>` + items.map(m => memberHtml(m, extra ? extra(m) : "")).join("");
+	};
+	section("Signals", of("signal"), m => {
+		const e = (signalsOf.get(owner) || []).find(x => x.name === m.name);
+		if (!e) return "";
+		const conns = e.code_conns.map(siteHtml).concat(e.scene_conns.map(inline));
+		return `<div class="sites"><div><span class="l">emitted in</span>${e.emits.length ? e.emits.map(siteHtml).join(", ") : '<span class="empty">nowhere found</span>'}</div>`
+			+ (conns.length ? `<div><span class="l">connected in</span>${conns.join(", ")}</div>` : "") + "</div>";
+	});
+	section("Properties", of("var"));
+	const consts = of("const"), documented = consts.filter(m => m.doc), plain = consts.filter(m => !m.doc);
+	section("Constants", documented);
+	if (plain.length) {
+		const list = `<div class="compact">${plain.map(m => `<span id="m-${esc(m.name)}">${sigHtml(m)}</span>`).join("")}</div>`;
+		if (!documented.length) h += `<${H}>Constants <span class="n">${plain.length}</span></${H}>`;
+		h += plain.length > 10 ? `<details><summary>${documented.length ? "Also " : ""}${plain.length} undocumented constants</summary>${list}</details>` : list;
+	}
+	section("Enums", of("enum"));
+	section("Methods", of("method"));
+	const priv = members.filter(m => m.private && m.kind === "method");
+	if (priv.length) {
+		h += `<details class="priv"><summary>${plural(priv.length, "private method")}</summary>${priv.map(m => memberHtml(m)).join("")}</details>`;
+	}
+	const privVars = members.filter(m => m.private && m.kind === "var");
+	if (privVars.length) {
+		h += `<details class="priv"><summary>${plural(privVars.length, "private variable")}</summary>${privVars.map(m => memberHtml(m)).join("")}</details>`;
+	}
+	return h;
+}
+
+function scriptDetail(s) {
+	const badges = [];
+	if (s.class_name) badges.push(`<span class="badge">class_name</span>`);
+	if (s.autoload) badges.push(`<span class="badge auto">autoload ${esc(s.autoload)}</span>`);
+	if (s.tool) badges.push(`<span class="badge tool">@tool</span>`);
+	if (s.test) badges.push(`<span class="badge">test</span>`);
+	const ext = s.extends ? ` · extends ${s.extends_page ? scriptLink(s.extends_page) : `<code>${esc(s.extends)}</code>`}` : "";
+	const subclasses = DATA.scripts.filter(x => x.extends_page === s.page).map(x => x.page);
+	let h = `<div class="meta" style="margin:0"><i class="dot" style="--c:${colorOf(s.page)};display:inline-block"></i> ${esc(s.folder)}/</div>
+		<h1>${esc(s.page)} ${badges.join("")}</h1>
+		<div class="meta"><code>${esc(s.path)}</code>${ext} · <a href="#/graph/${enc(s.page)}">show in graph</a></div>
+		<div class="doc">${md(s.doc) || '<p class="empty">No class doc comment.</p>'}</div>`;
+	if (s.uses.length || s.used_by.length) h += `<div class="ego">${egoSvg(s)}</div>`;
+	const all = s.members.length + s.inner.reduce((n, i) => n + i.members.length, 0);
+	if (all > 12) h += `<div class="membar"><input class="filter" id="mf" placeholder="Filter members of ${esc(s.page)}" style="width:320px"></div>`;
+	h += membersHtml(s.members, s.page, 2);
+	for (const inner of s.inner) {
+		h += `<h2>class ${esc(inner.name)}${inner.extends ? ` <span class="n">extends ${esc(inner.extends)}</span>` : ""}</h2>`
+			+ (inner.doc ? `<div class="doc">${md(inner.doc)}</div>` : "") + membersHtml(inner.members, s.page, 3);
+	}
+	if (s.places.length) h += `<h2>In scenes and resources</h2>` + s.places.map(p => `<div>${inline(p)}</div>`).join("");
+	if (s.shaders.length) h += `<h2>Shaders</h2><div class="chips">${s.shaders.map(p => `<code>${linkCode(p)}</code>`).join("")}</div>`;
+	if (subclasses.length) h += `<h2>Extended by <span class="n">${subclasses.length}</span></h2>${chips(subclasses)}`;
+	h += `<h2>Uses <span class="n">${s.uses.length}</span></h2>${chips(s.uses)}`;
+	h += `<h2>Used by <span class="n">${s.used_by.length}</span></h2>${chips(s.used_by)}`;
+	if (s.tested_by.length) h += `<h2>Tested by <span class="n">${s.tested_by.length}</span></h2>${chips(s.tested_by)}`;
+	return h;
+}
+
+/** Who uses this script (left), the script (middle), what it uses (right). */
+function egoSvg(s) {
+	const W = 1000, CW = 170, rowH = 22, top = 28;
+	const side = list => {
+		const cols = Math.min(4, Math.max(1, Math.ceil(list.length / 14)));
+		return { list, cols, rows: Math.ceil(list.length / cols) };
+	};
+	const L = side(s.used_by), R = side(s.uses);
+	const H = Math.max(L.rows, R.rows, 2) * rowH + top + 8;
+	const cx = W / 2, cy = top + (H - top) / 2, half = CW / 2;
+	const room = (W - CW) / 2 - 30;
+	let out = `<svg viewBox="0 0 ${W} ${H}" style="max-height:${Math.max(H, 120)}px">`;
+	out += `<text class="hdr" x="10" y="16">used by · ${s.used_by.length}</text>`;
+	out += `<text class="hdr" x="${W - 10}" y="16" text-anchor="end">uses · ${s.uses.length}</text>`;
+	const place = (S, left, stroke) => {
+		const colW = room / S.cols, boxW = colW - 10;
+		const chars = Math.floor(boxW / 7);
+		S.list.forEach((page, i) => {
+			const col = Math.floor(i / S.rows), row = i % S.rows;
+			const y = top + (H - top - S.rows * rowH) / 2 + row * rowH;
+			const x = left ? cx - half - 30 - (col + 1) * colW + 10 : cx + half + 30 + col * colW;
+			const ex = left ? x + boxW : x, ey = y + 9;
+			const tx = left ? cx - half : cx + half;
+			const mx = (ex + tx) / 2;
+			const label = page.length > chars ? page.slice(0, chars - 1) + "…" : page;
+			out += `<a href="#/script/${enc(page)}"><title>${esc(page)}${byPage.get(page)?.summary ? "\n" + esc(byPage.get(page).summary) : ""}</title>
+				<path d="M${ex},${ey} C${mx},${ey} ${mx},${cy} ${tx},${cy}" stroke="${stroke}"/>
+				<rect x="${x}" y="${y}" width="${boxW}" height="18" rx="3"/>
+				<rect x="${x}" y="${y}" width="3" height="18" style="fill:${colorOf(page)};stroke:none"/>
+				<text x="${x + 8}" y="${y + 13}">${esc(label)}</text></a>`;
+		});
+	};
+	place(L, true, "var(--warm)");
+	place(R, false, "var(--accent)");
+	out += `<rect x="${cx - half}" y="${cy - 16}" width="${CW}" height="32" rx="4" fill="var(--bg)" stroke="${colorOf(s.page)}" stroke-width="2"/>
+		<text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="var(--text)" font-weight="700" font-size="14">${esc(s.page)}</text></svg>`;
+	return out;
+}
+
+// ------------------------------------------------------------------ signals
+function viewSignals(rest, fresh) {
+	const owners = [...signalsOf.keys()];
+	if (fresh) {
+		let side = `<div class="top"><input class="filter" id="sf" placeholder="Filter signals or scripts"></div>
+			<a class="item" href="#/signals" data-k="" style="padding-left:12px"><span class="t">All signals</span><span class="n">${DATA.signals.length}</span></a>
+			<h4>by script</h4>`;
+		for (const p of owners) {
+			const names = signalsOf.get(p).map(e => e.name).join(" ");
+			side += `<a class="item" href="#/signals/${enc(p)}" data-k="${esc((p + " " + names).toLowerCase())}">
+				<i class="dot" style="--c:${colorOf(p)}"></i><span class="t">${esc(p)}</span><span class="n">${signalsOf.get(p).length}</span></a>`;
+		}
+		layout(side);
+		const sf = $("#sf");
+		sideFilter(sf);
+		sf.addEventListener("input", () => {
+			const q = sf.value.toLowerCase();
+			for (const el of main.querySelectorAll(".sigcard")) el.style.display = el.dataset.k.includes(q) ? "" : "none";
+		});
+	}
+	const only = rest[0] && signalsOf.has(rest[0]) ? [rest[0]] : owners;
+	let h = only.length === 1 ? "" : `<h1>Signals</h1><div class="meta">Every signal a project script declares, with where it is emitted
+		and who connects to it (code and scenes). For a name several scripts declare (<i>shared</i>) calls are matched by the declared
+		type of the object; <code>(?)</code> marks a call whose object type wasn't found.</div>`;
+	for (const p of only) {
+		h += `<h2><i class="dot" style="--c:${colorOf(p)}"></i>${scriptLink(p)} <span class="n">${plural(signalsOf.get(p).length, "signal")}</span></h2>`;
+		for (const e of signalsOf.get(p)) {
+			const conns = e.code_conns.map(siteHtml).concat(e.scene_conns.map(inline));
+			const unused = !conns.length;
+			h += `<div class="sigcard" data-k="${esc((p + " " + e.name).toLowerCase())}">
+				<div class="sig"><span class="kw">signal</span> ${scriptLink(p, e.name, e.name)}${esc(e.sig.slice(e.name.length))}
+				${e.shared ? ' <span class="badge">shared</span>' : ""}${unused ? ' <span class="badge">no connections found</span>' : ""}</div>
+				${e.doc ? `<div class="doc" style="margin:2px 0 0 18px;font-size:13.5px">${md(e.doc)}</div>` : ""}
+				<div class="sites"><div><span class="l">emitted in</span>${e.emits.length ? e.emits.map(siteHtml).join(", ") : '<span class="empty">nowhere found</span>'}</div>
+				${conns.length ? `<div><span class="l">connected in</span>${conns.join(", ")}</div>` : ""}</div></div>`;
+		}
+	}
+	$("#detail").innerHTML = h;
+	$("#detail").scrollTop = 0;
+	markActive(only.length === 1 ? `#/signals/${enc(only[0])}` : "#/signals");
+}
+
+// ------------------------------------------------------------------ scenes
+let onlyScripted = true;
+
+function viewScenes(rest, fresh) {
+	if (fresh) {
+		let side = `<div class="top"><input class="filter" id="sf" placeholder="Filter scenes">
+			<label class="opt"><input type="checkbox" id="so" ${onlyScripted ? "checked" : ""}> only nodes with a script or sub-scene</label></div>`;
+		const groups = {};
+		for (const sc of DATA.scenes) (groups[sc.path.slice(0, sc.path.lastIndexOf("/") + 1) || "./"] ??= []).push(sc);
+		for (const g of Object.keys(groups).sort()) {
+			side += `<h4>${esc(g)} <span>${groups[g].length}</span></h4>`;
+			for (const sc of groups[g]) {
+				const root = sc.nodes[0];
+				side += `<a class="item" href="#/scenes/${enc(sc.path)}" data-k="${esc(sc.path.toLowerCase())}">
+					<i class="dot" style="--c:${root && root.script ? colorOf(root.script) : "#5c6273"}"></i>
+					<span class="t">${esc(sc.path.slice(g.length))}</span><span class="n">${sc.nodes.length}</span></a>`;
+			}
+		}
+		if (DATA.resources.length) {
+			side += `<h4>resources with a script <span>${DATA.resources.length}</span></h4>`;
+			for (const r of DATA.resources) {
+				side += `<a class="item" href="#/script/${enc(r.script)}" data-k="${esc(r.path.toLowerCase())}" title="${esc(r.script)}">
+					<i class="dot" style="--c:${colorOf(r.script)}"></i><span class="t">${esc(r.path)}</span></a>`;
+			}
+		}
+		layout(side);
+		sideFilter($("#sf"));
+		$("#so").addEventListener("change", e => { onlyScripted = e.target.checked; route(); });
+	}
+	const sc = sceneByPath.get(rest.join("/"));
+	const detail = $("#detail");
+	if (!sc) {
+		detail.innerHTML = `<h1>Scenes</h1><div class="meta">${DATA.scenes.length} scenes. Pick one on the left: its node tree with
+			scripts and sub-scenes, its signal connections, and where it is used.</div>`
+			+ `<table><tr><th>Scene</th><th>Root script</th><th>Nodes</th><th>Instanced in</th></tr>`
+			+ DATA.scenes.map(s => `<tr><td><a href="#/scenes/${enc(s.path)}">${esc(s.path)}</a></td>
+				<td>${s.nodes[0] && s.nodes[0].script ? scriptLink(s.nodes[0].script) : ""}</td><td>${s.nodes.length}</td>
+				<td>${s.instanced_in.map(p => `<a href="#/scenes/${enc(p)}">${esc(p)}</a>`).join(", ")}</td></tr>`).join("") + "</table>";
+		markActive("");
+		return;
+	}
+	const keep = new Set();
+	for (const n of sc.nodes) {
+		if (!onlyScripted || n.path === "." || n.script || n.instance) {
+			keep.add(n.path);
+			// keep the ancestors so the tree stays readable
+			const segs = n.path.split("/");
+			for (let i = 1; i < segs.length; i++) keep.add(segs.slice(0, i).join("/"));
+		}
+	}
+	let h = `<h1>${esc(sc.path.split("/").pop())}</h1><div class="meta"><code>${esc(sc.path)}</code> · ${plural(sc.nodes.length, "node")}</div>
+		<h2>Nodes ${onlyScripted ? '<span class="n">with a script or sub-scene, and their parents</span>' : ""}</h2><div class="tree">`;
+	for (const n of sc.nodes) {
+		if (!keep.has(n.path)) continue;
+		const depth = n.path === "." ? 0 : n.path.split("/").length;
+		const name = n.path === "." ? sc.path.split("/").pop().replace(".tscn", "") + " (root)" : n.path.split("/").pop();
+		const parts = [];
+		if (n.script) parts.push(byPage.has(n.script) ? scriptLink(n.script) : `<code>${esc(n.script)}</code>`);
+		if (n.instance) parts.push(sceneByPath.has(n.instance) ? `instance of <a href="#/scenes/${enc(n.instance)}">${esc(n.instance)}</a>` : `instance of <code>${esc(n.instance)}</code>`);
+		h += `<div class="node ${parts.length ? "" : "plain"}" style="padding-left:${depth * 20}px">
+			<span class="nm">${esc(name)}</span><span class="ty">${esc(n.type)}</span>${parts.join(" · ")}</div>`;
+	}
+	h += "</div>";
+	if (sc.connections.length) {
+		h += `<h2>Connections <span class="n">${sc.connections.length}</span></h2><table><tr><th>From</th><th>Signal</th><th>To</th><th>Method</th></tr>`
+			+ sc.connections.map(([sig, frm, to, method]) => `<tr><td><code>${esc(frm)}</code></td><td>${esc(sig)}</td><td><code>${esc(to)}</code></td><td><code>${esc(method)}</code></td></tr>`).join("") + "</table>";
+	}
+	if (sc.instanced_in.length) h += `<h2>Instanced in</h2>` + sc.instanced_in.map(p => `<div><a href="#/scenes/${enc(p)}">${esc(p)}</a></div>`).join("");
+	if (sc.loaded_by.length) h += `<h2>Loaded by</h2>${chips(sc.loaded_by)}`;
+	detail.innerHTML = h;
+	detail.scrollTop = 0;
+	markActive(`#/scenes/${enc(sc.path)}`);
+}
+
+// ------------------------------------------------------------------ shaders
+function viewShaders(rest, fresh) {
+	const shFolders = [...new Set(DATA.shaders.map(s => s.folder))].sort();
+	if (fresh) {
+		let side = `<div class="top"><input class="filter" id="sf" placeholder="Filter shaders"></div>`;
+		for (const f of shFolders) {
+			const list = DATA.shaders.filter(s => s.folder === f);
+			side += `<h4>${esc(f)}/ <span>${list.length}</span></h4>
+				<a class="item" href="#/shaders/@${enc(f)}" data-k="bindings table"><span class="t" style="color:var(--dim)">Buffers and images table</span></a>`;
+			for (const s of list) {
+				const warn = s.push_size && s.push_size % 16;
+				side += `<a class="item" href="#/shaders/${enc(s.path)}" data-k="${esc(s.path.toLowerCase())}" title="${esc(s.doc)}">
+					<i class="dot" style="--c:${s.path.endsWith(".glslinc") ? "#5c6273" : "#56d4dd"}"></i><span class="t">${esc(s.path.slice(f.length + 1))}</span>
+					<span class="n ${warn ? "warn" : ""}">${s.push_size ?? ""}</span></a>`;
+			}
+		}
+		if (DATA.gdshaders.length) side += `<h4>.gdshader <span>${DATA.gdshaders.length}</span></h4>`
+			+ DATA.gdshaders.map(g => `<a class="item" href="#/shaders/${enc(g.path)}" data-k="${esc(g.path.toLowerCase())}"><i class="dot"></i><span class="t">${esc(g.path)}</span></a>`).join("");
+		layout(side);
+		sideFilter($("#sf"));
+	}
+	const key = rest.join("/");
+	const detail = $("#detail");
+	const shLink = p => `<a href="#/shaders/${enc(p)}">${esc(p.split("/").pop())}</a>`;
+	let h;
+	if (key.startsWith("@")) {
+		const f = key.slice(1);
+		const table = {};
+		for (const sh of DATA.shaders.filter(s => s.folder === f)) {
+			for (const b of sh.bindings) {
+				const t = (table[b.name] ??= { kinds: new Set(), at: [] });
+				t.kinds.add(b.kind);
+				const slot = b.set === 0 ? b.binding : `${b.set}.${b.binding}`;
+				const access = /(readonly|writeonly)$/.exec(b.detail);
+				t.at.push(`${shLink(sh.path)} <b>${slot}</b>${access ? ` <span class="fn">${access[1].replace("only", "")}</span>` : ""}`);
+			}
+		}
+		h = `<h1>Buffers and images</h1><div class="meta"><code>${esc(f)}/</code> · every binding name and the shaders that bind it
+			(binding number, read/write only). Each shader numbers its own bindings.</div>
+			<table><tr><th>Name</th><th>Kind</th><th>Bound in</th></tr>`
+			+ Object.keys(table).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).map(n =>
+				`<tr><td><code>${esc(n)}</code></td><td>${esc([...table[n].kinds].join(", "))}</td><td>${table[n].at.join(" · ")}</td></tr>`).join("") + "</table>";
+		markActive(`#/shaders/@${enc(f)}`);
+	} else if (shaderByPath.has(key)) {
+		const sh = shaderByPath.get(key);
+		const facts = [];
+		if (sh.local_size) facts.push(`<tr><td>workgroup</td><td><code>${esc(sh.local_size)}</code></td></tr>`);
+		if (sh.includes.length) facts.push(`<tr><td>includes</td><td>${sh.includes.map(shLink).join(", ")}</td></tr>`);
+		if (sh.included_by.length) facts.push(`<tr><td>included by</td><td>${sh.included_by.map(shLink).join(", ")}</td></tr>`);
+		if (sh.loaded_by.length) facts.push(`<tr><td>loaded by</td><td>${chips(sh.loaded_by)}</td></tr>`);
+		h = `<h1>${esc(sh.path.split("/").pop())}</h1><div class="meta"><code>${esc(sh.path)}</code></div>
+			<div class="doc">${sh.doc ? `<p>${inline(sh.doc)}</p>` : ""}</div>
+			${facts.length ? `<table style="width:auto">${facts.join("")}</table>` : ""}`;
+		if (sh.bindings.length) {
+			h += `<h2>Bindings <span class="n">${sh.bindings.length}</span></h2><table><tr><th>Set</th><th>Binding</th><th>Name</th><th>Kind</th><th>Format / access</th></tr>`
+				+ sh.bindings.map(b => `<tr><td>${b.set}</td><td>${b.binding}</td><td><code>${esc(b.name)}</code></td><td>${esc(b.kind)}</td><td>${esc(b.detail)}</td></tr>`).join("") + "</table>";
+		}
+		if (sh.push_fields.length) {
+			const warn = sh.push_size && sh.push_size % 16;
+			h += `<h2>Push constants <span class="n ${warn ? "warn" : ""}">${sh.push_size == null ? "size unknown" : sh.push_size + " bytes (std430)"}${warn ? " · not a multiple of 16" : ""}</span></h2>
+				<div class="compact">${sh.push_fields.map(f => `<span>${esc(f)}</span>`).join("")}</div>`;
+		}
+		markActive(`#/shaders/${enc(sh.path)}`);
+	} else if (DATA.gdshaders.some(g => g.path === key)) {
+		const g = DATA.gdshaders.find(x => x.path === key);
+		h = `<h1>${esc(g.path.split("/").pop())}</h1><div class="meta"><code>${esc(g.path)}</code> · canvas/spatial shader</div>`
+			+ (g.loaded_by.length ? `<h2>Loaded by</h2>${chips(g.loaded_by)}` : "")
+			+ (g.scenes.length ? `<h2>In scenes and resources</h2>` + g.scenes.map(p => `<div>${linkCode(p)}</div>`).join("") : "");
+		markActive(`#/shaders/${enc(g.path)}`);
+	} else {
+		h = `<h1>Compute shaders</h1><div class="meta">Includes, bindings, push constants and who loads each <code>.glsl</code>/<code>.glslinc</code>.
+			The push-constant size is computed with std430 rules; Vulkan wants a multiple of 16 bytes.</div>
+			<table><tr><th>Shader</th><th>Push</th><th>Bindings</th><th>Loaded by</th><th>What it is</th></tr>`
+			+ DATA.shaders.map(s => `<tr><td>${shLink(s.path)}</td><td class="${s.push_size % 16 ? "warn" : ""}">${s.push_size ?? ""}</td>
+				<td>${s.bindings.length || ""}</td><td>${s.loaded_by.map(p => scriptLink(p)).join(", ")}</td>
+				<td style="color:var(--dim)">${esc(s.doc.length > 140 ? s.doc.slice(0, 137) + "…" : s.doc)}</td></tr>`).join("") + "</table>";
+		markActive("");
+	}
+	detail.innerHTML = h;
+	detail.scrollTop = 0;
+}
+
+// ------------------------------------------------------------------ graph
+const graph = {
+	nodes: null, edges: null, byId: new Map(), raf: 0, alpha: 0, t: { x: 0, y: 0, k: 1 },
+	hidden: new Set(["test/scenarios", "test/unit"]), hover: null, sel: null, query: "", canvas: null,
+
+	build() {
+		const keep = DATA.scripts.filter(s => !this.hidden.has(s.folder));
+		const old = this.byId;
+		this.byId = new Map();
+		const fi = new Map(folders.map((f, i) => [f, i]));
+		this.nodes = keep.map(s => {
+			const prev = old.get(s.page);
+			const a = (fi.get(s.folder) / folders.length) * Math.PI * 2;
+			const n = prev || { id: s.page, s, x: Math.cos(a) * 300 + (Math.random() - .5) * 120, y: Math.sin(a) * 300 + (Math.random() - .5) * 120, vx: 0, vy: 0 };
+			n.r = 3.5 + Math.sqrt(s.used_by.length) * 1.7;
+			this.byId.set(s.page, n);
+			return n;
+		});
+		this.edges = [];
+		for (const n of this.nodes) for (const u of n.s.uses) if (this.byId.has(u)) this.edges.push([n, this.byId.get(u)]);
+		this.degree = new Map(this.nodes.map(n => [n, 0]));
+		for (const [a, b] of this.edges) { this.degree.set(a, this.degree.get(a) + 1); this.degree.set(b, this.degree.get(b) + 1); }
+	},
+
+	step() {
+		const N = this.nodes, a = this.alpha;
+		for (let i = 0; i < N.length; i++) {
+			const p = N[i];
+			for (let j = i + 1; j < N.length; j++) {
+				const q = N[j];
+				let dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy;
+				if (d2 > 250000) continue;
+				if (d2 < 1) { dx = Math.random() - .5; dy = Math.random() - .5; d2 = 1; }
+				const f = 2600 * a / d2, d = Math.sqrt(d2);
+				p.vx -= dx / d * f; p.vy -= dy / d * f; q.vx += dx / d * f; q.vy += dy / d * f;
+			}
+		}
+		for (const [p, q] of this.edges) {
+			const dx = q.x - p.x, dy = q.y - p.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+			// springs between hubs and everything would pull every hub to the middle: weaken by degree
+			const k = 0.06 * a / Math.sqrt(Math.min(this.degree.get(p), this.degree.get(q)));
+			const f = (d - 80) * k;
+			p.vx += dx / d * f; p.vy += dy / d * f; q.vx -= dx / d * f; q.vy -= dy / d * f;
+		}
+		const cent = new Map();
+		for (const n of N) {
+			const c = cent.get(n.s.folder) || cent.set(n.s.folder, { x: 0, y: 0, n: 0 }).get(n.s.folder);
+			c.x += n.x; c.y += n.y; c.n++;
+		}
+		for (const n of N) {
+			const c = cent.get(n.s.folder);
+			n.vx += ((c.x / c.n - n.x) * 0.03 - n.x * 0.004) * a;
+			n.vy += ((c.y / c.n - n.y) * 0.03 - n.y * 0.004) * a;
+			if (n === this.dragged) { n.vx = n.vy = 0; continue; }
+			n.vx *= 0.55; n.vy *= 0.55;
+			n.x += n.vx; n.y += n.vy;
+		}
+	},
+
+	start(heat = 1) {
+		this.alpha = Math.max(this.alpha, heat);
+		if (!this.raf) this.raf = requestAnimationFrame(() => this.tick());
+	},
+	stop() { cancelAnimationFrame(this.raf); this.raf = 0; },
+	tick() {
+		this.raf = 0;
+		if (this.alpha > 0.01) {
+			for (let i = 0; i < 2; i++) this.step();
+			this.alpha *= 0.985;
+		}
+		this.draw();
+		if (this.alpha > 0.01 || this.dragged) this.raf = requestAnimationFrame(() => this.tick());
+	},
+
+	fit() {
+		const c = this.canvas; if (!c || !this.nodes.length) return;
+		let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+		for (const n of this.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+		const w = c.clientWidth, h = c.clientHeight;
+		const k = Math.min(w / (x1 - x0 + 120), h / (y1 - y0 + 120), 2.5);
+		this.t = { k, x: w / 2 - (x0 + x1) / 2 * k, y: h / 2 - (y0 + y1) / 2 * k };
+	},
+	center(n) {
+		const c = this.canvas;
+		this.t.k = Math.max(this.t.k, 1.3);
+		this.t.x = c.clientWidth / 2 - n.x * this.t.k; this.t.y = c.clientHeight / 2 - n.y * this.t.k;
+	},
+
+	draw() {
+		const c = this.canvas; if (!c || !c.isConnected) return;
+		const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+		if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+		const g = c.getContext("2d"), t = this.t;
+		g.setTransform(dpr, 0, 0, dpr, 0, 0);
+		g.clearRect(0, 0, w, h);
+		const focus = this.hover || this.sel;
+		const near = new Set();
+		if (focus) { near.add(focus); for (const [a, b] of this.edges) { if (a === focus) near.add(b); if (b === focus) near.add(a); } }
+		const q = this.query;
+		const match = n => q && n.id.toLowerCase().includes(q);
+		const X = x => x * t.k + t.x, Y = y => y * t.k + t.y;
+		g.lineWidth = 1;
+		g.strokeStyle = focus ? "rgba(136,146,166,.05)" : "rgba(136,146,166,.13)";
+		g.beginPath();
+		for (const [a, b] of this.edges) if (!focus || (a !== focus && b !== focus)) { g.moveTo(X(a.x), Y(a.y)); g.lineTo(X(b.x), Y(b.y)); }
+		g.stroke();
+		if (focus) {
+			g.lineWidth = 1.6;
+			for (const [a, b] of this.edges) {
+				if (a !== focus && b !== focus) continue;
+				g.strokeStyle = a === focus ? "#6cb6ff" : "#f0a35e";  // uses : used by
+				g.beginPath(); g.moveTo(X(a.x), Y(a.y)); g.lineTo(X(b.x), Y(b.y)); g.stroke();
+			}
+		}
+		for (const n of this.nodes) {
+			const dim = (focus && !near.has(n)) || (q && !match(n));
+			g.globalAlpha = dim ? 0.18 : 1;
+			g.fillStyle = folderColor.get(n.s.folder);
+			g.beginPath(); g.arc(X(n.x), Y(n.y), n.r * Math.sqrt(t.k), 0, Math.PI * 2); g.fill();
+			if (n === this.sel || match(n)) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); }
+		}
+		g.globalAlpha = 1;
+		g.font = "12px system-ui, Segoe UI, sans-serif";
+		g.textAlign = "center";
+		for (const n of this.nodes) {
+			const big = n.r * t.k > 9 || t.k > 1.6;
+			const show = focus ? near.has(n) : q ? match(n) : big;
+			if (!show) continue;
+			const x = X(n.x), y = Y(n.y) - n.r * Math.sqrt(t.k) - 5;
+			g.lineWidth = 3; g.strokeStyle = "#121419"; g.strokeText(n.id, x, y);
+			g.fillStyle = n === focus ? "#fff" : "#d8dbe2"; g.fillText(n.id, x, y);
+		}
+	},
+
+	at(mx, my) {
+		const t = this.t;
+		let best = null, bd = Infinity;
+		for (const n of this.nodes) {
+			const dx = n.x * t.k + t.x - mx, dy = n.y * t.k + t.y - my, d = dx * dx + dy * dy;
+			const r = n.r * Math.sqrt(t.k) + 4;
+			if (d < r * r && d < bd) { best = n; bd = d; }
+		}
+		return best;
+	},
+
+	info(n) {
+		const el = $("#ginfo");
+		if (!n) { el.style.display = "none"; return; }
+		const s = n.s;
+		el.style.display = "block";
+		el.innerHTML = `<h3><i class="dot" style="--c:${folderColor.get(s.folder)}"></i>${esc(s.page)}</h3>
+			<div class="meta" style="margin-bottom:6px"><code>${esc(s.path)}</code></div>
+			<div class="doc">${inline(s.summary) || '<span class="empty">No class doc comment.</span>'}</div>
+			<p><a href="#/script/${enc(s.page)}">Open page →</a></p>
+			<h3 style="color:var(--accent);font-size:12px">Uses · ${s.uses.length}</h3>${chips(s.uses)}
+			<h3 style="color:var(--warm);font-size:12px">Used by · ${s.used_by.length}</h3>${chips(s.used_by)}`;
+	},
+};
+
+function viewGraph(rest) {
+	main.innerHTML = `<div class="graph"><canvas id="gc"></canvas>
+		<div class="gtools">Find <input class="filter" id="gq" placeholder="script name" style="width:170px;padding:3px 8px">
+			<button id="gfit">Fit</button><button id="gre">Re-layout</button></div>
+		<div class="legend" id="glegend"></div>
+		<div class="ginfo" id="ginfo"></div>
+		<div class="ghelp">Dependencies between scripts (a class name, autoload, preload or load). Dot size: how many scripts use it.<br>
+			Hover or click a script: <b>blue</b> = what it uses, <i>orange</i> = what uses it. Double-click opens its page.<br>
+			Drag to pan, wheel to zoom, drag a dot to move it.</div></div>`;
+	const c = graph.canvas = $("#gc");
+	const fresh = !graph.nodes;
+	graph.build();
+	const legend = $("#glegend");
+	legend.innerHTML = folders.map(f => `<label class="${graph.hidden.has(f) ? "off" : ""}" data-f="${esc(f)}"><i class="dot" style="--c:${folderColor.get(f)}"></i>${esc(f)}/</label>`).join("");
+	for (const l of legend.querySelectorAll("label")) {
+		l.addEventListener("click", () => {
+			const f = l.dataset.f;
+			graph.hidden.has(f) ? graph.hidden.delete(f) : graph.hidden.add(f);
+			l.classList.toggle("off", graph.hidden.has(f));
+			graph.build(); graph.sel = graph.hover = null; graph.info(null); graph.start(0.6);
+		});
+	}
+	if (fresh) { for (let i = 0; i < 250; i++) { graph.alpha = 1 - i / 300; graph.step(); } graph.alpha = 0.15; }
+	requestAnimationFrame(() => {
+		graph.fit();
+		const focus = rest[0] && graph.byId.get(rest[0]);
+		if (focus) { graph.sel = focus; graph.center(focus); graph.info(focus); }
+		graph.start(fresh ? 0.15 : 0.02);
+	});
+	$("#gfit").onclick = () => { graph.fit(); graph.draw(); };
+	$("#gre").onclick = () => {
+		for (const n of graph.nodes) { n.x = (Math.random() - .5) * 600; n.y = (Math.random() - .5) * 600; }
+		for (let i = 0; i < 250; i++) { graph.alpha = 1 - i / 300; graph.step(); }
+		graph.fit(); graph.start(0.15);
+	};
+	$("#gq").addEventListener("input", e => {
+		graph.query = e.target.value.toLowerCase();
+		const hits = graph.nodes.filter(n => graph.query && n.id.toLowerCase().includes(graph.query));
+		if (hits.length === 1) { graph.sel = hits[0]; graph.center(hits[0]); graph.info(hits[0]); }
+		graph.draw();
+	});
+	let down = null;
+	const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+	c.addEventListener("mousedown", e => {
+		const [mx, my] = pos(e), n = graph.at(mx, my);
+		down = { mx, my, tx: graph.t.x, ty: graph.t.y, n, moved: false };
+		if (n) { graph.dragged = n; graph.start(0.08); }
+		c.classList.add("drag");
+	});
+	window.onmousemove = e => {
+		if (!graph.canvas || !graph.canvas.isConnected) return;
+		const [mx, my] = pos(e);
+		if (down) {
+			if (Math.abs(mx - down.mx) + Math.abs(my - down.my) > 3) down.moved = true;
+			if (down.n) { down.n.x = (mx - graph.t.x) / graph.t.k; down.n.y = (my - graph.t.y) / graph.t.k; }
+			else { graph.t.x = down.tx + mx - down.mx; graph.t.y = down.ty + my - down.my; }
+			graph.draw();
+			return;
+		}
+		const n = graph.at(mx, my);
+		if (n !== graph.hover) { graph.hover = n; c.style.cursor = n ? "pointer" : ""; graph.draw(); }
+	};
+	window.onmouseup = () => {
+		if (!down) return;
+		c.classList.remove("drag");
+		if (!down.moved) { graph.sel = down.n; graph.info(down.n); graph.draw(); }
+		graph.dragged = null; down = null;
+	};
+	c.addEventListener("dblclick", e => { const n = graph.at(...pos(e)); if (n) location.hash = `#/script/${enc(n.id)}`; });
+	c.addEventListener("mouseleave", () => { graph.hover = null; graph.draw(); });
+	c.addEventListener("wheel", e => {
+		e.preventDefault();
+		const [mx, my] = pos(e), t = graph.t, f = Math.exp(-e.deltaY * 0.0015);
+		const k = Math.min(8, Math.max(0.1, t.k * f));
+		t.x = mx - (mx - t.x) * k / t.k; t.y = my - (my - t.y) * k / t.k; t.k = k;
+		graph.draw();
+	}, { passive: false });
+	window.onresize = () => graph.draw();
+}
+
+// ------------------------------------------------------------------ search
+const index = [];
+for (const s of DATA.scripts) {
+	index.push({ kind: "script", label: s.page, sub: s.summary || s.path, href: `#/script/${enc(s.page)}`, key: s.page.toLowerCase(), hay: (s.page + " " + s.path).toLowerCase(), rank: s.test ? 1 : 0 });
+	const add = (m, owner) => index.push({
+		kind: m.kind === "method" ? "func" : m.kind, label: `${owner}.${m.name}`, sub: m.sig,
+		href: `#/script/${enc(s.page)}/${enc(m.name)}`, key: m.name.toLowerCase(), hay: (s.page + "." + m.name).toLowerCase(), rank: (m.private ? 3 : 2) + (s.test ? 2 : 0),
+	});
+	for (const m of s.members) add(m, s.page);
+	for (const i of s.inner) for (const m of i.members) add(m, s.page + "." + i.name);
+}
+for (const sh of DATA.shaders) index.push({ kind: "shader", label: sh.path.split("/").pop(), sub: sh.doc || sh.path, href: `#/shaders/${enc(sh.path)}`, key: sh.path.split("/").pop().toLowerCase(), hay: sh.path.toLowerCase(), rank: 1 });
+for (const sc of DATA.scenes) index.push({ kind: "scene", label: sc.path.split("/").pop(), sub: sc.path, href: `#/scenes/${enc(sc.path)}`, key: sc.path.split("/").pop().toLowerCase(), hay: sc.path.toLowerCase(), rank: 1 });
+
+const q = $("#q"), results = $("#results");
+let hits = [], selHit = 0;
+function search() {
+	const text = q.value.trim().toLowerCase();
+	if (!text) { results.style.display = "none"; return; }
+	const words = text.split(/\s+/);
+	hits = index.filter(e => words.every(w => e.hay.includes(w))).map(e => {
+		const last = words[words.length - 1];
+		const score = e.rank * 10 + (e.key === last ? 0 : e.key.startsWith(last) ? 3 : 6) + e.label.length / 100;
+		return [score, e];
+	}).sort((a, b) => a[0] - b[0]).slice(0, 40).map(x => x[1]);
+	selHit = 0;
+	results.innerHTML = hits.length ? hits.map((e, i) => `<a href="${e.href}" class="${i === 0 ? "sel" : ""}"><span class="k">${e.kind}</span>
+		<span>${esc(e.label)}</span><span class="s">${esc(e.sub)}</span></a>`).join("") : `<a><span class="s">No match</span></a>`;
+	results.style.display = "block";
+}
+q.addEventListener("input", search);
+q.addEventListener("focus", search);
+q.addEventListener("keydown", e => {
+	const items = results.querySelectorAll("a[href]");
+	if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+		e.preventDefault();
+		selHit = (selHit + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+		items.forEach((a, i) => a.classList.toggle("sel", i === selHit));
+		items[selHit]?.scrollIntoView({ block: "nearest" });
+	} else if (e.key === "Enter" && items[selHit]) {
+		location.hash = items[selHit].getAttribute("href"); results.style.display = "none"; q.blur();
+	} else if (e.key === "Escape") { results.style.display = "none"; q.blur(); }
+});
+results.addEventListener("click", () => { results.style.display = "none"; });
+document.addEventListener("mousedown", e => { if (!e.target.closest(".search")) results.style.display = "none"; });
+document.addEventListener("keydown", e => {
+	if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); q.focus(); q.select(); }
+});
+
+route();
+</script>
+</body>
+</html>

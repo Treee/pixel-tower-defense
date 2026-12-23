@@ -19,3 +19,6 @@ desktop.ini
 # Code map generator virtualenv (tools/codemap/requirements.txt)
 tools/codemap/.venv/
 __pycache__/
+
+# Code map browsable page: rebuilt by tools/codemap/codemap.py on every run
+docs/codemap/browse.html
