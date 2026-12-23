@@ -46,6 +46,8 @@ While on, it draws its fronts in the world and says what it last did (status lab
 - `@export miner_square: int = 13`: The square of rock marked for a miner: this wide (px), its middle this far out past the miner.
 - `@export miner_reach: float = 9.0`
 - `@export miner_depth: float = 48.0`: Miners go no deeper than this past the rim (px), so they don't cut through to the outside.
+- `@export miner_search: float = 140.0`: Off the cave map (no rim round the core) miners look for rock this far from the core (px).
+- `@export miner_rock_min: int = 6`: A patch is worth a miner when at least this many of its 25 sampled pixels are rock.
 - `@export air_radius: float = 16.0`: The ring's distance from the core and the share of pulses in it (once unlocked).
 - `@export_range(0.5, 1.0, 0.05) storage_at: float = 0.85`: Storage for a resource is bought once it holds this share of its cap.
 - `@export min_progress: float = 8.0`: A new relay must bring the chain this much closer to the nest (px), or it heads outward.
@@ -99,7 +101,7 @@ Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `SPOT_STEP: float = 2.0`, `SPO
 
 ## Private methods
 
-`_ready`, `_physics_process`, `_opening_ring`, `_build`, `_extend_chain`, `_chain_along`, `_mine`, `_mark_ahead`, `_dig_kind`, `_miners`, `_diggers_home`, `_sealed`, `_reach_out`, `_dig_to`, `_is_digger`, `_walk_digger`, `_pick_dig_target`, `_mark_corridor`, `_relay_behind`, `_air_defense`, `_air_turrets`, `_away_turrets`, `_target_nest`, `_in_pocket`, `_expedition_tip`, `_mouth_toward`, `_expedition`, `_next_relay_spot`, `_front_toward`, `_count_turrets_near`, `_count_near`, `_open_ground`, `_wakes_den`, `_seen_area`, `_place_turret`, `_place_near`, `_find_spot`, `_spot_fits`, `_make_offsets`, `_generator_spot`, `_generators_near`, `_move_generator_out`, `_move_to`, `_can_move`, `_spare_relay`, `_drop_targets`, `_nearest_front`, `_in_lane`, `_can_place`, `_neediest_front`, `_next_turret_kind`, `_buy_upgrades`, `_cheapest_upgrade`, `_upgrade_name`, `_seen_in`, `_seen`, `_front_dir`, `_front_point`, `_front_name`, `_count`, `_count_turrets`, `_slots_of`, `_census`, `_changed`, `_say`, `_draw`
+`_ready`, `_physics_process`, `_opening_ring`, `_build`, `_extend_chain`, `_chain_along`, `_mine`, `_mine_rock`, `_rock_spot`, `_rock_in`, `_mark_rock`, `_mark_ahead`, `_dig_kind`, `_miners`, `_diggers_home`, `_sealed`, `_reach_out`, `_dig_to`, `_is_digger`, `_walk_digger`, `_pick_dig_target`, `_mark_corridor`, `_relay_behind`, `_air_defense`, `_air_turrets`, `_away_turrets`, `_target_nest`, `_in_pocket`, `_expedition_tip`, `_mouth_toward`, `_expedition`, `_next_relay_spot`, `_front_toward`, `_count_turrets_near`, `_count_near`, `_open_ground`, `_wakes_den`, `_seen_area`, `_place_turret`, `_place_near`, `_find_spot`, `_spot_fits`, `_make_offsets`, `_generator_spot`, `_generators_near`, `_move_generator_out`, `_move_to`, `_can_move`, `_spare_relay`, `_drop_targets`, `_nearest_front`, `_in_lane`, `_can_place`, `_neediest_front`, `_next_turret_kind`, `_buy_upgrades`, `_cheapest_upgrade`, `_upgrade_name`, `_seen_in`, `_seen`, `_front_dir`, `_front_point`, `_front_name`, `_count`, `_count_turrets`, `_slots_of`, `_census`, `_changed`, `_say`, `_draw`
 
 ## In scenes and resources
 

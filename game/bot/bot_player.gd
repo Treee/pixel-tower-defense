@@ -96,6 +96,10 @@ signal status_changed(text: String)
 @export var miner_reach: float = 9.0
 ## Miners go no deeper than this past the rim (px), so they don't cut through to the outside.
 @export var miner_depth: float = 48.0
+## Off the cave map (no rim round the core) miners look for rock this far from the core (px).
+@export var miner_search: float = 140.0
+## A patch is worth a miner when at least this many of its 25 sampled pixels are rock.
+@export var miner_rock_min: int = 6
 @export_group("Air")
 ## The ring's distance from the core and the share of pulses in it (once unlocked).
 @export var air_radius: float = 16.0
@@ -204,6 +208,9 @@ static var _offset_lengths: PackedFloat32Array = PackedFloat32Array()
 var _turn: int = 0
 ## Miner slot (a turret digging the rim) -> when it was placed or last moved.
 var _miner_since: Dictionary[int, float] = {}
+var _miner_mark: Dictionary[int, Vector2] = {} # Off the cave map: the rock patch each miner digs.
+var _rock_failed: Dictionary[Vector2, float] = {} # Rock patches no miner could reach, and when.
+var _no_rock_at: float = -INF # When the last search for rock found none.
 var _masks: WorldMasks = null
 # Slot -> when the bot last moved it (see move_cooldown).
 var _moved_at: Dictionary[int, float] = {}
@@ -387,7 +394,8 @@ func think() -> String:
 func _opening_ring() -> String:
 	var have: int = _count_turrets_near(_center, opening_ring + 8.0)
 	if have >= opening_guns:
-		return ""
+		# Waiting for the action: start the income (surface run 2026-12-22: no front for waves).
+		return _mine() if _miners().size() < profile.miners_base else ""
 	for i: int in opening_guns:
 		var at: Vector2 = _center + Vector2.from_angle(TAU * (have + i) / opening_guns) * opening_ring
 		if _place_near(at, 6.0, BuildingCatalog.GUN, at) != Vector2.INF:
@@ -453,6 +461,13 @@ func _build() -> String:
 		var early: String = _reach_out()
 		if not early.is_empty():
 			return early
+	# Income before the turret quota (surface run 2026-12-22: saving for the next front turret
+	# every wave kept it from ever building a miner): the first miners_base go in once the
+	# opening guns stand.
+	if _miners().size() < profile.miners_base and front_turrets >= opening_guns:
+		var first_mine: String = _mine()
+		if not first_mine.is_empty():
+			return first_mine
 	if front_turrets < want:
 		var kind: int = _next_turret_kind()
 		if _place_turret(front, kind):
@@ -511,6 +526,8 @@ func _chain_along(dir: Vector2, length: float) -> bool:
 # marked ahead of it. One that has dug for miner_seconds moves out along its ray and marks the
 # next square. "" when nothing to do.
 func _mine() -> String:
+	if not caves and _masks != null and _masks.is_ready():
+		return _mine_rock()
 	for slot: int in _miners():
 		if _clock - _miner_since.get(slot, _clock) < miner_seconds:
 			continue
@@ -567,6 +584,116 @@ func _mine() -> String:
 	return ""
 
 
+# Miners off the cave map (surface run 2026-12-22: no rim round the core, so the rim miners
+# marked open grass and dug nothing): each stands beside a patch of rock the masks show and digs
+# its marked square; once that is mostly gone it moves on to the next patch near it.
+func _mine_rock() -> String:
+	for slot: int in _miners():
+		var at: Vector2 = _buildings.layout.position_of(slot)
+		if _clock - _miner_since.get(slot, _clock) < miner_seconds \
+				or _rock_in(_miner_mark.get(slot, at)) >= miner_rock_min:
+			continue
+		_miner_since[slot] = _clock # Try again in a while if it can't move now.
+		var next: Vector2 = _rock_spot(at, miner_step * 4.0, slot)
+		if next == Vector2.INF:
+			continue
+		var moving: Array[int] = [slot]
+		var to: Vector2 = _find_spot(next, miner_reach, next, INF, Vector2.ZERO, moving)
+		if to == Vector2.INF:
+			if _chain_along(_center.direction_to(next), _center.distance_to(next)):
+				return "Transmitter for a miner"
+			continue
+		if not _actions.move([slot], to - at):
+			continue
+		_changed()
+		_mark_rock(slot, next)
+		return "Miner moved to the rock at (%d, %d)" % [next.x, next.y]
+	if _miners().size() >= mini(profile.max_miners, profile.miners_base + wave / maxi(profile.waves_per_miner, 1)):
+		return ""
+	var kind: int = _dig_kind()
+	if not _run_state.can_afford(_buildings.placement_cost(kind)):
+		return ""
+	var patch: Vector2 = _rock_spot(_center, miner_search, BuildingLayout.NO_BUILDING)
+	if patch == Vector2.INF:
+		return ""
+	var placed: Vector2 = _place_near(patch, miner_reach, kind, patch)
+	if placed == Vector2.INF:
+		if _chain_along(_center.direction_to(patch), _center.distance_to(patch)):
+			return "Transmitter for a miner"
+		if _run_state.can_afford(_buildings.placement_cost(BuildingCatalog.TRANSMITTER)):
+			# No room or no link there: other patches for a while.
+			_rock_failed[patch.snapped(Vector2.ONE * miner_square * 0.5)] = _clock
+		return ""
+	_miner_since[_last_slot] = _clock
+	_changed()
+	_mark_rock(_last_slot, patch)
+	return "Ore miner (%s) at the rock at (%d, %d)" % [BuildingCatalog.NAMES[kind], patch.x, patch.y]
+
+
+# The middle of the patch of rock nearest [param from] (within [param radius]) worth a miner:
+# rock in its middle and at least miner_rock_min of its samples, not in a front's lane, not
+# another miner's square, not given up on lately. Searched in rings outward; INF when none (a
+# search from the core that found none is not repeated for drop_retry).
+func _rock_spot(from: Vector2, radius: float, miner: int) -> Vector2:
+	if from == _center and _clock - _no_rock_at < drop_retry:
+		return Vector2.INF
+	var cost_start: int = Time.get_ticks_usec()
+	var step: float = miner_square * 0.5
+	var lanes: Array[Vector2] = []
+	for index: int in fronts.size():
+		lanes.append(_front_dir(index))
+	var ring: float = step
+	while ring <= radius:
+		var best: Vector2 = Vector2.INF
+		var most: int = miner_rock_min - 1
+		var count: int = maxi(6, ceili(TAU * ring / step))
+		for i: int in count:
+			var at: Vector2 = (from + Vector2.from_angle(TAU * i / count) * ring).floor() + Vector2(0.5, 0.5)
+			if at.distance_to(_center) <= miner_square \
+					or not _masks.has(at, WorldMasks.SOLID) \
+					or _clock - _rock_failed.get(at.snapped(Vector2.ONE * step), -INF) < drop_retry:
+				continue
+			var taken: bool = false
+			for other: int in _miner_mark:
+				if other != miner and _miner_mark[other].distance_to(at) < miner_square:
+					taken = true
+					break
+			for lane: Vector2 in lanes:
+				taken = taken or _in_lane(at, lane)
+			if taken:
+				continue
+			var rock: int = _rock_in(at)
+			if rock > most:
+				most = rock
+				best = at
+		if best != Vector2.INF:
+			FrameCosts.add(&"bot_rock", cost_start)
+			return best
+		ring += step
+	if from == _center:
+		_no_rock_at = _clock
+	FrameCosts.add(&"bot_rock", cost_start)
+	return Vector2.INF
+
+
+# Rock pixels among 25 samples (every 3 px) of the miner_square round [param at] (the masks).
+func _rock_in(at: Vector2) -> int:
+	var rock: int = 0
+	for y: int in range(-6, 7, 3):
+		for x: int in range(-6, 7, 3):
+			if _masks.has(at + Vector2(x, y), WorldMasks.SOLID):
+				rock += 1
+	return rock
+
+
+# Marks the miner_square of rock round [param patch] for miner [param slot] to dig.
+func _mark_rock(slot: int, patch: Vector2) -> void:
+	_miner_mark[slot] = patch
+	var half: int = floori(miner_square / 2.0)
+	var middle: Vector2i = Vector2i(patch.floor())
+	_actions.mark_stone(Rect2i(middle - Vector2i(half, half), Vector2i(miner_square, miner_square)), true)
+
+
 # Marks the miner_square of rock miner_reach past [param at] along [param dir], for the miner
 # there to dig (only stone and ore take a mark; open ground ignores it).
 func _mark_ahead(at: Vector2, dir: Vector2) -> void:
@@ -591,6 +718,7 @@ func _miners() -> Array[int]:
 			list.append(slot)
 		else:
 			_miner_since.erase(slot) # Sold or gone (a slot may be reused by another building).
+			_miner_mark.erase(slot)
 	_miners_cache = list
 	_miners_valid = true
 	return list

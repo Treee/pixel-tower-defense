@@ -76,6 +76,9 @@ func test_with_no_fighting_yet_it_rings_the_core_with_guns() -> void:
 	var guns: int = 0
 	for slot: int in buildings.layout.slots():
 		var at: Vector2 = buildings.layout.position_of(slot)
+		# Once the ring stands it starts mining while it waits (a miner and its relays).
+		if bot._miners().has(slot) or buildings.layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
+			continue
 		assert_eq(buildings.layout.kind_of(slot), BuildingCatalog.GUN)
 		assert_lte(at.distance_to(CORE_AT), bot.opening_ring + 8.0, "round the core")
 		guns += 1
@@ -109,6 +112,8 @@ func test_it_chains_transmitters_then_packs_turrets_at_the_mouth() -> void:
 	var turrets: Array[Vector2] = []
 	for slot: int in buildings.layout.slots():
 		var at: Vector2 = buildings.layout.position_of(slot)
+		if bot._miners().has(slot):
+			continue # Its first miner goes in early, wherever the rock is.
 		if buildings.layout.kind_of(slot) == BuildingCatalog.GUN:
 			assert_true(at.x > CORE_AT.x, "turrets toward the east front")
 		assert_true(buildings.network.is_planned_linked(slot), "every building will be connected")
@@ -309,6 +314,49 @@ func test_it_mines_the_rim_for_ore_away_from_the_front() -> void:
 	assert_signal_emitted(actions, "stone_marked", "rock marked ahead of it to dig")
 	var cells: Rect2i = get_signal_parameters(actions, "stone_marked")[0]
 	assert_gt(Vector2(cells.get_center()).distance_to(CORE_AT), HOLLOW - 4.0, "the marked square lies at the rim, past the miner")
+
+
+func test_off_the_cave_map_a_miner_goes_to_the_nearest_rock() -> void:
+	# Open ground all round (no rim to cut), one patch of stone south-west of the core.
+	var rock: Rect2i = Rect2i(16, 76, 16, 16)
+	var terrain: PackedByteArray = PackedByteArray()
+	terrain.resize(SIZE * SIZE * 4)
+	for y: int in range(rock.position.y, rock.end.y):
+		for x: int in range(rock.position.x, rock.end.x):
+			terrain[(y * SIZE + x) * 4] = PixelMaterial.STONE
+	bot.set_masks(WorldMasks.from_terrain(terrain, SIZE))
+	_fight_east()
+	bot.set_visibility(_picture(0.0, 0.0))
+	bot.set_wave(2)
+	watch_signals(actions)
+	_think_and_list(60, BuildingCatalog.GUN)
+	var miners: Array[int] = bot._miners()
+	assert_gt(miners.size(), 0, "at least one miner")
+	var marked: Rect2i = get_signal_parameters(actions, "stone_marked")[0]
+	assert_true(marked.intersects(rock), "the marked square is on the rock")
+	for slot: int in miners:
+		var at: Vector2 = buildings.layout.position_of(slot)
+		assert_lt(at.distance_to(Vector2(marked.get_center())), BuildingCatalog.RANGES[buildings.layout.kind_of(slot)],
+			"the miner stands in range of its rock")
+		assert_true(buildings.network.is_planned_linked(slot), "and connected")
+
+
+func test_a_short_bot_builds_its_first_miner_before_more_front_turrets() -> void:
+	var terrain: PackedByteArray = PackedByteArray()
+	terrain.resize(SIZE * SIZE * 4)
+	for y: int in range(20, 36):
+		for x: int in range(56, 72):
+			terrain[(y * SIZE + x) * 4] = PixelMaterial.STONE
+	bot.set_masks(WorldMasks.from_terrain(terrain, SIZE))
+	_fight_east()
+	bot.set_visibility(_picture(0.0, 0.0))
+	bot.set_wave(6) # The front wants far more turrets than it has.
+	for i: int in bot.opening_guns:
+		buildings.place(CORE_AT + Vector2(HOLLOW - 6.0, -9.0 + 6.0 * i), BuildingCatalog.GUN)
+	state.add(ResourceCatalog.RUBBLE, 400)
+	for i: int in 20:
+		bot.think()
+	assert_gt(bot._miners().size(), 0, "a miner even though the front is short")
 
 
 func test_it_rings_the_core_against_flyers_facing_the_nest() -> void:
