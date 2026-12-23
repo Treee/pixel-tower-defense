@@ -83,6 +83,10 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 ## and each later one this many px bigger. 0 = no bosses.
 @export var boss_every: int = 10
 @export var boss_growth: int = 2
+## Essence a wave boss spills as shards when it dies (user, 2026-12-22: bosses give essence;
+## Core repair's first level costs 5), plus boss_essence_growth for each boss after the first.
+@export var boss_essence: int = 5
+@export var boss_essence_growth: int = 3
 @export_group("Spawn sites")
 ## A wave comes from 1 site until this wave, then from 1 to max_sites.
 @export var multi_site_from_wave: int = 4
@@ -354,7 +358,8 @@ func roll_variants(number: int, counts: Array[int]) -> Array[EnemyVariant]:
 
 
 ## Wave [param number]'s boss, or null when it has none: one huge multipixel every boss_every
-## waves, growing boss_growth px per boss; it may roll an element like the rest.
+## waves, growing boss_growth px per boss; it may roll an element like the rest. It carries
+## boss_essence, boss_essence_growth more per boss.
 func boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant:
 	if boss_every <= 0 or number % boss_every != 0:
 		return null
@@ -362,6 +367,7 @@ func boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant:
 	boss.level = number
 	boss.affixes = EnemyVariant.BOSS
 	boss.size = EnemyVariant.BOSS_BASE_SIZE + boss_growth * (number / boss_every - 1)
+	boss.essence = boss_essence + boss_essence_growth * (number / boss_every - 1)
 	if rng.randf() < _chance(number, element_from_wave, element_chance_per_wave, element_chance_max):
 		boss.element = rng.randi_range(ElementCatalog.FIRE, ElementCatalog.count() - 1)
 	return boss
@@ -382,6 +388,7 @@ func allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant:
 	copy.level = variant.level
 	copy.still = variant.still
 	copy.essence = variant.essence
+	copy.from_den = variant.from_den
 	if number >= grow_from_wave: # The pixels it grew, on top of its (maybe new) kind's body.
 		var grown: int = variant.size - EnemyVariant.new(variant.kind).size
 		copy.size = mini(copy.size + grown, maxi(EnemyVariant.MAX_SIZE, copy.size))

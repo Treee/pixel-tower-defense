@@ -53,7 +53,7 @@ custom_minimum_size = Vector2(1, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
 theme_override_font_sizes/font_size = 12
-text = "For this run, every building. Economy and utility cost rubble; combat and unlocks cost ore."
+text = "For this run, every building. Economy and utility cost rubble (Core repair costs essence); combat and unlocks cost ore."
 autowrap_mode = 3
 
 [node name="Scroll" type="ScrollContainer" parent="Rows" unique_id=1527817025]

@@ -492,6 +492,7 @@ func boss_for(den: Den) -> EnemyVariant:
 	boss.affixes = (main.affixes & ~EnemyVariant.SAPPER) | EnemyVariant.BOSS
 	boss.level = den.woke_level
 	boss.essence = maxi(roundi(boss_essence * den.horde_roll), 1)
+	boss.from_den = true
 	return boss
 
 

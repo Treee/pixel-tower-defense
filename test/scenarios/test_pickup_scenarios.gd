@@ -44,3 +44,23 @@ func test_overlapping_transmitters_never_count_a_drop_twice() -> void:
 	gut.p("placed %d transmitters, dropped %d, collected %d, left %d" % [placed, dropped, collected[0], left])
 	assert_eq(left, 0, "the transmitters siphoned the whole patch")
 	assert_eq(collected[0], dropped, "every essence unit counted exactly once")
+
+
+func test_a_wave_boss_pays_its_essence() -> void:
+	# User, 2026-12-22: bosses give essence. The W10 boss, held still beside the core, shot down
+	# by Riveters; its shards land in the core's hollow and the core picks them up.
+	core_pickup = true
+	await start_game()
+	var boss: EnemyVariant = waves.boss_for(10, RandomNumberGenerator.new())
+	boss.element = ElementCatalog.NONE
+	assert_gt(boss.essence, 0, "a wave boss carries essence")
+	var target: Vector2 = Vector2(16.0, 0.0)
+	await spawn_still(boss, target)
+	for spot: Vector2 in [Vector2(10.0, -10.0), Vector2(10.0, 10.0), Vector2(24.0, -10.0), Vector2(24.0, 10.0)]:
+		assert_gt(place_built(spot, BuildingCatalog.GUN), BuildingLayout.NO_BUILDING, "a Riveter stands")
+	var paid: bool = await run_until(func() -> bool:
+		return run_state.amount_of(ResourceCatalog.ESSENCE) >= boss.essence, 60.0)
+	gut.p("kills %d, essence %d of %d" % [kills, run_state.amount_of(ResourceCatalog.ESSENCE), boss.essence])
+	assert_gt(kills, 0, "the boss died")
+	assert_true(paid, "its essence reached the core")
+	assert_eq(run_state.amount_of(ResourceCatalog.ESSENCE), boss.essence, "no more than it carried")

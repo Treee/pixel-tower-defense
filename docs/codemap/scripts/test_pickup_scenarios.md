@@ -14,7 +14,8 @@ Also: `PATCH_RADIUS: int = 4`, `UNITS_PER_PIXEL: int = 4`
 
 - `test_drops_lying_on_the_ground_keep_their_units() -> void`
 - `test_overlapping_transmitters_never_count_a_drop_twice() -> void`
+- `test_a_wave_boss_pays_its_essence() -> void`
 
 ## Uses
 
-[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [PixelMaterial](PixelMaterial.md), [ScenarioTest](ScenarioTest.md)
+[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [ElementCatalog](ElementCatalog.md), [EnemyVariant](EnemyVariant.md), [PixelMaterial](PixelMaterial.md), [ResourceCatalog](ResourceCatalog.md), [ScenarioTest](ScenarioTest.md)

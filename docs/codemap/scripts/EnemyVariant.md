@@ -13,7 +13,8 @@ One kind of enemy in a wave: a base body (EnemyCatalog kind) with a level, a siz
 - `affixes: int = 0`: Affix bits (FAST, TOUGH).
 - `count: int = 0`
 - `still: bool = false`: Stands where it spawns and never moves (2026-12-16: targets for scenario tests and sandbox dummies). A sandbox spawn puts it exactly on the spot, not scattered round it (GPU flag VF_STILL).
-- `essence: int = 0`: Essence it spills as shards when it dies (a den's boss, user 2026-12-17; GPU flag VF_ESSENCE, the amount in the record's ore drop field). 0 = none.
+- `essence: int = 0`: Essence it spills as shards when it dies (den bosses, user 2026-12-17; wave bosses, user 2026-12-22; GPU flag VF_ESSENCE, the amount in the record's ore drop field). 0 = none.
+- `from_den: bool = false`: A den's boss (named "Den Boss"; DenDirector.boss_for), not a wave's.
 
 ## Constants
 
@@ -60,4 +61,4 @@ Also: `TOUGH: int = 2`, `AFFIX_NAMES: Dictionary[int, String] = {FAST: "Fast", T
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_building_damage](test_building_damage.md), [test_dens](test_dens.md), [test_horde_cells](test_horde_cells.md), [test_horde_digger_scenarios](test_horde_digger_scenarios.md), [test_horde_flyer_scenarios](test_horde_flyer_scenarios.md), [test_horde_scenarios](test_horde_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)
+[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_building_damage](test_building_damage.md), [test_dens](test_dens.md), [test_horde_cells](test_horde_cells.md), [test_horde_digger_scenarios](test_horde_digger_scenarios.md), [test_horde_flyer_scenarios](test_horde_flyer_scenarios.md), [test_horde_scenarios](test_horde_scenarios.md), [test_pickup_scenarios](test_pickup_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)

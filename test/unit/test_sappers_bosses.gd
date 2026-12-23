@@ -54,3 +54,14 @@ func test_the_gpu_variant_carries_sapper_and_boss_flags() -> void:
 	variant.affixes = EnemyVariant.BOSS | EnemyVariant.SAPPER
 	assert_eq(GpuWorld._variant_bytes(variant, 1.0).decode_u32(12) >> 16, 3)
 	assert_string_contains(variant.description(), "Sapper")
+
+
+func test_a_wave_boss_carries_essence_and_more_each_boss() -> void:
+	# User, 2026-12-22: bosses give essence (Core repair's only currency).
+	var first: EnemyVariant = _boss_of(10)
+	assert_eq(first.essence, _director.boss_essence)
+	assert_eq(_boss_of(20).essence, _director.boss_essence + _director.boss_essence_growth)
+	assert_ne(first.gpu_flags() & 128, 0, "VF_ESSENCE: the GPU spills its shards")
+	assert_string_contains(first.label(), "1 Boss")
+	assert_false(first.label().contains("Den"), "a wave boss isn't named a den boss")
+	assert_string_contains(first.description(), "essence")

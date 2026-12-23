@@ -50,6 +50,8 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `@export sapper_chance_max: float = 0.3`
 - `@export boss_every: int = 10`: A boss comes every this many waves (on top of the wave), the first at BOSS_BASE_SIZE px and each later one this many px bigger. 0 = no bosses.
 - `@export boss_growth: int = 2`
+- `@export boss_essence: int = 5`: Essence a wave boss spills as shards when it dies (user, 2026-12-22: bosses give essence; Core repair's first level costs 5), plus boss_essence_growth for each boss after the first.
+- `@export boss_essence_growth: int = 3`
 - `@export multi_site_from_wave: int = 4`: A wave comes from 1 site until this wave, then from 1 to max_sites.
 - `@export_range(1, 3) max_sites: int = 3`
 - `@export site_spacing_degrees: float = 60.0`: Least angle between two sites of one wave.
@@ -98,7 +100,7 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `pick_nests(number: int, plan: WavePlan) -> void`: Which nests wave *number* streams out of: 1 early on, later 1 to max_sites (never more than stand). Sets *plan*'s sites (their directions) and site_nests. Seeded like the variants, so the forecast matches the wave while the nests stay the same.
 - `roll_sites(number: int) -> PackedFloat32Array`: Where wave *number* comes from: 1 direction early on, later 1 to max_sites, at least site_spacing_degrees apart. Seeded by run_seed and the wave, like the variants.
 - `roll_variants(number: int, counts: Array[int]) -> Array[EnemyVariant]`: Rolls wave *number*'s variants from its plain *counts* per kind: a kind with many enemies splits in two; each variant may roll an element, a bigger body and affixes (more likely in later waves). A tougher variant comes in fewer (count / HP multiplier). Seeded by run_seed and the wave, so the forecast matches what spawns.
-- `boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant`: Wave *number*'s boss, or null when it has none: one huge multipixel every boss_every waves, growing boss_growth px per boss; it may roll an element like the rest.
+- `boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant`: Wave *number*'s boss, or null when it has none: one huge multipixel every boss_every waves, growing boss_growth px per boss; it may roll an element like the rest. It carries boss_essence, boss_essence_growth more per boss.
 - `allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant`: A copy of *variant* with only what wave *number* allows (user, 2026-12-17: dens follow the waves): a digger or flyer before its wave comes as a plain swarm or multipixel, and elements, bigger bodies and affixes not yet in play are dropped. The Boss flag stays.
 - `growth_after(number: int, early: float, late: float, taper: float) -> float`: How much *number* grows into the next: *early* before the taper starts, then easing toward *late* by *taper* per wave.
 - `mix_for(number: int) -> Array[float]`: Share of each EnemyCatalog kind in wave *number* (sums to 1): later waves bring more multipixels, then diggers, then flyers.

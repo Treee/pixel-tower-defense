@@ -2,7 +2,7 @@
 
 `game/data/resource_catalog.gd` · extends `RefCounted`
 
-The materials the player collects and spends, in display order. Tiers from DESIGN.md: rubble (common debris) → ore (dug from veins by turrets) → crystal → essence (later). Build power is made from rubble at the core and by generators, stored in the core and sent out as packets (construction and ammo). Essence comes from den bosses' shards (and destroyed nests); it buys Core repair (user, 2026-12-22), its only use so far.
+The materials the player collects and spends, in display order. Tiers from DESIGN.md: rubble (common debris) → ore (dug from veins by turrets) → crystal → essence (later). Build power is made from rubble at the core and by generators, stored in the core and sent out as packets (construction and ammo). Essence comes from boss shards (wave and den bosses); it buys Core repair (user, 2026-12-22), its only use so far.
 
 ## Constants
 
@@ -20,4 +20,4 @@ Also: `RUBBLE: int = 0`, `ORE: int = 1`, `POWER: int = 2`, `ESSENCE: int = 3`, `
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_building_scenarios](test_building_scenarios.md), [test_floating_hud](test_floating_hud.md), [test_management](test_management.md), [test_nests](test_nests.md), [test_perf_scenarios](test_perf_scenarios.md), [test_resource_flow](test_resource_flow.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_ui_foundation](test_ui_foundation.md), [test_upgrades](test_upgrades.md), [test_waves](test_waves.md)
+[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_building_scenarios](test_building_scenarios.md), [test_floating_hud](test_floating_hud.md), [test_management](test_management.md), [test_nests](test_nests.md), [test_perf_scenarios](test_perf_scenarios.md), [test_pickup_scenarios](test_pickup_scenarios.md), [test_resource_flow](test_resource_flow.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_ui_foundation](test_ui_foundation.md), [test_upgrades](test_upgrades.md), [test_waves](test_waves.md)

@@ -40,9 +40,11 @@ var count: int = 0
 ## dummies). A sandbox spawn puts it exactly on the spot, not scattered round it (GPU flag
 ## VF_STILL).
 var still: bool = false
-## Essence it spills as shards when it dies (a den's boss, user 2026-12-17; GPU flag
-## VF_ESSENCE, the amount in the record's ore drop field). 0 = none.
+## Essence it spills as shards when it dies (den bosses, user 2026-12-17; wave bosses, user
+## 2026-12-22; GPU flag VF_ESSENCE, the amount in the record's ore drop field). 0 = none.
 var essence: int = 0
+## A den's boss (named "Den Boss"; DenDirector.boss_for), not a wave's.
+var from_den: bool = false
 
 
 func _init(base_kind: int = EnemyCatalog.SWARM, how_many: int = 0) -> void:
@@ -135,7 +137,7 @@ func display_name() -> String:
 func _name() -> String:
 	if not has(BOSS):
 		return EnemyCatalog.NAMES[kind]
-	return "Den Boss" if essence > 0 else "Boss"
+	return "Den Boss" if from_den else "Boss"
 
 
 ## The forecast line, e.g. "12 Multipixel · Lv 4 · Frost · Fast · 3 px".
@@ -165,7 +167,7 @@ func description() -> String:
 	if has(BOSS):
 		lines.append("Boss: crushes walls and buildings in its way (not rock); a huge drop when it dies")
 	if essence > 0:
-		lines.append("Den boss: spills %d essence when it dies, for a transmitter to pick up" % essence)
+		lines.append("Spills %d essence when it dies, for a transmitter or the core to pick up" % essence)
 	if size != EnemyCatalog.SIZES[kind]:
 		lines.append("Grown to %d px: more HP and rubble, slower" % size)
 	return "\n".join(lines)
