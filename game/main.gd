@@ -144,6 +144,7 @@ func _ready() -> void:
 	gpu_world.sight_read.connect(_tell_dens)
 	gpu_world.link_range = buildings.link_range
 	gpu_world.tick_stats.connect(_on_tick_stats)
+	gpu_world.boss_ended.connect(_on_boss_ended)
 	day_cycle.light_changed.connect(gpu_world.set_light)
 	# The core in the player's color (Settings); changes show at once.
 	gpu_world.core_color = Preferences.core_color
@@ -744,6 +745,7 @@ func _on_tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: 
 		run_state.add(ResourceCatalog.ORE, ore, "Core pickup")
 	run_state.damage_core(core_damage)
 	wave_director.report_alive(alive)
+	wave_director.boss_alive = gpu_world.wave_boss_alive()
 	debug_overlay.set_info(alive, gpu_world.turret_count, gpu_world.world_size, "-", 0)
 
 
@@ -933,6 +935,22 @@ func _on_den_boss_released(index: int, boss: EnemyVariant, hp_scale: float) -> v
 		boss.essence], at, den_alert_seconds, true)
 	print("Den boss out at %s (%s): %s, %d HP, %d essence" % [at, direction, boss.display_name(),
 		roundi(boss.max_hp(hp_scale)), boss.essence])
+
+
+# A boss died or reached the core: the wave log says which, and with how much HP (tuning
+# boss_seconds needs to know how close the turrets came).
+func _on_boss_ended(slot: int, reached_core: bool, hp_left: float) -> void:
+	var boss: EnemyVariant = gpu_world.variant_in_slot(slot)
+	if boss == null:
+		return
+	var max_hp: float = boss.max_hp(gpu_world.hp_scale_in_slot(slot))
+	var who: String = "%s W%d boss (%d HP)" % ["den" if boss.from_den else ("big" if boss.big else "medium"),
+		boss.level, roundi(max_hp)]
+	var note: String = "%s killed" % who
+	if reached_core:
+		note = "%s reached the core with %d HP (%d%%)" % [who, roundi(hp_left), roundi(100.0 * hp_left / maxf(max_hp, 1.0))]
+	_wave_log.add_boss_end(note)
+	print("Boss end: %s, at wave %d" % [note, wave_director.wave])
 
 
 # Transmitters (or the core) picked up essence shards a den boss spilled.

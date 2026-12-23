@@ -58,6 +58,9 @@ signal structures_hit(hit: int)
 signal structures_open(open: int)
 ## Transmitters (or the core) picked up [param units] of essence shards this tick.
 signal essence_collected(units: int)
+## A boss in variant table [param slot] (variant_in_slot) ended: it died, or it reached the core
+## ([param reached_core]) with [param hp_left] HP.
+signal boss_ended(slot: int, reached_core: bool, hp_left: float)
 ## Every tick while [member probing]: what lies under [member probe_at] (the world cell, the
 ## nearest visible enemy) and how the enemy [member probe_follow] is doing.
 signal probe_read(result: ProbeResult)
@@ -195,11 +198,15 @@ const TIMESTAMP_HORDE: String = "pixel_world_horde"
 const TIMESTAMP_HORDE_END: String = "pixel_world_horde_end"
 ## Per-tick counters (see Stats in agents.glsl): 7 plain ones, nests destroyed and placed, a
 ## position per nest slot, structures hit, structures open (STAT_STRUCTURES_* in
-## common.glslinc) and essence picked up (STAT_ESSENCE).
-const STATS_COUNT: int = 12 + STRUCTURE_SLOTS * 2
+## common.glslinc), essence picked up (STAT_ESSENCE), the living bosses' slots (STAT_BOSS_ALIVE)
+## and the bosses that ended this tick (STAT_BOSS_ENDS).
+const STATS_COUNT: int = 15 + STRUCTURE_SLOTS * 2 + STAT_BOSS_END_MAX * 2
 const STAT_STRUCTURES_HIT: int = 9 + STRUCTURE_SLOTS * 2
 const STAT_STRUCTURES_OPEN: int = 10 + STRUCTURE_SLOTS * 2
 const STAT_ESSENCE: int = 11 + STRUCTURE_SLOTS * 2
+const STAT_BOSS_ALIVE: int = 12 + STRUCTURE_SLOTS * 2
+const STAT_BOSS_ENDS: int = 14 + STRUCTURE_SLOTS * 2
+const STAT_BOSS_END_MAX: int = 4
 ## Set in the open word when the sim wrote it (not on paused frames).
 const STAT_OPEN_WRITTEN: int = 1 << 31
 ## Activity heat cells (px, each side) after the counters: damage enemies took there this tick
@@ -345,6 +352,8 @@ var pass_ms: Dictionary[String, float] = {}
 @export var horde_look: HordeLayer.Look = HordeLayer.Look.SMOOTH
 ## Enemies in horde stacks, from the last readback.
 var horde_alive: int = 0
+## Variant table slots holding a living boss at the last readback (a bit per slot).
+var boss_slots: int = 0
 ## Running totals since the map was made: horde enemies spawned, that reached the core and
 ## killed (spawned = alive + core + killed).
 var horde_spawned_total: int = 0
@@ -2384,6 +2393,11 @@ func _on_stats_read(data: PackedByteArray, with_rock: bool) -> void:
 	var essence: int = data.decode_u32(STAT_ESSENCE * 4)
 	if essence > 0:
 		essence_collected.emit.call_deferred(essence)
+	if open & STAT_OPEN_WRITTEN: # The sim ran, so the alive bits were written.
+		_set_boss_slots.call_deferred(data.decode_u32(STAT_BOSS_ALIVE * 4) | (data.decode_u32(STAT_BOSS_ALIVE * 4 + 4) << 32))
+	for end: int in mini(data.decode_u32(STAT_BOSS_ENDS * 4), STAT_BOSS_END_MAX):
+		var word: int = data.decode_u32((STAT_BOSS_ENDS + 1 + end * 2) * 4)
+		boss_ended.emit.call_deferred(word & 0xFF, (word & 0x100) != 0, data.decode_float((STAT_BOSS_ENDS + 2 + end * 2) * 4))
 	var destroyed: int = data.decode_u32(28)
 	var placed_bits: int = data.decode_u32(32)
 	if destroyed == 0 and placed_bits == 0:
@@ -2393,6 +2407,16 @@ func _on_stats_read(data: PackedByteArray, with_rock: bool) -> void:
 		if placed_bits & (1 << slot):
 			placed[slot] = Vector2(data.decode_float(36 + slot * 8), data.decode_float(40 + slot * 8))
 	_on_nests_read.call_deferred(destroyed, placed)
+
+
+# Main thread: the variant slots with a living boss at the last readback.
+func _set_boss_slots(slots: int) -> void:
+	boss_slots = slots
+
+
+## Whether a wave's boss (a boss in the wave slots, not a den's) is alive at the last readback.
+func wave_boss_alive() -> bool:
+	return boss_slots & ((1 << WAVE_SLOTS) - 1) != 0
 
 
 # Main thread: a tick's counters; "alive" counts the horde's enemies too (the wave director

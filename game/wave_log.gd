@@ -37,6 +37,9 @@ class Record:
 	var expected_dps: float = 0.0
 	## Rubble earned per flow source (RunState sources: "Salvage", "Core pickup", ...).
 	var rubble_sources: Dictionary[String, int] = {}
+	## How each boss that ended during this record went ("W10 boss killed", "W15 boss reached
+	## the core with 40% HP"), in order.
+	var bosses: PackedStringArray = PackedStringArray()
 
 	func ended() -> bool:
 		return turrets >= 0
@@ -69,6 +72,8 @@ class Record:
 		var fight: String = "%ds, %d turrets" % [roundi(seconds), turrets] if ended() else "fighting"
 		if ended() and expected_dps > 0.0:
 			fight += ", dps %d of %d expected" % [roundi(dps), roundi(expected_dps)]
+		if not bosses.is_empty():
+			fight += ", " + ", ".join(bosses)
 		return "W%d: %s (%d HP) | kills %d, core -%d, ruins %d, acid ate %d | %s | %s" % [
 			wave, ", ".join(mix), roundi(total_hp), kills, core_damage, ruins, acid_ate, fight, ", ".join(economy)]
 
@@ -150,6 +155,12 @@ func current() -> Record:
 func add_kills(count: int) -> void:
 	if current() != null:
 		current().kills += count
+
+
+## Notes how a boss ended ([param note], e.g. "W10 boss killed") in the current record.
+func add_boss_end(note: String) -> void:
+	if current() != null:
+		current().bosses.append(note)
 
 
 func add_core_damage(amount: int) -> void:

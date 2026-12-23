@@ -160,6 +160,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [ScenarioTest](scripts/ScenarioTest.md) | GutTest |  | Base for scenario tests (2026-12-16)… |
+| [test_boss_scenarios](scripts/test_boss_scenarios.md) | ScenarioTest |  | Boss ends (2026-12-23)… |
 | [test_building_scenarios](scripts/test_building_scenarios.md) | ScenarioTest |  | Building in a real game: what placing costs, what the network builds, what selling gives back, and where the player's rules refuse a spot. |
 | [test_canopy_scenarios](scripts/test_canopy_scenarios.md) | ScenarioTest |  | Tree crowns (surface world phase 4, 2026-12-22; DESIGN.md "Phase 4 as built")… |
 | [test_chip_scenarios](scripts/test_chip_scenarios.md) | ScenarioTest |  | Misses chip rock (build order step 4; DESIGN.md "Erosion kept slow")… |

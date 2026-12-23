@@ -280,7 +280,14 @@ struct Bullet {
 #define STAT_OPEN_WRITTEN (1u << 31)
 // Essence shard units picked up this tick (extract.glsl, collect.glsl): credited by the CPU.
 #define STAT_ESSENCE (11u + STRUCTURE_SLOTS * 2u)
-#define HEAT_BASE (12u + STRUCTURE_SLOTS * 2u)
+// Bosses (2026-12-23): two words with a bit per variant slot that has a living boss this tick
+// (agents.glsl), then a boss end count and up to STAT_BOSS_END_MAX ends (slot | reached the core
+// << 8, HP left as float bits): the wave director holds surges while a wave boss lives, and
+// the wave log says how much HP a boss took to the core.
+#define STAT_BOSS_ALIVE (12u + STRUCTURE_SLOTS * 2u)
+#define STAT_BOSS_ENDS (14u + STRUCTURE_SLOTS * 2u)
+#define STAT_BOSS_END_MAX 4u
+#define HEAT_BASE (15u + STRUCTURE_SLOTS * 2u + STAT_BOSS_END_MAX * 2u)
 // Drops on the ground (user, 2026-12-15): units of loose rubble and ore bits outside the core's
 // pickup, per HEAT_CELL cell, right after the heat cells; counted every DROPS_EVERY ticks by
 // the collect pass, which then sets the word after the cells to 1 (GpuWorld.drops_seen).

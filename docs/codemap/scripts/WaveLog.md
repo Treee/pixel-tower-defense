@@ -20,6 +20,7 @@ The per-wave tuning readout: what each wave brought and how the run did against 
 - `record_of(number: int) -> Record`: The record of wave *number*, or null if it hasn't started.
 - `current() -> Record`: The latest record (the wave being fought, or the last one), or null before wave 1.
 - `add_kills(count: int) -> void`
+- `add_boss_end(note: String) -> void`: Notes how a boss ended (*note*, e.g. "W10 boss killed") in the current record.
 - `add_core_damage(amount: int) -> void`
 - `observe_resource(resource: int, amount: int) -> void`: Feeds a resource's new total (RunState.resource_changed); the change since the last total counts as earned or spent. The first total of each resource is only remembered.
 - `recent_lines(count: int) -> PackedStringArray`: The last *count* records' summaries, oldest first.
@@ -46,6 +47,7 @@ The per-wave tuning readout: what each wave brought and how the run did against 
 - `dps: float = 0.0`: The base's turret damage per second when the wave ended (Buildings.total_dps), and what the boss curve expects at this wave (WaveDirector.expected_dps); 0 = not measured.
 - `expected_dps: float = 0.0`
 - `rubble_sources: Dictionary[String, int] = {}`: Rubble earned per flow source (RunState sources: "Salvage", "Core pickup", ...).
+- `bosses: PackedStringArray = PackedStringArray()`: How each boss that ended during this record went ("W10 boss killed", "W15 boss reached the core with 40% HP"), in order.
 
 ### Methods
 

@@ -365,3 +365,27 @@ func test_no_surge_runs_during_a_boss_level() -> void:
 		was_surging = surging
 	assert_gt(surges, 2, "surges still come between boss levels")
 	assert_eq(surging_in_boss_level, 0, "no surge second falls in a boss level")
+
+
+func test_no_surge_starts_while_a_wave_boss_lives() -> void:
+	# 2026-12-23: a slow boss is still walking when its level ends; the surge waits for it.
+	director.boss_every = 0
+	director.surge_gap_min = 30.0
+	director.surge_gap_max = 30.0
+	director.start(7)
+	director.stream = true
+	var nests: Dictionary[int, float] = {3: 1.0}
+	director.set_nests(nests)
+	director.boss_alive = true
+	var surges: int = 0
+	for second: int in int(director.first_break_seconds + director.stream_level_seconds * 4):
+		director._physics_process(1.0)
+		if director._surge_left > 0.0:
+			surges += 1
+	assert_eq(surges, 0, "no surge while the boss lives")
+	director.boss_alive = false
+	for second: int in 120:
+		director._physics_process(1.0)
+		if director._surge_left > 0.0:
+			surges += 1
+	assert_gt(surges, 0, "surges come again once it is gone")

@@ -767,6 +767,7 @@ void main() {
 		}
 	}
 	bool reached_core = false;
+	float core_hp = 0.0; // HP it had when it reached the core.
 	vec2 center = vec2(p.world_size) * 0.5;
 	uint h = hash3(idx, p.frame, a.seed);
 
@@ -901,6 +902,7 @@ void main() {
 
 	if (a.kind == 3u || (is_boss(v) && next_m != M_CORE)) {
 		if (next_m == M_CORE) {
+			core_hp = a.hp;
 			a.hp = 0.0;
 			reached_core = true;
 		} else if (!is_opaque(next_m)) {
@@ -919,6 +921,7 @@ void main() {
 			boss_crush(a.pos, v, h + 41u);
 		}
 	} else if (next_m == M_CORE) {
+		core_hp = a.hp;
 		a.hp = 0.0; // Reached the core.
 		reached_core = true;
 	} else if (!cliff && (!blocked_at(next) || blocked_at(a.pos))) {
@@ -993,6 +996,16 @@ void main() {
 	} else if (a.hp <= 0.0) {
 		atomicAdd(stats[1], 1u);
 	}
+	if (is_boss(v) && a.hp <= 0.0) {
+		// A boss's end, for the CPU (STAT_BOSS_ENDS): which slot, whether it got to the core and
+		// with how much HP.
+		uint end = atomicAdd(stats[STAT_BOSS_ENDS], 1u);
+		if (end < STAT_BOSS_END_MAX) {
+			uint at = STAT_BOSS_ENDS + 1u + end * 2u;
+			stats[at] = a.variant | (reached_core ? 1u << 8 : 0u);
+			stats[at + 1u] = floatBitsToUint(max(core_hp, 0.0));
+		}
+	}
 	if (a.hp <= 0.0 && !reached_core && distance(a.pos, center) > p.core_radius + 2.0) {
 		// Killed: its rubble (and maybe an ore bit) bursts out as flying debris that lands on
 		// the ground as piles (debris.glsl), for transmitters and the core to pick up. The whole
@@ -1032,6 +1045,7 @@ void main() {
 		uint boss_list = p.bins * p.bins;
 		if (is_boss(v)) {
 			// Bosses get their own list (BOSS_SLOTS), so a crowd around them never hides them.
+			atomicOr(stats[STAT_BOSS_ALIVE + a.variant / 32u], 1u << (a.variant % 32u));
 			uint slot = atomicAdd(bin_counts[boss_list], 1u);
 			if (slot < BOSS_SLOTS) {
 				bin_counts[boss_list + 1u + slot] = idx;

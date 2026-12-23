@@ -185,6 +185,9 @@ var run_seed: int = 0
 var nests: Dictionary[int, float] = {}
 ## Stream mode on (see set_stream).
 var stream: bool = false
+## A wave boss is alive in the world (the owner sets it from GpuWorld.wave_boss_alive): the
+## surge clock waits (surge_held).
+var boss_alive: bool = false
 
 # Stream mode: seconds left in this level, until the next surge (its warning included), of
 # the surge running and of a rest; spawns owed; cumulative variant weights of the level's plan
@@ -644,9 +647,11 @@ func _pour_out() -> void:
 
 ## Stream mode: whether the surge clock waits (user, 2026-12-22: no surges on a boss wave). It
 ## waits through a boss level, and near the end of the level before one, so a surge (its warning
-## and its run) never reaches into a boss level. A surge already announced still comes.
+## and its run) never reaches into a boss level, and for as long as a wave boss is alive
+## (boss_alive, 2026-12-23: a slow boss is still walking when its level ends). A surge already
+## announced still comes.
 func surge_held() -> bool:
-	if is_boss_wave(wave):
+	if boss_alive or is_boss_wave(wave):
 		return true
 	return is_boss_wave(wave + 1) and _level_left < surge_warning + surge_seconds
 
