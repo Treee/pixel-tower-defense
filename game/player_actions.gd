@@ -8,7 +8,7 @@ extends Node
 ## Every action that changes something emits [signal acted], a readable log of the run.
 
 ## An action changed the run: [param action] names it (build, sell, move, wall, mark,
-## upgrade, overdrive, supply_mode, connection), [param details] says what and where.
+## upgrade, overdrive, refinery_element), [param details] says what and where.
 signal acted(action: StringName, details: Dictionary)
 ## A wall pixel was bought at [param cell] (main paints it into the world).
 signal wall_painted(cell: Vector2i)
@@ -167,18 +167,6 @@ func buy_upgrade(track: int) -> bool:
 func toggle_overdrive() -> void:
 	_buildings.toggle_overdrive()
 	acted.emit(&"overdrive", {"on": _buildings.overdrive})
-
-
-## Flips a relay (Network.CORE or a built transmitter) between First come and Round robin.
-func toggle_supply_mode(relay: int) -> void:
-	_buildings.toggle_supply_mode(relay)
-	acted.emit(&"supply_mode", {"relay": relay})
-
-
-## Moves [param id] [param step] places in [param relay]'s connection order.
-func move_connection(relay: int, id: int, step: int) -> void:
-	_buildings.move_connection(relay, id, step)
-	acted.emit(&"connection", {"relay": relay, "id": id, "step": step})
 
 
 ## Sets the element the refinery in [param slot] makes (one of ElementCatalog.AMMO).

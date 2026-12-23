@@ -8,7 +8,7 @@ Every action that changes something emits `acted`, a readable log of the run.
 
 ## Signals
 
-- `acted(action: StringName, details: Dictionary)`: An action changed the run: *action* names it (build, sell, move, wall, mark, upgrade, overdrive, supply_mode, connection), *details* says what and where.
+- `acted(action: StringName, details: Dictionary)`: An action changed the run: *action* names it (build, sell, move, wall, mark, upgrade, overdrive, refinery_element), *details* says what and where.
 - `wall_painted(cell: Vector2i)`: A wall pixel was bought at *cell* (main paints it into the world).
 - `stone_marked(cells: Rect2i, on: bool)`: Stone in *cells* was marked for cutting (*on*) or unmarked.
 
@@ -35,8 +35,6 @@ Every action that changes something emits `acted`, a readable log of the run.
 - `mark_stone(cells: Rect2i, on: bool) -> void`: Marks the stone in *cells* for cutting (*on*) or clears the marks.
 - `buy_upgrade(track: int) -> bool`: Buys the next level of upgrade *track* if possible; returns whether it did.
 - `toggle_overdrive() -> void`
-- `toggle_supply_mode(relay: int) -> void`: Flips a relay (Network.CORE or a built transmitter) between First come and Round robin.
-- `move_connection(relay: int, id: int, step: int) -> void`: Moves *id* *step* places in *relay*'s connection order.
 - `set_refinery_element(slot: int, element: int) -> void`: Sets the element the refinery in *slot* makes (one of ElementCatalog.AMMO).
 
 ## In scenes and resources

@@ -41,7 +41,7 @@ static func economy_rows(resource_name: String, amount: int, cap: int, capped: b
 	return rows
 
 
-## The network's rows [label, value] from Buildings.network_stats.
+## The grid's rows [label, value] from Buildings.network_stats.
 static func network_rows(stats: Dictionary) -> Array[PackedStringArray]:
 	var rows: Array[PackedStringArray] = []
 	var built: Dictionary = stats["built"]
@@ -50,19 +50,18 @@ static func network_rows(stats: Dictionary) -> Array[PackedStringArray]:
 			rows.append(PackedStringArray([BuildingCatalog.NAMES[kind], str(built[kind])]))
 	rows.append(PackedStringArray(["Blueprints", str(stats["blueprints"])]))
 	rows.append(PackedStringArray(["Build power made", "%s/s" % _num(stats["power_rate"])]))
-	rows.append(PackedStringArray(["Packets sent", "up to %s/s" % _num(stats["packet_rate"])]))
-	rows.append(PackedStringArray(["Link capacity", "%s packets/s" % _num(stats["link_rate"])]))
-	rows.append(PackedStringArray(["Packets in flight", str(stats["in_flight"])]))
-	var queues: Array = stats["queues"]
-	for queue: int in queues.size():
-		rows.append(PackedStringArray(["Waiting for %s" % Buildings.QUEUE_NAMES[queue].to_lower(), str(queues[queue])]))
+	rows.append(PackedStringArray(["Build rate", "%s/s, %s/s at work" % [_num(stats["build_rate"]), _num(stats["build_used"])]]))
+	rows.append(PackedStringArray(["Refilling ammo", "%s/s" % _num(stats["ammo_rate"])]))
+	var waiting: Array = stats["waiting"]
+	rows.append(PackedStringArray(["Repairs waiting", str(waiting[0])]))
+	rows.append(PackedStringArray(["Empty turrets", str(waiting[1])]))
+	rows.append(PackedStringArray(["Blueprints waiting", str(waiting[2])]))
 	rows.append(PackedStringArray(["Build power still missing", str(stats["backlog"])]))
 	var busiest: Array = stats["busiest"]
 	if not busiest.is_empty():
 		rows.append(PackedStringArray(["Busiest links", ""]))
 		for link: Dictionary in busiest:
-			rows.append(PackedStringArray(["  %s - %s" % [link["from"], link["to"]],
-				"%d%% of %s/s" % [roundi(link["load"] * 100.0), _num(link["rate"])]]))
+			rows.append(PackedStringArray(["  %s - %s" % [link["from"], link["to"]], "%s/s" % _num(link["rate"])]))
 	return rows
 
 

@@ -58,4 +58,4 @@ Also: `OTHER: String = "Other"`
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_debug_panel](test_debug_panel.md), [test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_refinery](test_refinery.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_supply_queue](test_supply_queue.md), [test_turret_levels](test_turret_levels.md), [test_upgrades](test_upgrades.md)
+[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_debug_panel](test_debug_panel.md), [test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_refinery](test_refinery.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_turret_levels](test_turret_levels.md), [test_upgrades](test_upgrades.md)

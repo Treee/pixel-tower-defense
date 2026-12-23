@@ -9,7 +9,7 @@ Performance at scale: CPU cost per part (FrameCosts) of a big built network, mea
 - `GRID_STEP: float = 20.0`: Transmitters on a grid this far apart (link range 24), out to GRID_RADIUS from the core.
 - `AROUND: Array[Vector2]`: Where the other buildings go around each transmitter.
 - `TARGET_BUILDINGS: int = 720`: About the big runs' mix (run 17, bot runs): ~250 relays, ~50 generators, the rest turrets.
-- `BUILDINGS_BUDGET_MS: float = 8.0`: Budget for the CPU side of the buildings (requests + dispatch + packets), per frame. A 60 fps frame is 16.7 ms for everything.
+- `BUILDINGS_BUDGET_MS: float = 8.0`: Budget for the CPU side of the buildings (production + the supply step, which runs every Buildings.supply_interval), per frame. A 60 fps frame is 16.7 ms for everything.
 - `SPOKES: int = 16`: Spokes: single transmitter chains out from the core, like the bot builds them (few links, so they fill up under load).
 
 Also: `GRID_RADIUS: float = 190.0`, `TURRETS: Array[int]`, `GENERATOR_EVERY: int = 9`

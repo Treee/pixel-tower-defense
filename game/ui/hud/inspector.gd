@@ -2,14 +2,11 @@ class_name Inspector
 extends PanelContainer
 ## The selection inspector above the management grid. One building (or the core): icon, name,
 ## status, meters (health when damaged, ammo, build progress, stores, XP), stats, and the
-## controls the building has (a relay's supply order, the core's overdrive, a refinery's element), then Relocate and
+## controls the building has (the core's overdrive, a refinery's element), then Relocate and
 ## Sell. Several buildings: a button per kind with its count (click to keep only that kind), the
 ## trouble among them, Relocate, and Sell with a second click to confirm. Everything is
 ## composed from BuildingInfo's capability flags; nothing here knows building kinds.
 
-signal supply_mode_toggled(relay: int)
-## Connection [param id] of [param relay] moved [param step] places in the serving order.
-signal connection_moved(relay: int, id: int, step: int)
 signal overdrive_toggled
 ## The player picked [param element] (ElementCatalog id) for the refinery in [param slot].
 signal element_chosen(slot: int, element: int)
@@ -24,17 +21,13 @@ const METER_SCENE: PackedScene = preload("res://game/ui/hud/meter_row.tscn")
 const GROUP_REFRESH_MSEC: int = 250
 ## How long a group's Sell waits for the confirming click.
 const SELL_CONFIRM_MSEC: int = 3000
-const MAX_CONNECTIONS_HEIGHT: float = 150.0
-const CONNECTION_ROW_HEIGHT: float = 22.0
 
 var _buildings: Buildings
 var _slots: Array[int] = []
 var _refund: int = 0
 var _meters: Array[MeterRow] = []
-# What the connection rows and group buttons show now: they are rebuilt only when it changes
-# (rebuilding every frame would swallow clicks).
-var _connections_shown: String = ""
-var _load_bars: Array[ProgressBar] = []
+# What the group buttons show now: they are rebuilt only when it changes (rebuilding every
+# frame would swallow clicks).
 var _group_shown: String = ""
 var _next_group_refresh: int = 0
 var _sell_armed_until: int = 0
@@ -48,10 +41,6 @@ var _element_buttons: Dictionary[int, Button] = {}
 @onready var description_label: Label = %DescriptionLabel
 @onready var meters: VBoxContainer = %Meters
 @onready var stats: StatList = %Stats
-@onready var relay_section: VBoxContainer = %RelaySection
-@onready var supply_button: Button = %SupplyButton
-@onready var connections_scroll: ScrollContainer = %ConnectionsScroll
-@onready var connections: VBoxContainer = %Connections
 @onready var overdrive_button: Button = %OverdriveButton
 @onready var element_row: HBoxContainer = %ElementRow
 @onready var group_section: VBoxContainer = %GroupSection
@@ -66,7 +55,6 @@ func _ready() -> void:
 	hide()
 	close_button.icon = UiIcons.symbol(&"close")
 	close_button.pressed.connect(close_pressed.emit)
-	supply_button.pressed.connect(func() -> void: supply_mode_toggled.emit(_slots[0]))
 	overdrive_button.pressed.connect(overdrive_toggled.emit)
 	relocate_button.pressed.connect(relocate_pressed.emit)
 	sell_button.pressed.connect(_on_sell)
@@ -103,7 +91,6 @@ func show_selection(slots: Array[int], refund: int) -> void:
 	_slots = slots
 	_refund = refund
 	_sell_armed_until = 0
-	_connections_shown = ""
 	_group_shown = ""
 	_next_group_refresh = 0
 	visible = not slots.is_empty()
@@ -139,10 +126,6 @@ func _show_one(info: BuildingInfo) -> void:
 	var rows: Array[Array] = InspectorText.meters(info)
 	_show_meters(rows)
 	stats.show_rows(InspectorText.stats(info))
-	relay_section.visible = info.is_relay
-	if info.is_relay:
-		supply_button.text = "Supply: %s" % info.supply_mode
-		_show_connections(info)
 	overdrive_button.visible = info.has_overdrive
 	if info.has_overdrive:
 		overdrive_button.set_pressed_no_signal(info.overdrive)
@@ -172,7 +155,6 @@ func _show_group(infos: Array[BuildingInfo]) -> void:
 	description_label.hide()
 	_show_meters([])
 	stats.show_rows([])
-	relay_section.hide()
 	overdrive_button.hide()
 	element_row.hide()
 	group_section.show()
@@ -200,70 +182,6 @@ func _show_meters(rows: Array[Array]) -> void:
 			var row: Array = rows[i]
 			_meters[i].show_meter(row[0], row[1], row[2], row[3])
 	meters.visible = not rows.is_empty()
-
-
-# One row per connection, in serving order: name and state, a load bar, buttons to serve it
-# earlier or later. Rebuilt only when the rows change; the load bars update in place.
-func _show_connections(info: BuildingInfo) -> void:
-	var key: String = ""
-	for row: Dictionary in info.connections:
-		key += "%d:%s:%s:%s;" % [row["id"], row["built"], row["relays"], row["waiting"]]
-	if key != _connections_shown:
-		_connections_shown = key
-		_build_connections(info)
-	for i: int in mini(_load_bars.size(), info.connections.size()):
-		_load_bars[i].value = info.connections[i]["load"]
-
-
-func _build_connections(info: BuildingInfo) -> void:
-	for child: Node in connections.get_children():
-		child.queue_free()
-	_load_bars.clear()
-	var rows: Array[Dictionary] = info.connections
-	if rows.is_empty():
-		var empty: Label = Label.new()
-		empty.text = "Nothing connected"
-		empty.add_theme_font_size_override(&"font_size", 12)
-		connections.add_child(empty)
-	for i: int in rows.size():
-		var row: Dictionary = rows[i]
-		var line: HBoxContainer = HBoxContainer.new()
-		var label: Label = Label.new()
-		var text: String = "%d. %s" % [i + 1, row["title"]]
-		if row["relays"] >= 0:
-			text += " (%d)" % row["relays"]
-		elif not row["built"]:
-			text += " · blueprint"
-		if row["waiting"]:
-			text += " · waiting"
-		label.text = text
-		label.clip_text = true
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.add_theme_font_size_override(&"font_size", 12)
-		line.add_child(label)
-		var load_bar: ProgressBar = ProgressBar.new()
-		load_bar.max_value = 1.0
-		load_bar.show_percentage = false
-		load_bar.custom_minimum_size = Vector2(36, 6)
-		load_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		load_bar.tooltip_text = "How busy the link to it is"
-		line.add_child(load_bar)
-		_load_bars.append(load_bar)
-		line.add_child(_order_button(true, row["id"], i > 0))
-		line.add_child(_order_button(false, row["id"], i < rows.size() - 1))
-		connections.add_child(line)
-	connections_scroll.custom_minimum_size.y = minf(maxi(rows.size(), 1) * CONNECTION_ROW_HEIGHT, MAX_CONNECTIONS_HEIGHT)
-
-
-func _order_button(earlier: bool, id: int, enabled: bool) -> Button:
-	var button: Button = Button.new()
-	button.text = "▲" if earlier else "▼"
-	button.focus_mode = Control.FOCUS_NONE
-	button.disabled = not enabled
-	button.add_theme_font_size_override(&"font_size", 10)
-	button.tooltip_text = "Serve earlier" if earlier else "Serve later"
-	button.pressed.connect(func() -> void: connection_moved.emit(_slots[0], id, -1 if earlier else 1))
-	return button
 
 
 # A button per kind in the selection with its icon and count; clicking keeps only that kind.

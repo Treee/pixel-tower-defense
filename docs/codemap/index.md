@@ -12,23 +12,20 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [BuildController](scripts/BuildController.md) | Node2D | 6 | Turns the player's mouse and tool input into buildings and walls. |
 | [BuildingInfo](scripts/BuildingInfo.md) | RefCounted | 9 | A snapshot of one building (or the core) for the UI: what it is, what state it is in and the capabilities it has, as plain fields. |
 | [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 10 | The player's buildings as numbered slots: position, kind and build progress per slot. |
-| [Buildings](scripts/Buildings.md) | Node2D | 11 | All of the player's buildings and the supply network between them. |
+| [Buildings](scripts/Buildings.md) | Node2D | 10 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
 | [CaveLayout](scripts/CaveLayout.md) | StructureSites | 1 | The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [DayCycle](scripts/DayCycle.md) | Node | 1 | Time of day and the light it gives. |
 | [DenDirector](scripts/DenDirector.md) | Node | 2 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
-| [LinkGate](scripts/LinkGate.md) | RefCounted | 1 | Link capacity for the supply network: each link lets at most `capacity` packets per second in, per direction. |
 | [Main](scripts/Main.md) | Node2D | 1 | The playable slice. |
 | [MapSetup](scripts/MapSetup.md) | RefCounted | 1 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
-| [Network](scripts/Network.md) | RefCounted | 6 | The supply network: the core and built transmitters are relays. |
+| [Network](scripts/Network.md) | RefCounted | 4 | The power grid's shape (DESIGN.md "Power grid", 2026-12-23): the core and built transmitters are relays. |
 | [NoiseMap](scripts/NoiseMap.md) | RefCounted | 3 | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player does makes noise (breaking rock and mining loud, shots quiet, construction). |
 | [PlayerActions](scripts/PlayerActions.md) | Node | 3 | Everything a player can change in a run, with the player's rules: build, sell, move, walls, stone marks, upgrades, overdrive and supply order. |
 | [ResourceFlow](scripts/ResourceFlow.md) | RefCounted | 1 | Measures how fast each resource comes in and goes out, per source (RunState's resource_flowed… |
 | [RunState](scripts/RunState.md) | Node | 7 | The current run's progress: the resources the player holds (see ResourceCatalog, each up to a storage cap), upgrade levels and core health. |
 | [SelectionSummary](scripts/SelectionSummary.md) | RefCounted | 2 | What a selection of several buildings adds up to, from their BuildingInfo snapshots: how many of each kind and how many are in each kind of trouble. |
 | [StructureSites](scripts/StructureSites.md) | RefCounted | 3 | A map plan that knows where enemy structures (nests and dens) go: CaveLayout's sealed pockets or SurfaceLayout's clearings. |
-| [SupplyQueue](scripts/SupplyQueue.md) | RefCounted | 1 | One request queue for a frame of dispatch: slot -> since when it has waited, and a fast pick that gives the same answer as SupplyScheduler.pick. |
-| [SupplyScheduler](scripts/SupplyScheduler.md) | RefCounted | 2 | Decides who gets the next packet of build power. |
 | [SurfaceLayout](scripts/SurfaceLayout.md) | StructureSites | 1 | The surface world's plan (user, 2026-12-21; DESIGN.md "Surface world and biomes")… |
 | [WaveDirector](scripts/WaveDirector.md) | Node | 2 | Runs the wave loop: a build break, then a wave that spawns over a few seconds, and the next break once every enemy of the wave is gone. |
 | [WaveLog](scripts/WaveLog.md) | RefCounted | 6 | The per-wave tuning readout: what each wave brought and how the run did against it. |
@@ -53,7 +50,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [EnemyCatalog](scripts/EnemyCatalog.md) | RefCounted | 9 | Enemy kinds (base bodies) and their base numbers. |
 | [EnemyVariant](scripts/EnemyVariant.md) | RefCounted | 9 | One kind of enemy in a wave: a base body (EnemyCatalog kind) with a level, a size, an element and affixes, and how many of it come. |
 | [ProgressionSettings](scripts/ProgressionSettings.md) | Resource | 3 | Knobs for ProgressionSim, the model that paces the road to a billion kills (DESIGN.md "Progression"). |
-| [RelayLevels](scripts/RelayLevels.md) | RefCounted | 1 | Transmitter levels earned by moving packets… |
+| [RelayLevels](scripts/RelayLevels.md) | RefCounted | 1 | Transmitter levels earned by building (DESIGN.md "Power grid", 2026-12-23)… |
 | [ResourceCatalog](scripts/ResourceCatalog.md) | RefCounted | 12 | The materials the player collects and spends, in display order. |
 | [StatusCatalog](scripts/StatusCatalog.md) | RefCounted | 2 | Statuses an enemy can carry (user, 2026-12-21; build order step 2). |
 | [TerrainSettings](scripts/TerrainSettings.md) | Resource | 8 | Map generator settings: the shape of the land and how much water it holds. |
@@ -199,23 +196,21 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_frame_stats](scripts/test_frame_stats.md) | GutTest |  | FrameStats: per-part percentiles over frames, for the scenario tests' performance checks. |
 | [test_horde_cells](scripts/test_horde_cells.md) | GutTest |  | The pixel horde's cell maths on the CPU side (HordeLayer mirrors horde_common.glslinc and take_damage in horde.glsl)… |
 | [test_inspector](scripts/test_inspector.md) | GutTest |  | Phase 3 of the UI… |
-| [test_link_gate](scripts/test_link_gate.md) | GutTest |  | LinkGate: each link lets at most `capacity` packets per second in, per direction. |
 | [test_management](scripts/test_management.md) | GutTest |  | Phase 2 UI… |
 | [test_mark_tool](scripts/test_mark_tool.md) | GutTest |  | Mark tool: which cells a drag covers (the GPU marks the stone and ore in them). |
 | [test_nests](scripts/test_nests.md) | GutTest |  | Nests (user, 2026-12-15): NestDirector's list, growth and rewards; waves streaming out of nests (WaveDirector.pick_nests) and the forecast naming them. |
-| [test_network](scripts/test_network.md) | GutTest |  | Network: relays link within range, buildings hang off connected relays, packets route through the relay chain. |
+| [test_network](scripts/test_network.md) | GutTest |  | Network: relays link within range, buildings hang off connected relays, the tree runs home and add_building / remove_building match a full rebuild. |
 | [test_noise](scripts/test_noise.md) | GutTest |  | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [test_phase5](scripts/test_phase5.md) | GutTest |  | Phase 5 of the UI: the quickbar's rows and layout, number keys by slot, the pipette, the minimap's mapping, and the statistics tables. |
 | [test_progression_sim](scripts/test_progression_sim.md) | GutTest |  | ProgressionSim: the model that paces the road to a billion kills. |
 | [test_refinery](scripts/test_refinery.md) | GutTest |  | Fire refinery auras (user, 2026-12-21; roster step 3)… |
-| [test_relay_levels](scripts/test_relay_levels.md) | GutTest |  | RelayLevels: transmitters level up from the packets they move, widening their links. |
+| [test_relay_levels](scripts/test_relay_levels.md) | GutTest |  | RelayLevels: transmitters level up from the build power they put in, raising their build rate. |
 | [test_resource_flow](scripts/test_resource_flow.md) | GutTest |  | ResourceFlow: rates per source, net rate (velocity) and its trend (acceleration). |
 | [test_run_state](scripts/test_run_state.md) | GutTest |  | RunState's wallet: one amount per ResourceCatalog resource. |
 | [test_sandbox_tools](scripts/test_sandbox_tools.md) | GutTest |  | Debug sandbox tools: saved map files, the spawn controller's enemy groups, sandbox mode. |
 | [test_sappers_bosses](scripts/test_sappers_bosses.md) | GutTest |  | Sappers (an affix that sends ground enemies at buildings) and bosses (one huge enemy every few waves that crushes through rock and buildings). |
 | [test_shaders_compile](scripts/test_shaders_compile.md) | GutTest |  | Every compute shader (.glsl) in the project compiles. |
-| [test_supply](scripts/test_supply.md) | GutTest |  | Build power supply: the pool, ammo as build power, overdrive, and who gets the next packet (each relay's supply mode and connection order). |
-| [test_supply_queue](scripts/test_supply_queue.md) | GutTest |  | SupplyQueue's fast pick gives the same answer as SupplyScheduler.pick (the tree walk), also while requests leave and come back within a frame. |
+| [test_supply](scripts/test_supply.md) | GutTest |  | The power grid (DESIGN.md "Power grid", 2026-12-23)… |
 | [test_surface_layout](scripts/test_surface_layout.md) | GutTest |  | The surface world's plan (SurfaceLayout, user 2026-12-21)… |
 | [test_turret_levels](scripts/test_turret_levels.md) | GutTest |  | Turret levels from XP (damage dealt): thresholds, bonuses, and XP surviving a move. |
 | [test_ui_foundation](scripts/test_ui_foundation.md) | GutTest |  | The UI groundwork: preferences (display settings saved between runs) and code-made icons. |

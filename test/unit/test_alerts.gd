@@ -17,7 +17,7 @@ func before_each() -> void:
 
 func _built_gun(at: Vector2 = AT) -> int:
 	var slot: int = _buildings.buy(at, BuildingCatalog.GUN)
-	_buildings._deliver_power(slot, BuildingCatalog.COSTS[BuildingCatalog.GUN])
+	_buildings.debug_complete(slot)
 	return slot
 
 
@@ -130,12 +130,15 @@ func test_a_healthy_built_gun_has_no_problem() -> void:
 func test_an_empty_gun_is_reported_only_after_a_grace() -> void:
 	var slot: int = _built_gun()
 	_buildings._ammo[slot] = 0.0
-	_buildings._update_ammo_requests()
-	assert_eq(_buildings.problem_of(slot), -1, "ammo may be on its way")
+	_state.spend(_state.amount_of(ResourceCatalog.POWER), ResourceCatalog.POWER)
+	_buildings.core_power_rate = 0.0 # Nothing to refill with.
+	_buildings._process(0.1)
+	assert_eq(_buildings.problem_of(slot), -1, "it may refill in a moment")
 	_buildings._clock += Buildings.AMMO_ALERT_SECONDS
 	assert_eq(_buildings.problem_of(slot), Buildings.Problem.NO_AMMO)
-	_buildings._ammo_in_flight[slot] = 1.0
-	assert_eq(_buildings.problem_of(slot), -1, "not while a packet is coming")
+	_buildings._ammo[slot] = 10.0
+	_buildings._process(0.1)
+	assert_eq(_buildings.problem_of(slot), -1, "not once it holds shots again")
 
 
 func test_a_building_out_of_reach_is_disconnected() -> void:

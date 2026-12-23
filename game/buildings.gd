@@ -1,22 +1,30 @@
 class_name Buildings
 extends Node2D
-## All of the player's buildings and the supply network between them. Placing a building costs
-## rubble (buy; a generator's price rises with each one owned); the blueprint is then built by
-## build power; turrets fire ammo, which is build power too, turned into shots the moment it
-## reaches them. Everything travels as packets along links:
-## - the core and built, connected generators make build power (free), stored in the core's
-##   pool (RunState, ResourceCatalog.POWER, capped); [member overdrive] doubles that and every
-##   packet rate, and then each point costs rubble;
-## - the core and each generator send packets out of the pool at their own rates; who gets
-##   the next one is up to the relays' supply modes and connection order ([member scheduler]);
+## All of the player's buildings and the power grid between them (DESIGN.md "Power grid",
+## 2026-12-23). Placing a building costs rubble (buy; a generator's price rises with each one
+## owned); the blueprint is then built with build power. The grid decides who is connected, not
+## how much gets through:
+## - the core and built generators with power make build power (free) into one pool at the core
+##   (RunState, ResourceCatalog.POWER, capped); [member overdrive] doubles that and every build
+##   and refill rate, and then each point costs rubble;
+## - anything with power (a route to the core, round any dark transmitter) draws from the pool
+##   directly, wherever it stands. When the pool can't cover everything it serves ammo first,
+##   then repair, then construction;
+## - turret magazines are a build power buffer: a turret with power refills from the pool at
+##   [member refill_rate], and its shots draw on what it holds;
+## - repair and construction are put in by the core and the transmitters in reach, each at its
+##   build rate ([member core_build_rate], [member transmitter_build_rate], raised by transmitter
+##   levels), split evenly over the work in its reach: repairs, then transmitter blueprints,
+##   then the rest. A far base builds only as fast as its own transmitters;
 ## - built transmitters pick up the rubble and ore lying within their link range (what kills
-##   throw and turrets dig loose, on the GPU) into their stores and ship them to the core as
-##   packets;
-## - ground enemies bite buildings in their way (on the GPU); a damaged building asks for build
-##   power to repair it, and a wrecked one becomes a ruin: a blueprint again that rebuilds by
+##   throw and turrets dig loose, on the GPU) into their stores; with power, what they hold goes
+##   to the core's stock at once (cut off, they fill up and wait);
+## - ground enemies bite buildings in their way (on the GPU); a damaged building is repaired by
+##   the relays in reach, and a wrecked one becomes a ruin: a blueprint again that rebuilds by
 ##   itself once its placement rubble is paid again (turret XP is kept).
-## Draws links, blueprints and packets; built buildings themselves are drawn by the GPU world
-## (see [signal building_built]).
+## Draws links (colored by the build power flowing out along them, with dots moving at that
+## rate), blueprints and bars; built buildings themselves are drawn by the GPU world (see
+## [signal building_built]).
 
 ## A building finished (or a built one moved): the GPU world should show and run it with
 ## [param ammo] shots loaded (a transmitter: rubble, plus [param ore]), with its XP and
@@ -24,14 +32,14 @@ extends Node2D
 signal building_built(slot: int, at: Vector2, kind: int, ammo: float, ore: float, xp: float, wear: float)
 ## A building was sold or a built one is gone: the GPU world should drop it.
 signal building_removed(slot: int)
-## An ammo packet reached the turret in [param slot]. Also sent with negative amounts when an
-## transmitter ships rubble or [param ore] out of its stores.
+## The turret in [param slot] refilled [param shots] from the pool. Also sent with negative
+## amounts when a transmitter's stores go to the core (rubble, and [param ore]).
 signal ammo_delivered(slot: int, shots: float, ore: float)
 ## [param power] build power left the pool as ammo for a turret of [param kind] (tuning readout).
 signal ammo_sent(kind: int, power: int)
-## A repair packet reached [param slot]: the GPU world should take [param hp] off its wear.
+## [param hp] of wear was repaired on [param slot]: the GPU world should take it off.
 signal repaired(slot: int, hp: float)
-## [param power] build power left the pool to repair a building (tuning readout).
+## [param power] build power left the pool to repair buildings (tuning readout).
 signal repair_sent(power: int)
 ## Enemies wrecked the building in [param slot]: it is a ruin (a blueprint) now.
 signal building_ruined(slot: int)
@@ -43,51 +51,60 @@ signal element_delivered(slot: int, shots: float)
 signal element_changed(slot: int, element: int)
 
 
+@export_group("Power")
 ## Build power per second the core makes (3 until 2026-12-15, user: 10).
 @export var core_power_rate: float = 10.0
-## Packets per second the core sends out of the pool (construction or ammo); kept equal to
-## core_power_rate so it can send what it makes (was 4).
-@export var core_packet_rate: float = 10.0
-## Build power per second each built, connected generator makes.
+## Build power per second each built generator with power makes.
 @export var generator_power_rate: float = 2.0
-## Packets per second each built, connected generator sends (its own branch first).
-@export var generator_packet_rate: float = 2.0
-## Overdrive: build power output, packet rates and link capacity are multiplied by this...
+## Overdrive: build power output, build rates and refill rates are multiplied by this...
 @export var overdrive_boost: float = 2.0
 ## ...and each point of build power costs this much rubble while it is on (build power is
 ## otherwise free; 2026-12-13).
 @export var overdrive_rubble_per_power: int = 1
-## Shipments per second each connected transmitter sends from its store to the core (each
-## carries up to BuildingCatalog.AMMO_PER_PACKET of rubble or ore).
-@export var store_ship_rate: float = 2.0
-## Seconds a transmitter holds a part load before shipping it anyway (full loads go at once).
-@export var store_ship_wait: float = 2.0
+
+@export_group("Build and refill")
+## Build power per second the core can put into repairs and blueprints in its reach (the
+## biggest crew: home builds and rebuilds fastest; Claude's first number, 2026-12-23).
+@export var core_build_rate: float = 10.0
+## Build power per second each transmitter with power can put into repairs and blueprints in
+## its reach (Claude's first number, 2026-12-23).
+@export var transmitter_build_rate: float = 2.0
+## Build rate a transmitter gains per level, as a share of its base (RelayLevels).
+@export var transmitter_level_bonus: float = 0.2
+## Build power per second one turret's magazine (a refinery's tank) can take from the pool.
+@export var refill_rate: float = 2.0
+## Seconds between supply steps (refill, repair, construction, shipping stores): the grid
+## doesn't need every frame, and each step hands out what the time since the last one allows.
+@export_range(0.02, 0.5, 0.01) var supply_interval: float = 0.1
 ## Element charges a turret in a refinery's aura keeps on hand, in build power's worth of
 ## its shots; it is topped up once it falls below half of that.
 @export var element_reserve_power: float = 2.0
-## How fast packets travel along links, in world pixels per second.
-@export var packet_speed: float = 30.0
-## Network link range in world pixels (relays to relays, relays to buildings). 28 since
-## 2026-12-23 (user: a little more range; was 24).
-@export var link_range: float = 28.0
-## How many of its nearest transmitters in reach each relay links to (the mesh packets choose
-## routes on; 0: a tree, one way to the core). See Network.
-@export var mesh_neighbors: int = 4
-## Packets per second one link lets in, per direction (see LinkGate); a packet waits at
-## the relay while its next link is full. 6 since 2026-12-23 (was 4: one trunk out of the
-## core ran full from W10 while the pool sat full).
-@export var link_capacity: float = 6.0
-## Link color by load (packets per second over capacity, 0 to 1): white idle, green healthy,
-## yellow half full, red at 90%, deep red when full. Built in code when left empty.
-@export var link_load_colors: Gradient
-## Glow around busy links: halo opacity at full load (idle links don't glow).
-@export_range(0.0, 1.0, 0.05) var link_glow: float = 0.35
-## Widest halo, in world pixels, at full load.
-@export_range(0.5, 6.0, 0.25) var link_glow_width: float = 3.0
-## Minimum distance between building centers, in world pixels.
-@export var spacing: float = 6.0
 ## HP of wear one build power repairs.
 @export var repair_per_power: float = 5.0
+
+@export_group("Grid")
+## Network link range in world pixels (relays to relays, relays to buildings, and how far a
+## relay builds and repairs). 28 since 2026-12-23 (user: a little more range; was 24).
+@export var link_range: float = 28.0
+## Minimum distance between building centers, in world pixels.
+@export var spacing: float = 6.0
+
+@export_group("Look")
+## Link color by flow (build power per second over [member flow_full], 0 to 1): white idle,
+## green, yellow, red, deep red at full. Built in code when left empty.
+@export var link_load_colors: Gradient
+## Build power per second through a link that draws it in the gradient's last color.
+@export var flow_full: float = 10.0
+## Seconds over which a link's shown flow follows the real one (so dots don't jump).
+@export var flow_smoothing: float = 1.0
+## How fast the flow dots move along links, in world pixels per second.
+@export var flow_dot_speed: float = 30.0
+## Dots per build power flowing (1: one dot passes for every point of build power).
+@export var flow_dots_per_power: float = 1.0
+## Glow around busy links: halo opacity at full flow (idle links don't glow).
+@export_range(0.0, 1.0, 0.05) var link_glow: float = 0.35
+## Widest halo, in world pixels, at full flow.
+@export_range(0.5, 6.0, 0.25) var link_glow_width: float = 3.0
 ## The HP bar shows only below this share of full HP (a building above it draws none).
 @export_range(0.0, 1.0, 0.05) var hp_bar_below: float = 0.95
 ## The ammo bar shows only below this share of a full magazine, so firing turrets stay quiet.
@@ -98,7 +115,6 @@ const AMMO_COLOR: Color = Color(1.0, 0.45, 0.35)
 const RUBBLE_COLOR: Color = Color(0.8, 0.6, 0.4)
 const ORE_COLOR: Color = Color(0.95, 0.55, 0.3)
 const LEVEL_COLOR: Color = Color(1.0, 1.0, 0.85)
-const REPAIR_COLOR: Color = Color(0.45, 1.0, 0.55)
 const RUIN_COLOR: Color = Color(1.0, 0.3, 0.2)
 const DARK_LINK_COLOR: Color = Color(0.5, 0.5, 0.6, 0.2)
 ## HP bar colors: healthy, then wrecked.
@@ -106,23 +122,31 @@ const HP_FULL_COLOR: Color = Color(0.4, 1.0, 0.45)
 const HP_LOW_COLOR: Color = Color(1.0, 0.25, 0.15)
 const BLUEPRINT_ALPHA: float = 0.45
 
+## The work relays put build rate into, in the order they serve it: repairs, then transmitter
+## blueprints (the grid grows before what will hang off it; user, 2026-12-16), then the rest.
+enum Work { REPAIR, RELAY_BUILD, BUILD }
+## Trouble worth a marker over the building and an alert (see [method problems]), most urgent
+## first. Normal construction and routine damage are not trouble.
+enum Problem { RUIN, DISCONNECTED, DARK, NO_AMMO, STORE_FULL }
+const PROBLEM_NAMES: Array[String] = ["Ruin waiting for rubble", "Not connected", "Dark (EMP)", "Out of ammo",
+	"Store full"]
+## A turret counts as out of ammo once it has been empty this long.
+const AMMO_ALERT_SECONDS: float = 3.0
+
 var layout: BuildingLayout = BuildingLayout.new()
 var network: Network = Network.new()
-## Who gets the next packet: each relay's supply mode and connection order.
-var scheduler: SupplyScheduler = SupplyScheduler.new()
 ## The core's overdrive switch (see [member overdrive_boost]).
 var overdrive: bool = false
 
 var _run_state: RunState
 var _clock: float = 0.0
-# Blueprint slot -> when it was placed (oldest is served first).
+# Blueprint slot -> when it was placed (ruins: when they fell).
 var _build_since: Dictionary[int, float] = {}
-# Build power on its way to each blueprint (so it isn't sent twice).
-var _power_in_flight: Dictionary[int, int] = {}
-# Turret slot -> ammo it has, as last read from the GPU plus deliveries since.
+# Blueprint slot -> build power put in that hasn't made a whole point of progress yet.
+var _build_carry: Dictionary[int, float] = {}
+# Turret (and refinery) slot -> shots it holds, as last read from the GPU plus refills since.
 var _ammo: Dictionary[int, float] = {}
-var _ammo_in_flight: Dictionary[int, float] = {}
-# Turret slot -> since when it has wanted ammo.
+# Turret slot -> since when it has been empty.
 var _ammo_since: Dictionary[int, float] = {}
 # Turret slot -> its element charges, as last read from the GPU plus charges sent since.
 var _element_shots: Dictionary[int, float] = {}
@@ -133,138 +157,85 @@ var _aura_element: Dictionary[int, int] = {}
 var _refinery_element: Dictionary[int, int] = {}
 # Transmitter slot -> (rubble, ore) in its stores, as last read from the GPU minus shipments since.
 var _store: Dictionary[int, Vector2] = {}
-## Turrets' XP (damage dealt), read from the GPU; see TurretLevels.
+## Turrets' XP (damage dealt, read from the GPU; see TurretLevels) and transmitters' XP (build
+## power they put in; see RelayLevels).
 var _xp: Dictionary[int, float] = {}
 # Built building slot -> damage taken (as last read from the GPU, minus repairs since).
 var _wear: Dictionary[int, float] = {}
-# Repair HP on its way to each building, and since when it has wanted repairs.
-var _repair_in_flight: Dictionary[int, float] = {}
-var _repair_since: Dictionary[int, float] = {}
 # Ruins (wrecked buildings waiting to be rebuilt), and those whose rubble isn't paid yet.
 var _ruined: Dictionary[int, bool] = {}
 var _unpaid: Dictionary[int, bool] = {}
 # Game clock time until which each building is dark after an electric enemy's EMP (GPU
-# readback): no firing or gathering (GPU), no relaying, sending or shipping (here).
+# readback): no firing or gathering (GPU), no relaying, building or refilling (here).
 var _dark_until: Dictionary[int, float] = {}
-# Fractional packets made so far, per source (Network.CORE or a generator slot).
-var _charge: Dictionary[int, float] = {}
-# Built transmitter position -> its slot, for crediting packets that pass (see _enter).
+# Built transmitter position -> its slot (dark links are drawn faint).
 var _relay_at: Dictionary[Vector2, int] = {}
-# Transmitter slot -> seconds since it last shipped a part load (see store_ship_wait).
-var _ship_wait: Dictionary[int, float] = {}
 # Fractional build power made so far.
 var _production_charge: float = 0.0
-var _packets: Array[Packet] = []
-# True once the core has fallen: nothing is made, sent or shipped any more.
+# Seconds since the last supply step.
+var _supply_elapsed: float = 0.0
+# Build power drawn but not yet taken off the pool (it is taken in whole points): ammo per
+# turret kind, repair, construction.
+var _owed_ammo: Dictionary[int, float] = {}
+var _owed_repair: float = 0.0
+var _owed_build: float = 0.0
+# The connected relays (core first, each after its parent), as of _grid_version.
+var _relays: Array[int] = []
+var _grid_version: int = -1
+# The clock time who has power was last worked out at (-1: worked out again when next asked).
+var _powered_at: float = -1.0
+# Work slot -> the connected relays in its reach, as of _grid_version.
+var _reach: Dictionary[int, Array] = {}
+# While anything is dark: the relays still joined to the core round the dark ones (through
+# relays in reach of each other).
+var _any_dark: bool = false
+var _powered: Dictionary[int, bool] = {}
+# Link (end nearer the core, far end) -> build power per second flowing out along it, smoothed.
+var _flow: Dictionary[Vector4, float] = {}
+# Build power per second the last supply step put into ammo, and into repair and construction.
+var _ammo_rate: float = 0.0
+var _work_rate: float = 0.0
+# True once the core has fallen: nothing is made, refilled, built or shipped any more.
 var _shut_down: bool = false
-# Source (core or generator) -> the queue it serves next.
-var _queue_turn: Dictionary[int, int] = {}
-# The target of the packet _serve_queue sent last.
-var _last_target: int = BuildingLayout.NO_BUILDING
-# This frame's request queues, shared by every source (_shared_queues); empty between frames.
-var _frame_queues: Array[SupplyQueue] = []
-var _gate: LinkGate = LinkGate.new()
 # Upgrade multipliers (see apply_upgrade).
 var _speed_scale: float = 1.0
-var _size_scale: float = 1.0
 var _rate_scale: float = 1.0
 var _core_scale: float = 1.0
 var _store_scale: float = 1.0
 var _ammo_scale: float = 1.0
 var _magazine_scale: float = 1.0
 var _generator_rise: float = UpgradeCatalog.BASE_GENERATOR_RISE
-var _capacity_scale: float = 1.0
 # Turret kind -> combat upgrade multipliers (damage, fire rate, range); only read for the UI,
 # the GPU gets its own copy from main.
 var _combat_scales: Dictionary[int, Vector3] = {}
 # Rubble paid for each building's placement (refunded when sold).
 var _paid: Dictionary[int, int] = {}
-# Packet size above 1 that hasn't made a whole load yet (packets carry whole loads; this
-# carries the fraction over to later packets so the average matches the upgrade).
-var _size_carry: float = 0.0
 
 
-## What a packet carries: build power for a blueprint, build power for a turret (shots once
-## it arrives), or goods for the core.
-enum Cargo { POWER, AMMO, RUBBLE, ORE, REPAIR }
-## The three request queues (user, 2026-12-15): repairs, ammo and construction each keep their
-## own line and order, and every core or generator serves them in turn (a queue with nothing
-## waiting passes its turn on), so a long build order never holds up ammo or repairs.
-enum Queue { REPAIR, AMMO, BUILD }
-## _shared_queues' fourth queue: the transmitter blueprints of BUILD (served first).
-const BUILD_RELAYS: int = 3
-const QUEUE_NAMES: Array[String] = ["Repair", "Ammo", "Construction"]
-## What a packet standing at a node did about its next leg.
-enum Step { MOVED, WAITING, LOST }
-## Trouble worth a marker over the building and an alert (see [method problems]), most urgent
-## first. Normal construction and routine damage are not trouble.
-enum Problem { RUIN, DISCONNECTED, DARK, NO_AMMO, STORE_FULL }
-const PROBLEM_NAMES: Array[String] = ["Ruin waiting for rubble", "Not connected", "Dark (EMP)", "Out of ammo",
-	"Store full"]
-## A turret counts as out of ammo once it has waited this long with none on its way.
-const AMMO_ALERT_SECONDS: float = 3.0
-
-
-## One packet on its way to [member target] (a slot, or Network.CORE for goods), one link
-## (leg) at a time. At each relay it picks its next link (Network.next_hops: any link one hop
-## closer, the least busy free one) and may only start it when the link lets it in (see
-## LinkGate); otherwise it waits at the relay.
-class Packet:
-	var node: int # The network node it is at, or left on the current leg.
-	var next: int = Network.NONE # The node the current leg leads to.
-	var from: Vector2 # Where node stands.
-	var to: Vector2 # Where next stands.
-	var leg_travelled: float = 0.0
-	var entered: bool = false # On a leg (let into its link).
-	var target: int
-	var cargo: Cargo
-	var amount: float
-	var source: String # Where goods for the core came from (RunState flow source).
-
-	func _init(at_node: int, at: Vector2, to_target: int, carries: Cargo, carried: float, from_source: String) -> void:
-		node = at_node
-		from = at
-		to = at
-		target = to_target
-		cargo = carries
-		amount = carried
-		source = from_source
-
-	func arrived() -> bool:
-		return node == target and not entered
-
-	func position() -> Vector2:
-		if not entered:
-			return from
-		return from.lerp(to, leg_travelled / maxf(from.distance_to(to), 0.001))
-
-
-## Hands down what the buildings need: the run's wallet and where the core is.
 ## Keeps the layout's spacing mask for a [param world_size] map (see BuildingLayout.enable_mask).
 func set_world_size(world_size: int) -> void:
 	layout.enable_mask(world_size)
 
 
+## Hands down what the buildings need: the run's wallet and where the core is.
 func setup(run_state: RunState, core_at: Vector2, core_radius: float) -> void:
 	_run_state = run_state
 	layout = BuildingLayout.new(core_at, core_radius + BuildingLayout.BODY * 0.5 + 1.0)
 	layout.spacing = spacing
 	network = Network.new(core_at, link_range)
-	network.mesh_neighbors = mesh_neighbors
-	_gate = LinkGate.new(link_capacity)
 	if link_load_colors == null:
 		link_load_colors = _default_load_colors()
 
 
 ## Applies an upgrade track (an UpgradeCatalog id) at [param level]; tracks that aren't about
-## buildings or packets are ignored.
+## buildings or the grid are ignored.
+## Packet size and Link capacity do nothing since the power grid (2026-12-23); they get new jobs
+## in the next step (DESIGN.md "Power grid").
 func apply_upgrade(track: int, level: int) -> void:
 	var value: float = UpgradeCatalog.scale(track, level)
 	match track:
 		UpgradeCatalog.PACKET_SPEED:
 			_speed_scale = value
-		UpgradeCatalog.PACKET_SIZE:
-			_size_scale = value
 		UpgradeCatalog.PACKET_RATE:
 			_rate_scale = value
 		UpgradeCatalog.CORE_OUTPUT:
@@ -277,9 +248,6 @@ func apply_upgrade(track: int, level: int) -> void:
 			_magazine_scale = value
 		UpgradeCatalog.GENERATOR_DESIGN:
 			_generator_rise = UpgradeCatalog.generator_rise(level)
-		UpgradeCatalog.LINK_CAPACITY:
-			_capacity_scale = value
-			_update_gate()
 		UpgradeCatalog.LINK_RANGE:
 			network.link_range = link_range * value
 			_rebuild_network()
@@ -288,8 +256,6 @@ func apply_upgrade(track: int, level: int) -> void:
 		var scales: Vector3 = combat_scales(kind)
 		scales[track - UpgradeCatalog.combat_track(kind, UpgradeCatalog.Stat.DAMAGE)] = value
 		_combat_scales[kind] = scales
-
-
 
 
 ## Shots a turret of [param kind] holds, with the Magazine size upgrade; a refinery's fuel tank
@@ -339,12 +305,15 @@ func buy(at: Vector2, kind: int) -> int:
 
 
 ## Places a blueprint of [param kind] without charging for it (buy charges); it is built once
-## its cost in build power arrives.
+## its cost in build power has been put in.
 func place(at: Vector2, kind: int) -> int:
 	var slot: int = layout.add(at, kind, BuildingCatalog.COSTS[kind])
 	_build_since[slot] = _clock
-	_power_in_flight[slot] = 0
-	_rebuild_network()
+	# A blueprint leaves the connected relays as they are: no full rebuild (they cost ~6 ms at
+	# 220 buildings, and placing a row of 200 was a 335 ms frame; 2026-12-23).
+	var cost_start: int = Time.get_ticks_usec()
+	network.add_building(layout, slot)
+	FrameCosts.add(&"network", cost_start)
 	return slot
 
 
@@ -364,51 +333,33 @@ func move(slots: Array[int], offset: Vector2) -> void:
 	_rebuild_network()
 
 
-## Removes [param slot] and returns its refund in rubble (see refund_of); the build power it
-## received is lost.
+## Removes [param slot] and returns its refund in rubble (see refund_of); the build power put
+## into it is lost.
 func sell(slot: int) -> int:
 	if not layout.has(slot):
 		return 0
 	var refund: int = refund_of(slot)
+	var was_relay: bool = network.is_relay(slot)
 	if layout.is_built(slot):
 		building_removed.emit(slot)
 	layout.remove(slot)
-	for record: Dictionary in [_build_since, _power_in_flight, _ammo, _ammo_in_flight, _ammo_since, _store,
-			_xp, _charge, _ship_wait, _paid, _wear, _repair_in_flight, _repair_since, _ruined, _unpaid, _queue_turn,
-			_element_shots, _aura_element, _refinery_element]:
+	for record: Dictionary in [_build_since, _build_carry, _ammo, _ammo_since, _store, _xp, _paid, _wear,
+			_ruined, _unpaid, _element_shots, _aura_element, _refinery_element, _reach]:
 		record.erase(slot)
-	scheduler.forget(slot)
-	_rebuild_network()
+	if was_relay:
+		_rebuild_network() # What hung off it may lose its way home.
+	else:
+		var cost_start: int = Time.get_ticks_usec()
+		network.remove_building(layout, slot)
+		FrameCosts.add(&"network", cost_start)
 	return refund
-
-
-## Flips a relay (Network.CORE or a built transmitter) between First come and Round robin.
-func toggle_supply_mode(relay: int) -> void:
-	if relay == Network.CORE or network.is_relay(relay):
-		scheduler.toggle_mode(relay)
-
-
-## Moves [param id] [param step] places in [param relay]'s connection order (negative:
-## served earlier).
-func move_connection(relay: int, id: int, step: int) -> void:
-	scheduler.move_connection(relay, id, step, network)
 
 
 func toggle_overdrive() -> void:
 	overdrive = not overdrive
-	_update_gate()
 
 
-## Packets per second each link lets through now (upgrade and overdrive included).
-func link_rate() -> float:
-	return link_capacity * _capacity_scale * _boost()
-
-
-func _update_gate() -> void:
-	_gate.capacity = link_rate()
-
-
-## Build power per second the core and connected generators make now (overdrive included).
+## Build power per second the core and generators with power make now (overdrive included).
 func power_rate() -> float:
 	return (core_power_rate * _core_scale + _generators().size() * generator_power_rate * _rate_scale) * _boost()
 
@@ -418,16 +369,43 @@ func rubble_cost_per_power() -> int:
 	return overdrive_rubble_per_power if overdrive else 0
 
 
-## Packets per second the core and connected generators can send now, together.
-func packet_rate() -> float:
-	return (core_packet_rate * _core_scale + _generators().size() * generator_packet_rate * _rate_scale) * _boost()
+## Build power per second [param relay] (Network.CORE or a transmitter) can put into the work
+## in its reach now: the core's or a transmitter's rate, its level and overdrive included. Not
+## asking whether it has power (see has_power).
+func build_rate_of(relay: int) -> float:
+	if relay == Network.CORE:
+		return core_build_rate * _core_scale * _boost()
+	if not layout.has(relay) or layout.kind_of(relay) != BuildingCatalog.TRANSMITTER:
+		return 0.0
+	return transmitter_build_rate * RelayLevels.build_scale(level_of(relay), transmitter_level_bonus) * _boost()
 
 
-## The core has fallen: no more build power, ammo, repairs or shipping; packets on their way
-## are lost.
+## The whole grid's build rate now: build_rate_of every relay with power.
+func build_rate() -> float:
+	_refresh_grid()
+	var total: float = 0.0
+	for relay: int in _relays:
+		if _relay_powered(relay):
+			total += build_rate_of(relay)
+	return total
+
+
+## Build power per second one turret can refill now (overdrive included).
+func turret_refill_rate() -> float:
+	return refill_rate * _boost()
+
+
+## Share of the whole grid's build rate the last supply step put to work (repair and
+## construction), 0 to 1.
+func build_busy() -> float:
+	var rate: float = build_rate()
+	return clampf(_work_rate / rate, 0.0, 1.0) if rate > 0.0 else 0.0
+
+
+## The core has fallen: no more build power, ammo, repairs or shipping.
 func shut_down() -> void:
 	_shut_down = true
-	_packets.clear()
+	_flow.clear()
 	queue_redraw()
 
 
@@ -439,8 +417,7 @@ func backlog() -> int:
 	return total
 
 
-## Turrets that have wanted ammo for at least [param seconds]: the packets aren't keeping up
-## (stored build power can sit full meanwhile, since the packet rate is the limit).
+## Turrets that have been empty for at least [param seconds]: cut off, or the pool ran dry.
 func ammo_waiting(seconds: float) -> int:
 	var count: int = 0
 	for slot: int in _ammo_since:
@@ -449,62 +426,30 @@ func ammo_waiting(seconds: float) -> int:
 	return count
 
 
-## How busy the busiest network link has been lately, 0 (idle) to 1 (full); see LinkGate.load.
-func busiest_link_load() -> float:
-	var busiest: float = 0.0
-	for link: PackedVector2Array in network.links():
-		busiest = maxf(busiest, maxf(_gate.load(link[0], link[1], _clock), _gate.load(link[1], link[0], _clock)))
-	return busiest
-
-
-## The links between two relays (the core or connected transmitters) that have run at
-## [param threshold] load or more lately (either direction), busiest first, each as its two end
-## points. Links to other buildings are left out: only trunks can be doubled by another relay.
-func full_relay_links(threshold: float) -> Array[PackedVector2Array]:
-	var found: Array[PackedVector2Array] = []
-	var loads: Array[float] = []
-	for link: PackedVector2Array in network.links():
-		var busy: float = maxf(_gate.load(link[0], link[1], _clock), _gate.load(link[1], link[0], _clock))
-		if busy < threshold or not _is_relay_point(link[0]) or not _is_relay_point(link[1]):
-			continue
-		var at: int = loads.bsearch_custom(busy, func(a: float, b: float) -> bool: return a > b)
-		loads.insert(at, busy)
-		found.insert(at, link)
-	return found
-
-
-## A link's name for the log: its two ends ("Core - Transmitter #4").
-func full_link_name(link: PackedVector2Array) -> String:
-	return "%s - %s" % [_point_name(link[0]), _point_name(link[1])]
-
-
-# Whether [param point] is where the core or a connected transmitter stands.
-func _is_relay_point(point: Vector2) -> bool:
-	if point == network.core_position:
-		return true
-	var slot: int = layout.slot_at(point)
-	return slot != BuildingLayout.NO_BUILDING and network.is_relay(slot)
-
-
 ## Blueprints (and paid ruins) waiting for build power.
 func build_waiting() -> int:
-	return _build_since.size()
+	return _build_since.size() - _unpaid.size()
 
 
-## Built generators linked to the network.
+## Built generators with power.
 func generator_count() -> int:
 	return _generators().size()
 
 
-## Build power one packet carries (on average, with the packet size upgrade).
-func power_per_packet() -> float:
-	return _size_scale
+## Whether [param slot] gets build power now: it hangs off a relay with a route to the core
+## (round any dark transmitter) and isn't dark itself.
+func has_power(slot: int) -> bool:
+	if is_dark(slot):
+		return false
+	var relay: int = network.relay_of(slot)
+	return relay != Network.NONE and _relay_powered(relay)
 
 
-## The network's measured state for the statistics window: built buildings per kind,
-## blueprints, build power and packets per second, the link rate, packets in flight, the three
-## request queues' lengths, the build power still missing and the [param limit] busiest links
-## ({from, to (names), load 0-1, rate (packets per second the link takes)}), busiest first.
+## The grid's measured state for the statistics window: built buildings per kind, blueprints,
+## build power made per second, the grid's build rate and how much of it worked, the build power
+## per second going into ammo, what is waiting ([repairs, empty turrets, blueprints]), the build
+## power still missing and the [param limit] links with the most flowing out along them
+## ({from, to (names), rate (build power per second)}), busiest first.
 func network_stats(limit: int = 8) -> Dictionary:
 	var built: Dictionary[int, int] = {}
 	var blueprints: int = 0
@@ -514,18 +459,19 @@ func network_stats(limit: int = 8) -> Dictionary:
 			built[kind] = built.get(kind, 0) + 1
 		else:
 			blueprints += 1
-	var queues: Array[Dictionary] = _queues()
+	var repairs: int = 0
+	for slot: int in _wear:
+		if _wear[slot] >= 1.0:
+			repairs += 1
 	var links: Array[Dictionary] = []
-	for link: PackedVector2Array in network.links():
-		var busy: float = maxf(_gate.load(link[0], link[1], _clock), _gate.load(link[1], link[0], _clock))
-		links.append({"from": _point_name(link[0]), "to": _point_name(link[1]), "load": busy,
-			"rate": _gate.capacity_of(link[0], link[1])})
-	links.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["load"] > b["load"])
+	for key: Vector4 in _flow:
+		links.append({"from": _point_name(Vector2(key.x, key.y)), "to": _point_name(Vector2(key.z, key.w)),
+			"rate": _flow[key]})
+	links.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["rate"] > b["rate"])
 	if links.size() > limit:
 		links.resize(limit)
-	return {"built": built, "blueprints": blueprints, "power_rate": power_rate(), "packet_rate": packet_rate(),
-		"link_rate": link_rate(), "in_flight": _packets.size(),
-		"queues": [queues[Queue.REPAIR].size(), queues[Queue.AMMO].size(), queues[Queue.BUILD].size()],
+	return {"built": built, "blueprints": blueprints, "power_rate": power_rate(), "build_rate": build_rate(),
+		"build_used": _work_rate, "ammo_rate": _ammo_rate, "waiting": [repairs, ammo_waiting(0.0), build_waiting()],
 		"backlog": backlog(), "busiest": links}
 
 
@@ -557,13 +503,14 @@ func problem_of(slot: int) -> int:
 		return Problem.RUIN
 	if not network.is_linked(slot):
 		return Problem.DISCONNECTED # A blueprint out of reach never gets built either.
-	if not layout.is_built(slot):
-		return -1
 	if is_dark(slot):
 		return Problem.DARK
+	if not has_power(slot):
+		return Problem.DISCONNECTED # Cut off behind a dark transmitter.
+	if not layout.is_built(slot):
+		return -1
 	var kind: int = layout.kind_of(slot)
-	if BuildingCatalog.uses_ammo(kind) and _ammo.get(slot, 0.0) < 1.0 and _ammo_in_flight.get(slot, 0.0) <= 0.0 \
-			and _clock - _ammo_since.get(slot, _clock) >= AMMO_ALERT_SECONDS:
+	if BuildingCatalog.uses_ammo(kind) and _clock - _ammo_since.get(slot, _clock) >= AMMO_ALERT_SECONDS:
 		return Problem.NO_AMMO
 	if BuildingCatalog.has_store(kind):
 		var held: Vector2 = _store.get(slot, Vector2.ZERO)
@@ -575,24 +522,8 @@ func problem_of(slot: int) -> int:
 ## A snapshot of [param slot] (or Network.CORE) for the UI, or null when there is no such
 ## building (sold). See BuildingInfo.
 func info(slot: int) -> BuildingInfo:
-	return _info(slot, _queues())
-
-
-## Snapshots of several buildings at once (the request queues are only gathered once); sold
-## slots are left out.
-func infos(slots: Array[int]) -> Array[BuildingInfo]:
-	var queues: Array[Dictionary] = _queues()
-	var result: Array[BuildingInfo] = []
-	for slot: int in slots:
-		var one: BuildingInfo = _info(slot, queues)
-		if one != null:
-			result.append(one)
-	return result
-
-
-func _info(slot: int, queues: Array[Dictionary]) -> BuildingInfo:
 	if slot == Network.CORE:
-		return _core_info(queues)
+		return _core_info()
 	if not layout.has(slot):
 		return null
 	var kind: int = layout.kind_of(slot)
@@ -602,7 +533,7 @@ func _info(slot: int, queues: Array[Dictionary]) -> BuildingInfo:
 	result.title = "%s #%d" % [BuildingCatalog.NAMES[kind], slot]
 	result.description = BuildingCatalog.DESCRIPTIONS[kind]
 	result.max_hp = BuildingCatalog.HP[kind]
-	result.connected = network.is_linked(slot)
+	result.connected = network.is_linked(slot) and (is_dark(slot) or has_power(slot))
 	result.build_cost = layout.cost_of(slot)
 	result.build_progress = layout.progress_of(slot)
 	if _unpaid.has(slot):
@@ -615,9 +546,6 @@ func _info(slot: int, queues: Array[Dictionary]) -> BuildingInfo:
 		result.hp = hp_of(slot)
 		if is_dark(slot):
 			result.dark_seconds = _dark_until[slot] - _clock
-	for queue: int in Queue.size():
-		if queues[queue].has(slot):
-			result.waiting.append(QUEUE_NAMES[queue])
 	if BuildingCatalog.is_turret(kind):
 		_turret_info(slot, kind, result)
 	elif kind == BuildingCatalog.REFINERY:
@@ -635,23 +563,30 @@ func _info(slot: int, queues: Array[Dictionary]) -> BuildingInfo:
 		result.store_cap = store_size()
 	if kind == BuildingCatalog.TRANSMITTER:
 		result.has_level = true
-		result.xp_unit = "packets relayed"
+		result.xp_unit = "build power put in"
 		result.xp = _xp.get(slot, 0.0)
 		result.level = RelayLevels.level_of(result.xp)
 		result.max_level = RelayLevels.MAX_LEVEL
 		result.next_xp = RelayLevels.xp_for(result.level + 1) if result.level < result.max_level else 0.0
 		if result.level > 0:
-			result.level_bonus = "links +%d%%" % roundi((RelayLevels.capacity_scale(result.level) - 1.0) * 100.0)
+			result.level_bonus = "build rate +%d%%" % roundi(
+				(RelayLevels.build_scale(result.level, transmitter_level_bonus) - 1.0) * 100.0)
 	elif kind == BuildingCatalog.GENERATOR:
 		result.has_output = true
-		var working: bool = result.is_built() and result.connected and result.dark_seconds <= 0.0
-		var pace: float = _rate_scale * _boost() if working else 0.0
-		result.power_rate = generator_power_rate * pace
-		result.packet_rate = generator_packet_rate * pace
+		result.power_rate = generator_power_rate * _rate_scale * _boost() \
+			if result.is_built() and has_power(slot) else 0.0
 	if network.is_relay(slot):
-		_relay_info(slot, result, queues)
-		if kind == BuildingCatalog.TRANSMITTER:
-			result.link_rate *= RelayLevels.capacity_scale(result.level)
+		_relay_info(slot, result)
+	return result
+
+
+## Snapshots of several buildings at once; sold slots are left out.
+func infos(slots: Array[int]) -> Array[BuildingInfo]:
+	var result: Array[BuildingInfo] = []
+	for slot: int in slots:
+		var one: BuildingInfo = info(slot)
+		if one != null:
+			result.append(one)
 	return result
 
 
@@ -705,44 +640,35 @@ func combat_scales(kind: int) -> Vector3:
 	return _combat_scales.get(kind, Vector3.ONE)
 
 
-func _core_info(queues: Array[Dictionary]) -> BuildingInfo:
+func _core_info() -> BuildingInfo:
 	var result: BuildingInfo = BuildingInfo.new()
 	result.slot = Network.CORE
 	result.is_core = true
 	result.title = "Core"
-	result.description = "The heart of the base: makes build power and sends it out as packets with the generators"
+	result.description = "The heart of the base: makes build power for the whole grid and builds what is in its reach fastest"
 	result.has_output = true
 	result.power_rate = power_rate()
-	result.packet_rate = packet_rate()
 	result.has_overdrive = true
 	result.overdrive = overdrive
-	result.overdrive_note = "x%s output and packets, %d rubble per build power" % [_num(overdrive_boost), overdrive_rubble_per_power]
-	for queue: Dictionary in queues:
-		result.queue_counts.append(queue.size())
-	_relay_info(Network.CORE, result, queues)
+	result.overdrive_note = "x%s output, build and refill rates, %d rubble per build power" % [_num(overdrive_boost),
+		overdrive_rubble_per_power]
+	var stats: Dictionary = network_stats(0)
+	result.waiting_counts = PackedInt32Array(stats["waiting"])
+	_relay_info(Network.CORE, result)
 	return result
 
 
-# A relay's supply mode and its connections, in serving order.
-func _relay_info(relay: int, result: BuildingInfo, queues: Array[Dictionary]) -> void:
+# A relay's build rate and the work in its reach.
+func _relay_info(relay: int, result: BuildingInfo) -> void:
 	result.is_relay = true
-	result.supply_mode = SupplyScheduler.MODE_NAMES[scheduler.mode_of(relay)]
-	result.link_rate = link_rate()
-	var from: Vector2 = network.position_of(relay)
-	for id: int in scheduler.connections(relay, network):
-		var waiting: bool = false
-		for queue: Dictionary in queues:
-			waiting = waiting or queue.has(id)
-		var to: Vector2 = layout.position_of(id)
-		result.connections.append({
-			"id": id,
-			"kind": layout.kind_of(id),
-			"title": "%s #%d" % [BuildingCatalog.NAMES[layout.kind_of(id)], id],
-			"built": layout.is_built(id),
-			"relays": network.children(id).size() if network.is_relay(id) else -1,
-			"waiting": waiting,
-			"load": maxf(_gate.load(from, to, _clock), _gate.load(to, from, _clock)),
-		})
+	result.build_rate = build_rate_of(relay) if relay == Network.CORE or has_power(relay) else 0.0
+	_refresh_grid()
+	for slot: int in _build_since:
+		if not _unpaid.has(slot) and _reach_of(slot).has(relay):
+			result.work_count += 1
+	for slot: int in _wear:
+		if _wear[slot] >= 1.0 and _reach_of(slot).has(relay):
+			result.work_count += 1
 
 
 static func _num(value: float) -> String:
@@ -794,7 +720,7 @@ func set_refinery_element(slot: int, element: int) -> bool:
 
 
 ## Refinery auras (user, 2026-12-21; DESIGN.md "Step 3"): every built turret within
-## BuildingCatalog.REFINERY_AURA of a working refinery (built, connected, not dark) fires the
+## BuildingCatalog.REFINERY_AURA of a working refinery (built, with power, not dark) fires the
 ## element of the nearest one (each refinery's own, see element_of); below half its reserve
 ## (element_reserve_power) it gets charges from the nearest such refinery of that element with
 ## fuel, which pays one fuel (one build power) per build power's worth of the turret's shots. A
@@ -802,8 +728,7 @@ func set_refinery_element(slot: int, element: int) -> bool:
 func _feed_auras() -> void:
 	var refineries: Array[int] = []
 	for slot: int in _ammo:
-		if layout.kind_of(slot) == BuildingCatalog.REFINERY and layout.is_built(slot) \
-				and network.is_linked(slot) and not is_dark(slot):
+		if layout.kind_of(slot) == BuildingCatalog.REFINERY and layout.is_built(slot) and has_power(slot):
 			refineries.append(slot)
 	if refineries.is_empty():
 		return
@@ -860,6 +785,7 @@ func set_dark(seconds: PackedFloat32Array) -> void:
 	for slot: int in seconds.size():
 		if seconds[slot] > 0.0 and layout.has(slot) and layout.is_built(slot):
 			_dark_until[slot] = _clock + seconds[slot]
+	_powered_at = -1.0 # Who has power may have changed.
 
 
 ## True while [param slot] is knocked out by an EMP.
@@ -886,12 +812,11 @@ func ruin(slot: int) -> void:
 		return
 	building_removed.emit(slot)
 	layout.ruin(slot)
-	for record: Dictionary in [_ammo, _ammo_in_flight, _ammo_since, _store, _charge, _ship_wait, _wear,
-			_repair_in_flight, _repair_since, _dark_until, _element_shots, _aura_element]:
+	for record: Dictionary in [_ammo, _ammo_since, _store, _wear, _dark_until, _element_shots, _aura_element,
+			_build_carry]:
 		record.erase(slot)
 	_ruined[slot] = true
 	_build_since[slot] = _clock
-	_power_in_flight[slot] = 0
 	if not _run_state.spend(_paid.get(slot, 0), ResourceCatalog.RUBBLE, "Rebuilding"):
 		_unpaid[slot] = true
 	if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
@@ -902,51 +827,19 @@ func ruin(slot: int) -> void:
 func _process(delta: float) -> void:
 	if _shut_down:
 		return
-	# Timed in parts so a spike names the step (FrameCosts: buildings_requests, _dispatch, ...).
+	# Timed in parts so a spike names the step (FrameCosts: buildings_produce, _supply).
 	var cost_start: int = Time.get_ticks_usec()
 	_clock += delta
 	_pay_ruins()
-	_update_ammo_requests()
-	_update_repair_requests()
-	FrameCosts.add(&"buildings_requests", cost_start)
-	cost_start = Time.get_ticks_usec()
 	_produce(delta)
-	_dispatch(Network.CORE, Network.CORE, core_packet_rate * _core_scale * _boost(), delta)
-	for slot: int in _generators():
-		_dispatch(slot, network.relay_of(slot), generator_packet_rate * _rate_scale * _boost(), delta)
-	_frame_queues.clear()
-	FrameCosts.add(&"buildings_dispatch", cost_start)
-	cost_start = Time.get_ticks_usec()
-	_ship_stores(delta)
-	FrameCosts.add(&"buildings_stores", cost_start)
-	cost_start = Time.get_ticks_usec()
-	_move_packets(delta)
+	FrameCosts.add(&"buildings_produce", cost_start)
+	_supply_elapsed += delta
+	if _supply_elapsed >= supply_interval:
+		cost_start = Time.get_ticks_usec()
+		_supply(_supply_elapsed)
+		_supply_elapsed = 0.0
+		FrameCosts.add(&"buildings_supply", cost_start)
 	queue_redraw()
-	FrameCosts.add(&"buildings_packets", cost_start)
-
-
-# A turret wants ammo while a whole packet would still fit; it keeps its place in line from
-# the moment it started wanting.
-func _update_ammo_requests() -> void:
-	for slot: int in _ammo:
-		var kind: int = layout.kind_of(slot)
-		var room: float = magazine_of(kind) - _ammo[slot] - _ammo_in_flight.get(slot, 0.0)
-		if room >= shots_per_power(kind):
-			if not _ammo_since.has(slot):
-				_ammo_since[slot] = _clock
-		else:
-			_ammo_since.erase(slot)
-
-
-# A damaged building wants repairs while it has a whole point of wear not yet covered by
-# repairs on their way.
-func _update_repair_requests() -> void:
-	for slot: int in _wear:
-		if _wear[slot] - _repair_in_flight.get(slot, 0.0) >= 1.0:
-			if not _repair_since.has(slot):
-				_repair_since[slot] = _clock
-		else:
-			_repair_since.erase(slot)
 
 
 # Ruins whose rebuild couldn't be paid try again, oldest first.
@@ -962,7 +855,7 @@ func _pay_ruins() -> void:
 		_unpaid.erase(slot)
 
 
-# The core and connected generators burn rubble into the build power pool until it is full.
+# The core and generators with power make build power into the pool until it is full.
 func _produce(delta: float) -> void:
 	_production_charge += power_rate() * delta
 	var points: int = floori(_production_charge)
@@ -979,182 +872,256 @@ func _produce(delta: float) -> void:
 	_production_charge = minf(_production_charge - made, 1.0) # Full or out of rubble: don't bank more.
 
 
-# [param source] (the core or a generator) sends packets out of the pool at [param rate]: it
-# serves the three request queues in turn (repair, ammo, construction), and within a queue
-# whoever [param branch]'s relay picks first (a generator: its own branch, then anywhere).
-func _dispatch(source: int, branch: int, rate: float, delta: float) -> void:
-	if _ammo_since.is_empty() and _repair_since.is_empty() and _build_since.is_empty():
-		_charge[source] = 0.0 # Nothing wanted: don't bank packets.
-		return
-	_charge[source] = _charge.get(source, 0.0) + rate * delta
-	if _charge[source] < 1.0:
-		return # No packet due yet: skip building the queues (80 generators did it every frame).
-	if _run_state.amount_of(ResourceCatalog.POWER) < 1 or not _exit_free(source):
-		_charge[source] = 1.0 # Pool empty or its one way out full: wait, without picking anyone.
-		return
-	var queues: Array[SupplyQueue] = _shared_queues()
-	if queues[Queue.REPAIR].is_empty() and queues[Queue.AMMO].is_empty() and queues[Queue.BUILD].is_empty():
-		_charge[source] = 0.0 # Everything wanted is already on its way.
-		return
-	# Targets this source can't reach right now (no route, or their first link is full): left
-	# out for its turn so one jammed branch doesn't hold up the others, then put back.
-	var blocked: Dictionary[int, bool] = {}
-	_send_due(source, branch, queues, blocked)
-	for slot: int in blocked:
-		_requeue(slot, queues)
+# One supply step over the last [param dt] seconds: ammo, then repair, then construction, out of
+# what the pool holds; then the transmitters' stores go home and the shown flow follows.
+func _supply(dt: float) -> void:
+	_refresh_grid()
+	var budget: float = _run_state.amount_of(ResourceCatalog.POWER) - _owed_total()
+	var flow: Dictionary[int, float] = {}
+	budget = _refill(dt, budget, flow)
+	_work(dt, budget, flow)
+	_charge_pool()
+	_ship_stores()
+	_update_flow(flow, dt)
 
 
-# The packets [param source] has due, one at a time, while the pool lasts.
-func _send_due(source: int, branch: int, queues: Array[SupplyQueue], blocked: Dictionary[int, bool]) -> void:
-	while _charge[source] >= 1.0:
-		if _run_state.amount_of(ResourceCatalog.POWER) < 1:
-			_charge[source] = 1.0 # Pool empty: wait.
-			return
-		var served: int = -1
-		var first: int = _queue_turn.get(source, 0)
-		for step: int in Queue.size():
-			var queue: int = (first + step) % Queue.size()
-			if _serve_queue(source, branch, queue, queues, blocked):
-				served = queue
-				break
-		if served < 0:
-			_charge[source] = 1.0 if not blocked.is_empty() else 0.0 # Ready again once a link frees.
-			return
-		_queue_turn[source] = (served + 1) % Queue.size()
-		_charge[source] -= 1.0
-		_requeue(_last_target, queues)
-
-
-# This frame's request queues (Queue order, then BUILD_RELAYS), built for the first source with
-# a packet due and shared by the rest: building them per source was O(requests) for each of
-# ~50 generators.
-func _shared_queues() -> Array[SupplyQueue]:
-	if _frame_queues.is_empty():
-		var dicts: Array[Dictionary] = _queues()
-		var relays: Dictionary[int, float] = {}
-		for slot: int in dicts[Queue.BUILD]:
-			if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
-				relays[slot] = dicts[Queue.BUILD][slot]
-		for dict: Dictionary[int, float] in dicts:
-			_frame_queues.append(SupplyQueue.new(dict))
-		_frame_queues.append(SupplyQueue.new(relays))
-	return _frame_queues
-
-
-# Whether a packet could leave [param source] at all now. A generator leaves only by its own
-# relay; the core has a first link per neighbor (checked per target in _block_behind).
-func _exit_free(source: int) -> bool:
-	if network.is_relay(source):
-		return true
-	var relay: int = network.relay_of(source)
-	return relay != Network.NONE and _can_enter(network.position_of(source), network.position_of(relay))
-
-
-# Sends one packet to queue [param queue]'s pick; false if nobody in it can be reached now
-# (those found blocked are added to [param blocked] and dropped from every queue).
-# Construction serves transmitter blueprints first (user, 2026-12-16): the chain grows before
-# what will hang off it, and what lies beyond a relay can't be supplied until it stands.
-func _serve_queue(source: int, branch: int, queue: int, queues: Array[SupplyQueue], blocked: Dictionary[int, bool]) -> bool:
-	if queue == Queue.BUILD and _serve_from(source, branch, queues[BUILD_RELAYS], queue, queues, blocked):
-		return true
-	return _serve_from(source, branch, queues[queue], queue, queues, blocked)
-
-
-# Sends one packet for queue [param queue] to the pick among [param waiting] (that queue or
-# part of it).
-func _serve_from(source: int, branch: int, waiting: SupplyQueue, queue: int, queues: Array[SupplyQueue],
-		blocked: Dictionary[int, bool]) -> bool:
-	while not waiting.is_empty():
-		var target: int = waiting.pick(branch, scheduler, network)
-		if target == Network.NONE and branch != Network.CORE:
-			target = waiting.pick(Network.CORE, scheduler, network)
-		if target == Network.NONE:
-			return false
-		var units: int = mini(_units_for(target, queue), _run_state.amount_of(ResourceCatalog.POWER))
-		if _send(source, target, units, queue):
-			_last_target = target
-			return true
-		_block_behind(source, target, waiting, queues, blocked)
-	return false
-
-
-# The request queues, indexed by Queue: slot -> since when it has waited.
-func _queues() -> Array[Dictionary]:
-	var build: Dictionary[int, float] = {}
-	for slot: int in _build_since:
-		if _wants_power(slot):
-			build[slot] = _build_since[slot]
-	var ammo: Dictionary[int, float] = _ammo_since.duplicate()
-	var repair: Dictionary[int, float] = _repair_since.duplicate()
-	return [repair, ammo, build]
-
-
-func _wants_power(slot: int) -> bool:
-	return not _unpaid.has(slot) and layout.remaining(slot) > _power_in_flight.get(slot, 0)
-
-
-# Puts [param slot] back in or takes it out of each queue by what it still needs (after a
-# packet went to it, or at the end of a source's turn for those it found blocked).
-func _requeue(slot: int, queues: Array[SupplyQueue]) -> void:
-	var wants: Array[bool] = [_repair_since.has(slot), _ammo_since.has(slot),
-			_build_since.has(slot) and _wants_power(slot)]
-	var since: Array[float] = [_repair_since.get(slot, 0.0), _ammo_since.get(slot, 0.0), _build_since.get(slot, 0.0)]
-	for queue: int in Queue.size():
-		if wants[queue]:
-			queues[queue].put(slot, since[queue])
+# Turrets with power refill their magazines from [param budget] (build power the pool can give),
+# each at the refill rate; returns what is left. Tracks who has run empty.
+func _refill(dt: float, budget: float, flow: Dictionary[int, float]) -> float:
+	var most: float = turret_refill_rate() * dt
+	var used: float = 0.0
+	for slot: int in _ammo:
+		var kind: int = layout.kind_of(slot)
+		var per_power: float = shots_per_power(kind)
+		var room: float = magazine_of(kind) - _ammo[slot]
+		if room >= 1.0 and budget > 0.0 and has_power(slot):
+			var power: float = minf(minf(room / per_power, most), budget)
+			budget -= power
+			used += power
+			_ammo[slot] += power * per_power
+			ammo_delivered.emit(slot, power * per_power, 0.0)
+			_owed_ammo[kind] = _owed_ammo.get(kind, 0.0) + power
+			flow[slot] = flow.get(slot, 0.0) + power
+		if _ammo[slot] < 1.0:
+			if not _ammo_since.has(slot):
+				_ammo_since[slot] = _clock
 		else:
-			queues[queue].erase(slot)
-	if wants[Queue.BUILD] and layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
-		queues[BUILD_RELAYS].put(slot, since[Queue.BUILD])
-	else:
-		queues[BUILD_RELAYS].erase(slot)
+			_ammo_since.erase(slot)
+	_ammo_rate = used / dt
+	return budget
 
 
-# Marks [param target] blocked for [param source], with every other slot in [param waiting]
-# that can't set out from [param source] now either (no free first link toward it), and drops
-# them from every queue.
-func _block_behind(source: int, target: int, waiting: SupplyQueue, queues: Array[SupplyQueue],
-		blocked: Dictionary[int, bool]) -> void:
-	var stuck: Array[int] = [target]
-	if not _exit_free(source):
-		stuck.assign(waiting.waiting.keys()) # Its one way out is full: nothing leaves.
-	else:
-		var from: Vector2 = network.position_of(source)
-		var free: Dictionary[int, bool] = {} # First hop -> whether its link has room (asked once).
-		for slot: int in waiting.waiting:
-			if slot == target:
-				continue
-			var leaves: bool = false
-			for choice: int in network.next_hops(source, slot):
-				if not free.has(choice):
-					free[choice] = _can_enter(from, network.position_of(choice))
-				if free[choice]:
-					leaves = true
+# The relays with power put their build rate for [param dt] seconds into the work in their
+# reach, out of [param budget]: each splits its rate evenly over its repairs, then its
+# transmitter blueprints, then its other blueprints (what a job doesn't need goes to the rest).
+func _work(dt: float, budget: float, flow: Dictionary[int, float]) -> void:
+	var tiers: Array[Array] = [[], [], []]
+	for slot: int in _wear:
+		if _wear[slot] >= 1.0 and has_power(slot):
+			tiers[Work.REPAIR].append(slot)
+	for slot: int in _build_since:
+		if not _unpaid.has(slot) and has_power(slot):
+			var relay_build: bool = layout.kind_of(slot) == BuildingCatalog.TRANSMITTER
+			tiers[Work.RELAY_BUILD if relay_build else Work.BUILD].append(slot)
+	var left: Dictionary[int, float] = {} # Relay -> build power it can still put in this step.
+	var used: float = 0.0
+	for tier: int in tiers.size():
+		if tiers[tier].is_empty() or budget <= 0.0:
+			continue
+		var need: Dictionary[int, float] = {}
+		var crews: Dictionary[int, Array] = {} # Relay -> its jobs in this tier.
+		for slot: int in tiers[tier]:
+			need[slot] = _need_of(slot, tier == Work.REPAIR)
+			for relay: int in _reach_of(slot):
+				if _relay_powered(relay):
+					if not crews.has(relay):
+						crews[relay] = []
+					crews[relay].append(slot)
+		for relay: int in crews:
+			if not left.has(relay):
+				left[relay] = build_rate_of(relay) * dt
+			for _pass: int in 2: # The second pass hands on what jobs that needed little left over.
+				var open: Array[int] = []
+				for slot: int in crews[relay]:
+					if need[slot] > 0.0001:
+						open.append(slot)
+				if open.is_empty() or left[relay] <= 0.0001 or budget <= 0.0:
 					break
-			if not leaves:
-				stuck.append(slot)
-	for slot: int in stuck:
-		blocked[slot] = true
-		for queue: SupplyQueue in queues:
-			queue.erase(slot)
+				var share: float = left[relay] / open.size()
+				for slot: int in open:
+					var power: float = minf(minf(share, need[slot]), budget)
+					need[slot] -= power
+					left[relay] -= power
+					budget -= power
+					used += power
+					flow[slot] = flow.get(slot, 0.0) + power
+					if relay != Network.CORE:
+						_xp[relay] = _xp.get(relay, 0.0) + power
+					if tier == Work.REPAIR:
+						_put_repair(slot, power)
+					else:
+						_put_build(slot, power)
+	_work_rate = used / dt
 
 
-# Everything that needs a packet now in any queue, with since when (blueprints, ruins whose
-# rubble is paid, damaged buildings and turrets wanting ammo).
-func _waiting() -> Dictionary[int, float]:
-	var waiting: Dictionary[int, float] = {}
-	for queue: Dictionary in _queues():
-		for slot: int in queue:
-			waiting[slot] = minf(waiting.get(slot, INF), queue[slot])
-	return waiting
+# Build power [param slot] still takes: its wear's worth (a repair) or what its blueprint lacks.
+func _need_of(slot: int, repair: bool) -> float:
+	if repair:
+		return _wear.get(slot, 0.0) / repair_per_power
+	return maxf(layout.remaining(slot) - _build_carry.get(slot, 0.0), 0.0)
 
 
-# Built generators linked to the network.
+func _put_repair(slot: int, power: float) -> void:
+	if not _wear.has(slot):
+		return
+	var mended: float = minf(power * repair_per_power, _wear[slot])
+	_wear[slot] -= mended
+	_owed_repair += power
+	if mended > 0.0:
+		repaired.emit(slot, mended)
+
+
+# Construction goes in whole points of progress; the fraction waits for the next step.
+func _put_build(slot: int, power: float) -> void:
+	if not _build_since.has(slot):
+		return
+	_owed_build += power
+	var carry: float = _build_carry.get(slot, 0.0) + power
+	var whole: int = floori(carry + 0.0001)
+	_build_carry[slot] = carry - whole
+	if whole > 0:
+		_add_progress(slot, whole)
+
+
+func _owed_total() -> float:
+	var total: float = _owed_repair + _owed_build
+	for kind: int in _owed_ammo:
+		total += _owed_ammo[kind]
+	return total
+
+
+# Takes what was drawn off the pool in whole points, by use.
+func _charge_pool() -> void:
+	for kind: int in _owed_ammo:
+		var whole: int = floori(_owed_ammo[kind])
+		if whole > 0:
+			_run_state.spend(whole, ResourceCatalog.POWER, "Ammo")
+			_owed_ammo[kind] -= whole
+			ammo_sent.emit(kind, whole)
+	var repair: int = floori(_owed_repair)
+	if repair > 0:
+		_run_state.spend(repair, ResourceCatalog.POWER, "Repair")
+		_owed_repair -= repair
+		repair_sent.emit(repair)
+	var build: int = floori(_owed_build)
+	if build > 0:
+		_run_state.spend(build, ResourceCatalog.POWER, "Construction")
+		_owed_build -= build
+
+
+# Transmitters with power hand their stores to the core's stock in whole units. Shipped goods
+# leave the store at once (a negative delivery on the GPU), so they are never counted twice.
+func _ship_stores() -> void:
+	for slot: int in _store:
+		var held: Vector2 = _store[slot]
+		if (held.x < 1.0 and held.y < 1.0) or not has_power(slot):
+			continue
+		var taken: Vector2 = held.floor()
+		if taken.x > 0.0:
+			_run_state.add(ResourceCatalog.RUBBLE, int(taken.x), "Transmitters")
+		if taken.y > 0.0:
+			_run_state.add(ResourceCatalog.ORE, int(taken.y), "Transmitters")
+		_store[slot] = held - taken
+		ammo_delivered.emit(slot, -taken.x, -taken.y)
+
+
+# The connected relays and who has power: every connected relay, unless something is dark;
+# then only the relays still joined to the core through relays in reach of each other, round
+# the dark transmitters. Worked out
+# again when the network or the dark ones change, or the clock moved on (an EMP wore off).
+func _refresh_grid() -> void:
+	if _grid_version == network.version and _powered_at == _clock:
+		return
+	if _grid_version != network.version:
+		_grid_version = network.version
+		_relays = network.connected_relays()
+		_reach.clear()
+	_powered_at = _clock
+	_any_dark = false
+	for slot: int in _dark_until:
+		if is_dark(slot):
+			_any_dark = true
+			break
+	_powered.clear()
+	if not _any_dark:
+		return
+	var frontier: Array[int] = [Network.CORE]
+	_powered[Network.CORE] = true
+	var next: int = 0
+	while next < frontier.size():
+		var current: int = frontier[next]
+		next += 1
+		for other: int in network.relays_in_reach(network.position_of(current)):
+			if not _powered.has(other) and not is_dark(other):
+				_powered[other] = true
+				frontier.append(other)
+
+
+func _relay_powered(relay: int) -> bool:
+	_refresh_grid()
+	return not _any_dark or _powered.has(relay)
+
+
+# The connected relays within reach of [param slot] (cached until the network changes).
+func _reach_of(slot: int) -> Array:
+	if not _reach.has(slot):
+		_reach[slot] = network.relays_in_reach(layout.position_of(slot))
+	return _reach[slot]
+
+
+# The shown flow follows what this step handed out ([param flow]: slot -> build power): each
+# link from a relay toward the core carries what everything beyond it took, and each building's
+# own link what it took itself.
+func _update_flow(flow: Dictionary[int, float], dt: float) -> void:
+	var through: Dictionary[int, float] = {} # Relay -> build power taken at or beyond it.
+	var legs: Dictionary[Vector4, float] = {}
+	for slot: int in flow:
+		var relay: int = network.relay_of(slot)
+		if relay == Network.NONE:
+			continue
+		through[relay] = through.get(relay, 0.0) + flow[slot]
+		if relay != slot:
+			var key: Vector4 = _link_key(network.position_of(relay), layout.position_of(slot))
+			legs[key] = legs.get(key, 0.0) + flow[slot]
+	for i: int in range(_relays.size() - 1, 0, -1): # Deepest first: each relay after its parent.
+		var relay: int = _relays[i]
+		var parent: int = network.parent_of(relay)
+		if not through.has(relay) or parent == Network.NONE:
+			continue
+		through[parent] = through.get(parent, 0.0) + through[relay]
+		var key: Vector4 = _link_key(network.position_of(parent), network.position_of(relay))
+		legs[key] = legs.get(key, 0.0) + through[relay]
+	var blend: float = clampf(dt / maxf(flow_smoothing, 0.001), 0.0, 1.0)
+	for key: Vector4 in legs:
+		if not _flow.has(key):
+			_flow[key] = 0.0
+	for key: Vector4 in _flow.keys():
+		var rate: float = lerpf(_flow[key], legs.get(key, 0.0) / dt, blend)
+		if rate < 0.01:
+			_flow.erase(key)
+		else:
+			_flow[key] = rate
+
+
+static func _link_key(from: Vector2, to: Vector2) -> Vector4:
+	return Vector4(from.x, from.y, to.x, to.y)
+
+
+# Built generators with power.
 func _generators() -> Array[int]:
 	var result: Array[int] = []
 	for slot: int in layout.slots():
-		if layout.kind_of(slot) == BuildingCatalog.GENERATOR and layout.is_built(slot) and network.is_linked(slot) \
-				and not is_dark(slot):
+		if layout.kind_of(slot) == BuildingCatalog.GENERATOR and layout.is_built(slot) and has_power(slot):
 			result.append(slot)
 	return result
 
@@ -1163,330 +1130,36 @@ func _boost() -> float:
 	return overdrive_boost if overdrive else 1.0
 
 
-# Connected transmitters ship their stores to the core, ore first: a full packet as soon as
-# there is one, a part load only after store_ship_wait, so link slots carry full loads.
-# Shipped goods leave the store at once (a negative delivery on the GPU), so they are never
-# counted twice.
-func _ship_stores(delta: float) -> void:
-	var per_packet: float = BuildingCatalog.AMMO_PER_PACKET[BuildingCatalog.TRANSMITTER]
-	for slot: int in _store:
-		var held: Vector2 = _store[slot]
-		if not network.is_linked(slot) or is_dark(slot) or (held.x < 1.0 and held.y < 1.0):
-			_charge[slot] = 0.0
-			_ship_wait[slot] = 0.0
-			continue
-		_ship_wait[slot] = _ship_wait.get(slot, 0.0) + delta
-		# Capped so a waiting transmitter doesn't save up a burst of packets.
-		_charge[slot] = minf(_charge.get(slot, 0.0) + store_ship_rate * _rate_scale * _boost() * delta, 2.0)
-		while _charge[slot] >= 1.0:
-			var units: int = _wanted_units()
-			var full: float = per_packet * units
-			var waited: bool = _ship_wait[slot] >= store_ship_wait
-			var ships_ore: bool = _store[slot].y >= full or (waited and _store[slot].y >= 1.0)
-			if not ships_ore and not (_store[slot].x >= full or (waited and _store[slot].x >= 1.0)):
-				break # Nothing full yet: keep filling.
-			var amount: float = minf(floorf(_store[slot].y if ships_ore else _store[slot].x), full)
-			if not _launch(slot, Network.CORE, Cargo.ORE if ships_ore else Cargo.RUBBLE, amount, "Transmitters"):
-				_charge[slot] = 1.0 # No route or the first link is full: wait.
-				break
-			_use_units(units)
-			var taken: Vector2 = Vector2(0.0, amount) if ships_ore else Vector2(amount, 0.0)
-			_store[slot] -= taken
-			ammo_delivered.emit(slot, -taken.x, -taken.y)
-			_charge[slot] -= 1.0
-			if amount < full:
-				_ship_wait[slot] = 0.0 # A part load went: the next one waits again.
-
-
-# Build power the next packet to [param target] carries for [param queue] (-1: what it needs
-# first): the packet size upgrade, capped at what the target still needs (a turret: room in its
-# magazine, in build power's worth of shots).
-func _units_for(target: int, queue: int = -1) -> int:
-	var units: int = _wanted_units()
-	if queue < 0:
-		queue = _queue_of(target)
-	if queue == Queue.REPAIR:
-		var missing: float = _wear[target] - _repair_in_flight.get(target, 0.0)
-		units = mini(units, ceili(missing / repair_per_power))
-	elif queue == Queue.AMMO:
-		var kind: int = layout.kind_of(target)
-		var room: float = magazine_of(kind) - _ammo.get(target, 0.0) - _ammo_in_flight.get(target, 0.0)
-		units = mini(units, floori(room / shots_per_power(kind)))
-	else:
-		units = mini(units, layout.remaining(target) - _power_in_flight.get(target, 0))
-	return maxi(units, 1)
-
-
-# Whole loads a packet would carry now (1 at the base size).
-func _wanted_units() -> int:
-	return maxi(floori(_size_carry + _size_scale), 1)
-
-
-# Books a sent packet's loads against the packet size, carrying the fraction over.
-func _use_units(units: int) -> void:
-	_size_carry = clampf(_size_carry + _size_scale - units, 0.0, 0.999)
-
-
-# The queue a packet to [param target] would serve when no queue is named: repair, then ammo.
-func _queue_of(target: int) -> int:
-	if _wants_repair(target):
-		return Queue.REPAIR
-	return Queue.AMMO if _wants_ammo(target) else Queue.BUILD
-
-
-# A built turret (its build power becomes shots); otherwise a blueprint.
-func _wants_ammo(target: int) -> bool:
-	return _ammo.has(target)
-
-
-# A damaged building: repairs go before ammo.
-func _wants_repair(target: int) -> bool:
-	return _repair_since.has(target)
-
-
-# Starts a packet of [param units] build power from [param source] to [param target] for
-# [param queue] (-1: what it needs first), out of the pool; false if there is no route or the
-# first link is full.
-func _send(source: int, target: int, units: int, queue: int = -1) -> bool:
-	if queue < 0:
-		queue = _queue_of(target)
-	if queue == Queue.REPAIR:
-		if not _launch(source, target, Cargo.REPAIR, float(units), ""):
-			return false
-		_run_state.spend(units, ResourceCatalog.POWER, "Repair")
-		_use_units(units)
-		scheduler.served(target, network)
-		_repair_in_flight[target] = _repair_in_flight.get(target, 0.0) + units * repair_per_power
-		_repair_since.erase(target) # Back in line only if it still needs more after this one.
-		repair_sent.emit(units)
-		return true
-	var is_ammo: bool = queue == Queue.AMMO
-	if not _launch(source, target, Cargo.AMMO if is_ammo else Cargo.POWER, float(units), ""):
-		return false
-	_run_state.spend(units, ResourceCatalog.POWER, "Ammo" if is_ammo else "Construction")
-	_use_units(units)
-	scheduler.served(target, network)
-	if is_ammo:
-		var shots: float = units * shots_per_power(layout.kind_of(target))
-		_ammo_in_flight[target] = _ammo_in_flight.get(target, 0.0) + shots
-		_ammo_since.erase(target) # Back in line only if it still wants more after this one.
-		ammo_sent.emit(layout.kind_of(target), units)
-	else:
-		_power_in_flight[target] += units
-	return true
-
-
-# Sends a packet from [param start] (the core or a linked building) toward [param target] if
-# one of its first links lets it in now; false otherwise (also when there is no way).
-func _launch(start: int, target: int, cargo: Cargo, amount: float, source: String) -> bool:
-	var packet: Packet = Packet.new(start, network.position_of(start), target, cargo, amount, source)
-	if _step(packet) != Step.MOVED:
-		return false
-	_packets.append(packet)
-	return true
-
-
-# Puts [param packet], standing at its node, on its next leg: of the links one hop closer to its
-# target, the least busy one that lets it in now. WAITING when all of them are full (or dark),
-# LOST when its target can't be reached from here any more.
-func _step(packet: Packet) -> Step:
-	var choices: Array[int] = network.next_hops(packet.node, packet.target)
-	if choices.is_empty():
-		return Step.LOST
-	var best: int = Network.NONE
-	var best_load: float = INF
-	for choice: int in choices:
-		var at: Vector2 = network.position_of(choice)
-		if not _can_enter(packet.from, at):
-			continue
-		var busy: float = _gate.load(packet.from, at, _clock)
-		if busy < best_load:
-			best = choice
-			best_load = busy
-	if best == Network.NONE:
-		return Step.WAITING
-	var to: Vector2 = network.position_of(best)
-	_enter(packet.from, to)
-	packet.next = best
-	packet.to = to
-	packet.entered = true
-	return Step.MOVED
-
-
-# Whether a packet could start the link from [param from] to [param to] now.
-func _can_enter(from: Vector2, to: Vector2) -> bool:
-	return _gate.is_free(from, to, _clock) and not _relay_dark(from) and not _relay_dark(to)
-
-
-# Whether a packet from [param source] to [param target] could set out now: some first link
-# toward it is free.
-func _can_leave(source: int, target: int) -> bool:
-	var from: Vector2 = network.position_of(source)
-	for choice: int in network.next_hops(source, target):
-		if _can_enter(from, network.position_of(choice)):
-			return true
-	return false
-
-
-# Lets a packet into the link from [param from] to [param to] if it has room; a transmitter at
-# either end earns 1 XP for it (RelayLevels).
-func _enter(from: Vector2, to: Vector2) -> bool:
-	if _relay_dark(from) or _relay_dark(to):
-		return false # A dark transmitter (EMP) lets nothing through: its branch is cut.
-	if not _gate.try_enter(from, to, _clock):
-		return false
-	_credit_relay(from)
-	_credit_relay(to)
-	return true
-
-
-func _relay_dark(point: Vector2) -> bool:
-	return not _dark_until.is_empty() and is_dark(_relay_at.get(point, BuildingLayout.NO_BUILDING))
-
-
-func _credit_relay(point: Vector2) -> void:
-	var slot: int = _relay_at.get(point, BuildingLayout.NO_BUILDING)
-	if slot == BuildingLayout.NO_BUILDING:
-		return
-	var before: int = level_of(slot)
-	_xp[slot] = _xp.get(slot, 0.0) + 1.0
-	var after: int = level_of(slot)
-	if after != before:
-		_gate.set_node_scale(point, RelayLevels.capacity_scale(after))
-
-
-# Rebuilds the network after buildings changed, and the transmitter lookup and link widths
-# that hang on their positions.
+# Rebuilds the network after buildings changed, and the transmitter lookup that hangs on their
+# positions.
 func _rebuild_network() -> void:
 	var cost_start: int = Time.get_ticks_usec()
 	network.rebuild(layout)
 	_relay_at.clear()
-	_gate.clear_node_scales()
 	for slot: int in layout.slots():
 		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER and layout.is_built(slot):
-			var at: Vector2 = layout.position_of(slot)
-			_relay_at[at] = slot
-			_gate.set_node_scale(at, RelayLevels.capacity_scale(level_of(slot)))
+			_relay_at[layout.position_of(slot)] = slot
 	FrameCosts.add(&"network", cost_start)
-	# Timed apart: run 17 read 40-250 ms of "network" at 400-670 buildings, and with thousands
-	# of packets in flight the reroute check may be the bigger half.
-	var reroute_start: int = Time.get_ticks_usec()
-	_reroute_packets()
-	FrameCosts.add(&"reroute", reroute_start)
-
-
-# After the network changed: a packet on a link that is gone, or waiting at a relay that is
-# gone (or moved), is lost at once (its target asks again for what it carried; goods for the
-# core are lost with it). The rest pick their way afresh at their next relay.
-func _reroute_packets() -> void:
-	var lost: Array[Packet] = []
-	for packet: Packet in _packets:
-		if packet.entered:
-			if not network.has_link(packet.from, packet.to):
-				lost.append(packet) # Its link vanished under it.
-		elif not network.is_relay(packet.node) or network.position_of(packet.node) != packet.from:
-			lost.append(packet) # Its relay is gone.
-	_lose(lost)
-
-
-func _lose(lost: Array[Packet]) -> void:
-	for packet: Packet in lost:
-		_packets.erase(packet)
-		_forget_in_flight(packet)
-
-
-# A lost packet no longer counts as on its way, so its target asks again.
-func _forget_in_flight(packet: Packet) -> void:
-	var slot: int = packet.target
-	match packet.cargo:
-		Cargo.POWER:
-			if _power_in_flight.has(slot):
-				_power_in_flight[slot] = maxi(_power_in_flight[slot] - int(packet.amount), 0)
-		Cargo.AMMO:
-			if _ammo_in_flight.has(slot):
-				var shots: float = packet.amount * shots_per_power(layout.kind_of(slot))
-				_ammo_in_flight[slot] = maxf(_ammo_in_flight[slot] - shots, 0.0)
-		Cargo.REPAIR:
-			if _repair_in_flight.has(slot):
-				_repair_in_flight[slot] = maxf(_repair_in_flight[slot] - packet.amount * repair_per_power, 0.0)
-
-
-func _move_packets(delta: float) -> void:
-	var arrived: Array[Packet] = []
-	var lost: Array[Packet] = []
-	var step: float = packet_speed * _speed_scale * delta
-	for packet: Packet in _by_priority():
-		var left: float = step
-		while left > 0.0 and not packet.arrived():
-			if not packet.entered:
-				var stepped: Step = _step(packet)
-				if stepped == Step.LOST:
-					lost.append(packet) # No way on from this relay any more.
-				if stepped != Step.MOVED:
-					break # Every next link is full: wait at this relay.
-			var rest: float = packet.from.distance_to(packet.to) - packet.leg_travelled
-			if left < rest:
-				packet.leg_travelled += left
-				left = 0.0
-			else:
-				left -= rest
-				packet.node = packet.next
-				packet.from = packet.to
-				packet.leg_travelled = 0.0
-				packet.entered = false
-		if packet.arrived():
-			arrived.append(packet)
-	_lose(lost)
-	if Engine.get_process_frames() % 120 == 0:
-		_gate.forget_idle(_clock)
-	for packet: Packet in arrived:
-		_packets.erase(packet)
-		match packet.cargo:
-			Cargo.AMMO:
-				_deliver_ammo(packet.target, packet.amount)
-			Cargo.POWER:
-				_deliver_power(packet.target, int(packet.amount))
-			Cargo.RUBBLE:
-				_run_state.add(ResourceCatalog.RUBBLE, int(packet.amount), packet.source)
-			Cargo.ORE:
-				_run_state.add(ResourceCatalog.ORE, int(packet.amount), packet.source)
-			Cargo.REPAIR:
-				_deliver_repair(packet.target, packet.amount)
-
-
-# Packets in the order they may take a free link slot: repairs and ammo first, so at a relay
-# waiting for a full link they go ahead of construction and goods heading home; otherwise
-# in the order they were sent.
-func _by_priority() -> Array[Packet]:
-	var first: Array[Packet] = []
-	var rest: Array[Packet] = []
-	for packet: Packet in _packets:
-		if packet.cargo == Cargo.AMMO or packet.cargo == Cargo.REPAIR:
-			first.append(packet)
-		else:
-			rest.append(packet)
-	first.append_array(rest)
-	return first
 
 
 ## Test helper (scenario tests, MCP): finishes [param slot]'s construction at once, as if the
-## last build power arrived. A turret is built empty and asks for ammo as usual.
+## last build power went in. A turret is built empty and refills as usual.
 func debug_complete(slot: int) -> void:
 	if layout.has(slot) and not layout.is_built(slot):
-		_deliver_power(slot, layout.remaining(slot))
+		_add_progress(slot, layout.remaining(slot))
 
 
-func _deliver_power(slot: int, amount: int) -> void:
-	if not layout.has(slot) or not _power_in_flight.has(slot):
-		return # Sold while the packet was on its way: the power is lost.
-	_power_in_flight[slot] = maxi(_power_in_flight[slot] - amount, 0)
+# Whole points of build power go into a blueprint; the last one finishes it.
+func _add_progress(slot: int, amount: int) -> void:
+	if not layout.has(slot):
+		return
 	if layout.add_progress(slot, amount):
 		_build_since.erase(slot)
-		_power_in_flight.erase(slot)
+		_build_carry.erase(slot)
 		_ruined.erase(slot)
 		_wear[slot] = 0.0
 		if BuildingCatalog.uses_ammo(layout.kind_of(slot)):
-			_ammo[slot] = 0.0 # Built empty: it asks for ammo (a refinery: fuel) next.
+			_ammo[slot] = 0.0 # Built empty: it refills (a refinery: fuels up) next.
 			if BuildingCatalog.is_turret(layout.kind_of(slot)) and not _xp.has(slot):
 				_xp[slot] = 0.0 # A rebuilt ruin keeps its XP.
 		elif BuildingCatalog.has_store(layout.kind_of(slot)):
@@ -1494,28 +1167,6 @@ func _deliver_power(slot: int, amount: int) -> void:
 		_emit_built(slot)
 		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
 			_rebuild_network() # A finished transmitter extends the network; nothing else does.
-
-
-# Build power reaching a damaged building takes wear off it.
-func _deliver_repair(slot: int, power: float) -> void:
-	if not _wear.has(slot):
-		return # Sold or wrecked while the packet was on its way: the power is lost.
-	var hp: float = power * repair_per_power
-	_repair_in_flight[slot] = maxf(_repair_in_flight.get(slot, 0.0) - hp, 0.0)
-	var mended: float = minf(hp, _wear[slot])
-	_wear[slot] -= mended
-	if mended > 0.0:
-		repaired.emit(slot, mended)
-
-
-# Build power reaching a turret becomes shots on the spot.
-func _deliver_ammo(slot: int, power: float) -> void:
-	if not _ammo.has(slot):
-		return # Sold while the packet was on its way.
-	var shots: float = power * shots_per_power(layout.kind_of(slot))
-	_ammo_in_flight[slot] = maxf(_ammo_in_flight.get(slot, 0.0) - shots, 0.0)
-	_ammo[slot] = minf(_ammo[slot] + shots, magazine_of(layout.kind_of(slot)))
-	ammo_delivered.emit(slot, shots, 0.0)
 
 
 # Hands a built building to the GPU world with what it holds.
@@ -1539,28 +1190,32 @@ func _draw() -> void:
 
 
 func _draw_network() -> void:
-	# Links colored by how busy they are (the busier direction counts); a link at a dark
-	# transmitter is cut and drawn faint. Busy links glow: soft wide halos first, so the
-	# lines stay crisp on top.
+	# Links colored by the build power flowing out along them; a link at a dark transmitter is
+	# cut and drawn faint. Busy links glow: soft wide halos first, so the lines stay crisp on top.
 	var links: Array[PackedVector2Array] = network.links()
 	var loads: PackedFloat32Array = PackedFloat32Array()
-	for link: PackedVector2Array in links:
-		var busy: float = maxf(_gate.load(link[0], link[1], _clock), _gate.load(link[1], link[0], _clock))
-		if _relay_dark(link[0]) or _relay_dark(link[1]):
-			busy = -1.0
-		loads.append(busy)
+	var rates: PackedFloat32Array = PackedFloat32Array()
+	for i: int in links.size():
+		var link: PackedVector2Array = links[i]
+		var rate: float = _flow.get(_link_key(link[0], link[1]), 0.0)
+		var reverse: float = _flow.get(_link_key(link[1], link[0]), 0.0)
+		if reverse > rate:
+			links[i] = PackedVector2Array([link[1], link[0]]) # Drawn outward, the way it flows.
+			rate = reverse
+		rates.append(rate)
+		loads.append(-1.0 if _relay_dark(link[0]) or _relay_dark(link[1]) else minf(rate / maxf(flow_full, 0.001), 1.0))
 	# The same day and night: the links are drawn over the lit world, so a night boost piled up
 	# into a haze over a big network (user, 2026-12-22).
 	var glow: float = link_glow * 0.5
 	for i: int in links.size():
-		var flow: float = minf(loads[i] * 2.0, 1.0)
-		if flow <= 0.0 or glow <= 0.0:
+		var strength: float = minf(loads[i] * 2.0, 1.0)
+		if strength <= 0.0 or glow <= 0.0:
 			continue
 		var halo: Color = link_load_colors.sample(loads[i])
 		for layer: int in 2:
 			var share: float = 1.0 if layer == 0 else 0.5
-			halo.a = glow * flow * (0.35 if layer == 0 else 0.6)
-			draw_line(links[i][0], links[i][1], halo, link_glow_width * share * lerpf(0.5, 1.0, flow))
+			halo.a = glow * strength * (0.35 if layer == 0 else 0.6)
+			draw_line(links[i][0], links[i][1], halo, link_glow_width * share * lerpf(0.5, 1.0, strength))
 	for i: int in links.size():
 		var busy: float = maxf(loads[i], 0.0)
 		var color: Color = link_load_colors.sample(busy)
@@ -1568,12 +1223,13 @@ func _draw_network() -> void:
 		if loads[i] < 0.0:
 			color = DARK_LINK_COLOR
 		draw_line(links[i][0], links[i][1], color, 0.25 + 0.15 * busy)
+	_draw_flow_dots(links, rates, loads)
 	for slot: int in _build_since:
 		var at: Vector2 = layout.position_of(slot)
 		var color: Color = BuildingCatalog.COLORS[layout.kind_of(slot)]
 		if _ruined.has(slot):
 			color = color.lerp(RUIN_COLOR, 0.6)
-		var linked: bool = network.is_linked(slot) and not _unpaid.has(slot)
+		var linked: bool = has_power(slot) and not _unpaid.has(slot)
 		var outline: Color = Color(color, BLUEPRINT_ALPHA if linked else BLUEPRINT_ALPHA * 0.5)
 		var half: float = BuildingLayout.BODY * 0.5
 		draw_rect(Rect2(at - Vector2(half, half), Vector2(BuildingLayout.BODY, BuildingLayout.BODY)), outline, false, 0.25)
@@ -1602,10 +1258,28 @@ func _draw_network() -> void:
 		for i: int in level:
 			draw_rect(Rect2(corner + Vector2(0.15 + i * 1.0, 0.15), Vector2(0.7, 0.7)), Color(0.0, 0.0, 0.0, 0.7))
 			draw_rect(Rect2(corner + Vector2(0.3 + i * 1.0, 0.3), Vector2(0.4, 0.4)), LEVEL_COLOR)
-	var cargo_colors: Array[Color] = [POWER_COLOR, AMMO_COLOR, RUBBLE_COLOR, ORE_COLOR, REPAIR_COLOR]
-	for packet: Packet in _packets:
-		var color: Color = cargo_colors[packet.cargo]
-		draw_rect(Rect2(packet.position() - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), color)
+
+
+# Dots moving outward along each link with flow, one per 1 / flow_dots_per_power build power:
+# as far apart as a dot travels between two of them (at least 1.5 px).
+func _draw_flow_dots(links: Array[PackedVector2Array], rates: PackedFloat32Array, loads: PackedFloat32Array) -> void:
+	var speed: float = flow_dot_speed * _speed_scale
+	for i: int in links.size():
+		if rates[i] <= 0.0 or loads[i] < 0.0:
+			continue
+		var from: Vector2 = links[i][0]
+		var length: float = from.distance_to(links[i][1])
+		if length <= 0.0:
+			continue
+		var gap: float = maxf(speed / maxf(rates[i] * flow_dots_per_power, 0.001), 1.5)
+		var along: float = fmod(_clock * speed, gap)
+		while along < length:
+			draw_rect(Rect2(from.lerp(links[i][1], along / length) - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), POWER_COLOR)
+			along += gap
+
+
+func _relay_dark(point: Vector2) -> bool:
+	return not _dark_until.is_empty() and is_dark(_relay_at.get(point, BuildingLayout.NO_BUILDING))
 
 
 static func _default_load_colors() -> Gradient:

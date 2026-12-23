@@ -1,18 +1,19 @@
 class_name Network
 extends RefCounted
-## The supply network: the core and built transmitters are relays. Relays within link range
-## of each other can link; everything that can reach the core that way is connected. Any other
-## building (turret, generator, blueprint) hangs off the nearest connected relay in reach.
+## The power grid's shape (DESIGN.md "Power grid", 2026-12-23): the core and built
+## transmitters are relays. Relays within link range of each other can link; everything that
+## can reach the core that way is connected. Any other building (turret, generator, blueprint)
+## hangs off the nearest connected relay in reach. Links carry no load: they only decide who is
+## connected (and Buildings draws the build power flowing along them).
 ##
-## Two structures over the connected relays (user, 2026-12-16, transmitter mesh):
-## - the **tree**: each relay's first hop toward the core (fewest hops). The supply scheduler
-##   orders and serves connections along it (parent_of, children).
-## - the **mesh**: the links packets travel. Each relay links to its [member mesh_neighbors]
-##   nearest relays in reach (a link counts if either end picks it), plus its tree link, so
-##   parallel chains and loops share the load and a lost transmitter can be routed round.
-## Packets choose their way one relay at a time ([method next_hops]): any link that brings them
-## one hop closer to their destination.
-## Pure data, rebuilt from a BuildingLayout whenever buildings change, so it can be tested.
+## The drawn links are the **tree**: each relay's first hop toward the core (fewest hops;
+## parent_of, children), and each other building to its relay; Buildings draws the flow along
+## them. Any two relays in reach of each other are joined though (user, 2026-12-23: no mesh), so
+## power goes round a dark transmitter whenever another relay in reach carries on
+## (relays_in_reach; Buildings walks it).
+## Pure data, so it can be tested. rebuild() redoes everything (a transmitter built, wrecked,
+## sold or moved); add_building / remove_building change only what one placed or sold building
+## touches, since a turret or a blueprint transmitter leaves the connected relays as they are.
 
 ## Relay id of the core (building slots are 0 and up).
 const CORE: int = -2
@@ -20,8 +21,6 @@ const NONE: int = -1
 
 ## How far a relay reaches: to other relays, and to the buildings it supplies.
 var link_range: float = 24.0
-## How many of its nearest relays in reach each relay links to (0: the tree only).
-var mesh_neighbors: int = 4
 var core_position: Vector2 = Vector2.ZERO
 
 # Connected relays: relay id -> the next relay toward the core in the tree (the core: NONE).
@@ -29,16 +28,11 @@ var _toward_core: Dictionary[int, int] = {}
 # Building slot -> the connected relay it hangs off (a connected transmitter is its own).
 var _anchor: Dictionary[int, int] = {}
 var _positions: Dictionary[int, Vector2] = {}
-# Connected relay -> the relays it is linked to in the mesh, in relay order.
-var _neighbors: Dictionary[int, Array] = {}
-# Every link's two end positions, both ways round, for has_link.
-var _link_ends: Dictionary[PackedVector2Array, bool] = {}
 # The same for the planned network, where blueprint transmitters relay too: what the network
 # will look like once every blueprint is built (placement previews show it).
 var _planned_toward_core: Dictionary[int, int] = {}
 var _planned_anchor: Dictionary[int, int] = {}
-# Relay -> what hangs directly off it in the tree, sorted (built at rebuild: asked for on
-# every packet).
+# Relay -> what hangs directly off it in the tree, sorted (built at rebuild).
 var _children: Dictionary[int, Array] = {}
 # The same for the planned network (only whether a relay carries anything is asked).
 var _planned_children: Dictionary[int, Array] = {}
@@ -49,14 +43,6 @@ var _built_grid: Dictionary[Vector2i, Array] = {}
 var _planned_grid: Dictionary[Vector2i, Array] = {}
 var _order: Dictionary[int, int] = {}
 var _planned_order: Dictionary[int, int] = {}
-# Destination relay -> (relay -> hops to it over the mesh), worked out when first asked.
-var _hops: Dictionary[int, Dictionary] = {}
-# Vector2i(relay, destination relay) -> the relays one hop closer, worked out when first asked.
-var _steps: Dictionary[Vector2i, Array] = {}
-# Destination relay -> the core's steps toward it, all worked out at once (the core asks for
-# every destination when its links fill up: one search per destination after a mesh change
-# was ~15 ms at 250 relays).
-var _core_steps: Dictionary[int, Array] = {}
 ## Goes up by one at every rebuild, so callers can tell their cached views went stale.
 var version: int = 0
 
@@ -72,7 +58,6 @@ func _init(core_at: Vector2 = Vector2.ZERO, reach: float = 24.0) -> void:
 	_order = _order_of(_toward_core)
 	_planned_grid = _grid_of(_planned_toward_core)
 	_planned_order = _order_of(_planned_toward_core)
-	_neighbors = {CORE: []}
 
 
 ## Recomputes links and connections from [param layout].
@@ -91,25 +76,75 @@ func rebuild(layout: BuildingLayout) -> void:
 	_built_grid = _grid_of(_toward_core)
 	_order = _order_of(_toward_core)
 	_anchor = _anchors(layout, _toward_core, _built_grid, _order)
-	var mesh: Dictionary[int, Array] = _mesh()
-	if mesh != _neighbors:
-		# Hop counts only depend on the relays' links: placing a turret keeps them (working
-		# them out again for every destination was ~50 ms at 700 buildings).
-		_hops.clear()
-		_steps.clear()
-		_core_steps.clear()
-	_neighbors = mesh
-	_planned_toward_core = _spread(all_relays)
+	_children = _children_of(_toward_core, _anchor)
+	_rebuild_planned(layout, all_relays)
+	version += 1
+
+
+## Adds [param slot], just placed in [param layout]: any building but a built transmitter (those
+## come in through rebuild). A turret or generator only hangs off its relays; a blueprint
+## transmitter also redoes the planned network, which it may extend.
+func add_building(layout: BuildingLayout, slot: int) -> void:
+	_positions[slot] = layout.position_of(slot)
+	_attach(slot, _anchor, _children, _built_grid, _order)
+	if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
+		_rebuild_planned(layout, _transmitters(layout))
+	else:
+		_attach(slot, _planned_anchor, _planned_children, _planned_grid, _planned_order)
+	version += 1
+
+
+## Takes out [param slot], already gone from [param layout]: anything but a connected relay
+## (losing one of those needs rebuild).
+func remove_building(layout: BuildingLayout, slot: int) -> void:
+	_detach(slot, _anchor, _children)
+	if _planned_toward_core.has(slot):
+		_rebuild_planned(layout, _transmitters(layout))
+	else:
+		_detach(slot, _planned_anchor, _planned_children)
+	_positions.erase(slot)
+	version += 1
+
+
+func _rebuild_planned(layout: BuildingLayout, relays: Array[int]) -> void:
+	_planned_toward_core = _spread(relays)
 	_planned_grid = _grid_of(_planned_toward_core)
 	_planned_order = _order_of(_planned_toward_core)
 	_planned_anchor = _anchors(layout, _planned_toward_core, _planned_grid, _planned_order)
-	_children = _children_of(_toward_core, _anchor)
 	_planned_children = _children_of(_planned_toward_core, _planned_anchor)
-	version += 1
-	_link_ends.clear()
-	for link: PackedVector2Array in links():
-		_link_ends[link] = true
-		_link_ends[PackedVector2Array([link[1], link[0]])] = true
+
+
+# Every transmitter of [param layout], built or blueprint, in slot order.
+static func _transmitters(layout: BuildingLayout) -> Array[int]:
+	var result: Array[int] = []
+	for slot: int in layout.slots():
+		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
+			result.append(slot)
+	return result
+
+
+# Hangs [param slot] off its nearest relay of [param grid] in reach, if any.
+func _attach(slot: int, anchor: Dictionary[int, int], children: Dictionary[int, Array],
+		grid: Dictionary[Vector2i, Array], order: Dictionary[int, int]) -> void:
+	var relay: int = _nearest_in(_positions[slot], grid, order)
+	if relay == NONE:
+		return
+	anchor[slot] = relay
+	if not children.has(relay):
+		children[relay] = []
+	children[relay].append(slot)
+	children[relay].sort()
+
+
+static func _detach(slot: int, anchor: Dictionary[int, int], children: Dictionary[int, Array]) -> void:
+	if not anchor.has(slot):
+		return
+	var relay: int = anchor[slot]
+	anchor.erase(slot)
+	if children.has(relay):
+		children[relay].erase(slot)
+		if children[relay].is_empty():
+			children.erase(relay)
 
 
 ## The planned relay (the core or a transmitter, built or blueprint, that is or will be
@@ -161,35 +196,6 @@ func _spread(relays: Array[int]) -> Dictionary[int, int]:
 			toward[relay] = current
 			frontier.append(relay)
 	return toward
-
-
-# Connected relay -> its mesh links: its mesh_neighbors nearest connected relays in reach (ties:
-# relay order), the relays that picked it, and its tree link.
-func _mesh() -> Dictionary[int, Array]:
-	var mesh: Dictionary[int, Array] = {}
-	for relay: int in _toward_core:
-		mesh[relay] = []
-	for relay: int in _toward_core:
-		var at: Vector2 = _positions[relay]
-		var near: Array[int] = _in_reach(at, _built_grid)
-		near.erase(relay)
-		near.sort_custom(func(a: int, b: int) -> bool:
-			var da: float = _positions[a].distance_squared_to(at)
-			var db: float = _positions[b].distance_squared_to(at)
-			return da < db or (da == db and _order[a] < _order[b]))
-		for i: int in mini(mesh_neighbors, near.size()):
-			_join(mesh, relay, near[i])
-		if _toward_core[relay] != NONE:
-			_join(mesh, relay, _toward_core[relay])
-	for relay: int in mesh:
-		mesh[relay].sort_custom(func(a: int, b: int) -> bool: return _order[a] < _order[b])
-	return mesh
-
-
-static func _join(mesh: Dictionary[int, Array], a: int, b: int) -> void:
-	if not mesh[a].has(b):
-		mesh[a].append(b)
-		mesh[b].append(a)
 
 
 # Each building -> the relay in [param toward] it hangs off (a relay: itself).
@@ -296,13 +302,6 @@ func children(relay: int) -> Array[int]:
 	return result
 
 
-## The relays connected relay [param relay] is linked to in the mesh, in relay order.
-func neighbors(relay: int) -> Array[int]:
-	var result: Array[int] = []
-	result.assign(_neighbors.get(relay, []))
-	return result
-
-
 ## Whether relay [param relay] (built or blueprint) has nothing hanging off it in the planned
 ## network: no building or other relay links through it, so moving it cuts nothing off.
 func carries_nothing(relay: int) -> bool:
@@ -329,119 +328,26 @@ static func _children_of(toward: Dictionary[int, int], anchor: Dictionary[int, i
 	return result
 
 
-## Where a packet standing at [param node] (the core, a connected relay, or the linked building
-## it set out from) may go next on its way to [param target] (a building slot, or CORE): every
-## node one hop closer, in relay order. A building leaves by its own relay; the target's relay
-## hands the packet to the target. Empty when [param target] can't be reached from there, or
-## when [param node] is a relay and the target itself.
-func next_hops(node: int, target: int) -> Array[int]:
+## The connected relays (the core first), nearest the core first: each relay comes after its
+## parent_of.
+func connected_relays() -> Array[int]:
 	var result: Array[int] = []
-	if not _toward_core.has(node):
-		var own: int = _anchor.get(node, NONE)
-		if own != NONE:
-			result.append(own)
-		return result
-	if node == target:
-		return result
-	var destination: int = CORE if target == CORE else _anchor.get(target, NONE)
-	if destination == NONE:
-		return result
-	if node == destination:
-		result.append(target)
-		return result
-	result.assign(_steps_toward(node, destination))
+	result.assign(_toward_core.keys())
 	return result
 
 
-# The relays linked to [param relay] one hop closer to [param destination] (cached).
-func _steps_toward(relay: int, destination: int) -> Array:
-	if relay == CORE:
-		if _core_steps.is_empty():
-			_core_steps = _steps_from(CORE)
-		return _core_steps.get(destination, [])
-	var key: Vector2i = Vector2i(relay, destination)
-	if _steps.has(key):
-		return _steps[key]
-	var field: Dictionary = _hops_to(destination)
-	var steps: Array = []
-	if field.has(relay):
-		var closer: int = field[relay] - 1
-		for other: int in _neighbors[relay]:
-			if field.get(other, -1) == closer:
-				steps.append(other)
-	_steps[key] = steps
-	return steps
+## The connected relays within link_range of [param at] (in no particular order).
+func relays_in_reach(at: Vector2) -> Array[int]:
+	return _in_reach(at, _built_grid)
 
 
-# Every destination relay -> [param relay]'s steps toward it: its neighbors one hop closer,
-# from one search out of [param relay] and one out of each neighbor (hops are the same both
-# ways), in place of a search per destination.
-func _steps_from(relay: int) -> Dictionary[int, Array]:
-	var result: Dictionary[int, Array] = {}
-	var own: Dictionary = _hops_to(relay)
-	var near: Array[Dictionary] = []
-	for other: int in _neighbors[relay]:
-		near.append(_hops_to(other))
-	for destination: int in own:
-		if destination == relay:
-			continue
-		var closer: int = own[destination] - 1
-		var steps: Array = []
-		for i: int in near.size():
-			if near[i].get(destination, -1) == closer:
-				steps.append(_neighbors[relay][i])
-		result[destination] = steps
-	return result
-
-
-# Relay -> hops to [param destination] over the mesh (breadth-first from it; cached).
-func _hops_to(destination: int) -> Dictionary:
-	if _hops.has(destination):
-		return _hops[destination]
-	var field: Dictionary[int, int] = {destination: 0}
-	var frontier: Array[int] = [destination]
-	var next: int = 0
-	while next < frontier.size():
-		var current: int = frontier[next]
-		next += 1
-		for other: int in _neighbors[current]:
-			if not field.has(other):
-				field[other] = field[current] + 1
-				frontier.append(other)
-	_hops[destination] = field
-	return field
-
-
-## One shortest way from [param from] (CORE or a linked building slot) to [param to] (a slot,
-## or CORE) as waypoints, taking the first choice at every relay (packets choose by link load
-## as they go). Empty if there is no way.
-func path(from: int, to: int) -> PackedVector2Array:
-	var points: PackedVector2Array = PackedVector2Array([position_of(from)])
-	var node: int = from
-	var hops: Array[int] = next_hops(node, to)
-	while not hops.is_empty():
-		node = hops[0]
-		points.append(position_of(node))
-		if node == to or points.size() > _toward_core.size() + 2:
-			break
-		hops = next_hops(node, to)
-	return points if node == to else PackedVector2Array()
-
-
-## Whether a link joins [param a] and [param b] (either way round): packets may only travel
-## links that still exist.
-func has_link(a: Vector2, b: Vector2) -> bool:
-	return _link_ends.has(PackedVector2Array([a, b]))
-
-
-## Line segments to draw: every mesh link between connected relays, and each other linked
-## building to its relay.
+## Line segments to draw: each connected relay to its next relay toward the core, and each
+## other linked building to its relay.
 func links() -> Array[PackedVector2Array]:
 	var result: Array[PackedVector2Array] = []
-	for relay: int in _neighbors:
-		for other: int in _neighbors[relay]:
-			if _order[relay] < _order[other]:
-				result.append(PackedVector2Array([_positions[relay], _positions[other]]))
+	for relay: int in _toward_core:
+		if _toward_core[relay] != NONE:
+			result.append(PackedVector2Array([_positions[relay], _positions[_toward_core[relay]]]))
 	for slot: int in _anchor:
 		if _anchor[slot] != slot:
 			result.append(PackedVector2Array([_positions[slot], _positions[_anchor[slot]]]))

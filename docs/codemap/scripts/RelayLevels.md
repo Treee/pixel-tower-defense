@@ -2,19 +2,17 @@
 
 `game/data/relay_levels.gd` · extends `RefCounted`
 
-Transmitter levels earned by moving packets: a transmitter gains 1 XP for every packet that enters a link at either of its ends, so the trunks that carry the most level up first. Each level widens every link touching that transmitter (see LinkGate.set_node_scale), on top of the Link capacity upgrade. Level n needs XP_BASE * (2^n - 1) XP.
+Transmitter levels earned by building (DESIGN.md "Power grid", 2026-12-23): a transmitter gains 1 XP for every point of build power it puts into repairs and blueprints in its reach, so the transmitters at the busiest fronts level up first. Each level raises its build rate (see Buildings.transmitter_level_bonus). Level n needs XP_BASE * (2^n - 1) XP.
 
 ## Constants
 
-- `LEVEL_CAPACITY: float = 0.2`: Link capacity added per level (level 5 = double).
-
-Also: `XP_BASE: float = 500.0`, `MAX_LEVEL: int = 5`
+`XP_BASE: float = 500.0`, `MAX_LEVEL: int = 5`
 
 ## Methods
 
 - `static level_of(xp: float) -> int`: The level a transmitter with *xp* has reached.
 - `static xp_for(level: int) -> float`: XP needed to reach *level* (0 for level 0).
-- `static capacity_scale(level: int) -> float`: Link capacity multiplier at *level*.
+- `static build_scale(level: int, per_level: float) -> float`: Build rate multiplier at *level*, with *per_level* added per level.
 
 ## Used by
 

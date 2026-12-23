@@ -168,37 +168,6 @@ func test_it_waits_for_construction_and_saves_for_a_generator() -> void:
 	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), 20, "and no rubble spent on upgrades")
 
 
-func test_a_trunk_full_for_a_while_gets_a_twin_transmitter_beside_it() -> void:
-	# User, 2026-12-23: a whole base hung off one full chain while the pool sat full.
-	_fight_east()
-	bot.set_visibility(_picture(0.0))
-	bot.set_wave(1)
-	state.add(ResourceCatalog.RUBBLE, 500, "test")
-	var relay_at: Vector2 = CORE_AT + Vector2(18.5, 0.5)
-	var relay: int = buildings.buy(relay_at, BuildingCatalog.TRANSMITTER)
-	buildings.debug_complete(relay)
-	assert_true(buildings.network.is_relay(relay))
-	# The core-to-relay link runs full for 10 s.
-	var gate: LinkGate = buildings._gate
-	var packets: int = roundi(10.0 * gate.capacity)
-	for i: int in packets:
-		gate.try_enter(CORE_AT, relay_at, i / gate.capacity)
-	buildings._clock = 10.0
-	assert_eq(buildings.full_relay_links(bot.trunk_full_load).size(), 1)
-	assert_false(bot.think().contains("beside a full link"), "full only just now: not yet")
-	bot._clock += bot.trunk_full_seconds
-	assert_string_contains(bot.think(), "beside a full link")
-	var twins: int = 0
-	for slot: int in buildings.layout.slots():
-		var at: Vector2 = buildings.layout.position_of(slot)
-		if slot != relay and buildings.layout.kind_of(slot) == BuildingCatalog.TRANSMITTER \
-				and at.distance_to(relay_at) <= bot.trunk_twin_offset + 4.0:
-			twins += 1
-			assert_lte(at.distance_to(CORE_AT), buildings.network.link_range, "the twin reaches the core too")
-	assert_eq(twins, 1)
-	assert_false(bot.think().contains("beside a full link"), "then it gives the twin time to take its share")
-
-
 func test_turrets_waiting_for_ammo_get_a_generator_though_the_pool_is_full() -> void:
 	_fight_east()
 	bot.set_visibility(_picture(0.0))
@@ -208,7 +177,7 @@ func test_turrets_waiting_for_ammo_get_a_generator_though_the_pool_is_full() -> 
 		guns.append(buildings.place(CORE_AT + Vector2(10.0, -15.0 + 6.0 * i), BuildingCatalog.GUN))
 	state.add(ResourceCatalog.RUBBLE, 500, "test")
 	assert_eq(state.amount_of(ResourceCatalog.POWER), state.capacity_of(ResourceCatalog.POWER), "the pool is full")
-	# Half the guns have waited 10 s for ammo: the packets can't keep up.
+	# Half the guns have been empty for 10 s.
 	for slot: int in guns.slice(0, 3):
 		buildings._ammo_since[slot] = buildings._clock - 10.0
 	assert_eq(buildings.ammo_waiting(bot.starved_seconds), 3)
@@ -220,7 +189,7 @@ func test_supply_grows_with_the_turrets_before_any_go_empty() -> void:
 	_fight_east()
 	bot.set_visibility(_picture(0.0))
 	bot.set_wave(1)
-	var wanted: int = ceili(buildings.packet_rate() / bot.packets_per_turret) + 1
+	var wanted: int = ceili(buildings.power_rate() / bot.power_per_turret) + 1
 	for i: int in wanted:
 		buildings.place(CORE_AT + Vector2(-20.0 + 6.0 * (i % 7), -20.0 + 6.0 * floori(i / 7.0)), BuildingCatalog.GUN)
 	state.add(ResourceCatalog.RUBBLE, 500, "test")

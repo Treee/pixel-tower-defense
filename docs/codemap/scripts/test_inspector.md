@@ -15,7 +15,7 @@ Phase 3 of the UI: the structured building snapshot (BuildingInfo) the inspector
 - `test_a_built_turret_has_ammo_combat_and_levels() -> void`
 - `test_combat_upgrades_reach_the_snapshot() -> void`
 - `test_a_transmitter_has_a_pickup_store() -> void`
-- `test_the_core_is_a_relay_with_overdrive_and_queues() -> void`
+- `test_the_core_is_a_relay_with_overdrive_and_a_build_rate() -> void`
 - `test_a_sold_building_has_no_snapshot() -> void`
 - `test_selection_summary_counts_kinds_and_trouble() -> void`
 - `test_placement_text_shows_partial_affordability() -> void`

@@ -76,8 +76,11 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `@export stream_share: float = 1.0`: Share of a level's plan (its wave's enemy count) that streams in steadily over the level.
 - `@export surge_gap_min: float = 150.0`: Seconds between surges (picked at random in this range).
 - `@export surge_gap_max: float = 270.0`
-- `@export surge_size_base: float = 0.5`: A surge brings surge_size() times a level's enemy count on top of the stream: it grows with the run's kills (user, 2026-12-23: square root, no cap), surge_size_base at none plus surge_size_per_root × √kills (0.5x at 0, 1.6x at 500, 2.4x at 1,500, 4x at 5,000)...
-- `@export surge_size_per_root: float = 0.05`
+- `@export surge_size_base: float = 0.5`: A surge brings surge_size() times a level's enemy count on top of the stream. The wave counts and the run's kills add a part that levels off (user, 2026-12-23: a strong base isn't punished without end for its kills): surge_size_base + surge_size_per_wave × wave + surge_kill_bonus × kills / (kills + surge_kill_half), at most surge_size_max (user, 5x). About 1.2x at W9, 1.7x at W13, 2.3x at W17 (~1,600 kills), 3.2x at W22 (~7,000 kills)...
+- `@export surge_size_per_wave: float = 0.05`
+- `@export surge_kill_bonus: float = 2.0`: The most the kills can add, and the kills at which they add half of it.
+- `@export surge_kill_half: float = 2000.0`
+- `@export surge_size_max: float = 5.0`
 - `@export surge_seconds: float = 20.0`: ...over this many seconds, announced this long before.
 - `@export surge_warning: float = 20.0`
 - `@export_range(0.0, 1.0) rest_chance: float = 0.08`: Chance per level that a rest follows (rests are rare, user 2026-12-17); no enemies for rest_seconds.
@@ -112,7 +115,7 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `set_nests(list: Dictionary[int, float]) -> void`: The nests on the map changed: later waves come from these (the forecast is made again).
 - `report_alive(count: int) -> void`: Latest count of living enemies, from the world's per-tick stats.
 - `add_kills(count: int) -> void`: Counts *count* enemies killed (surges grow with the run's kills).
-- `surge_size() -> float`: How many times a level's enemy count a surge announced now brings: surge_size_base plus surge_size_per_root × √kills.
+- `surge_size() -> float`: How many times a level's enemy count a surge announced now brings: a base, a part per wave, and a kill part that levels off at surge_kill_bonus; at most surge_size_max.
 - `alive() -> int`: Living enemies at the last report.
 - `plan_for(number: int) -> WavePlan`: What wave *number* brings (1 = the first wave).
 - `pick_nests(number: int, plan: WavePlan) -> void`: Which nests wave *number* streams out of: 1 early on, later 1 to max_sites (never more than stand). Sets *plan*'s sites (their directions) and site_nests. Seeded like the variants, so the forecast matches the wave while the nests stay the same.

@@ -18,8 +18,13 @@ func before_each() -> void:
 # A bought, built gun (placement rubble paid).
 func _built_gun() -> int:
 	var slot: int = _buildings.buy(AT, BuildingCatalog.GUN)
-	_buildings._deliver_power(slot, BuildingCatalog.COSTS[BuildingCatalog.GUN])
+	_buildings.debug_complete(slot)
 	return slot
+
+
+# Whether [param slot] is a blueprint the grid works on (paid, not built).
+func _waits_for_power(slot: int) -> bool:
+	return _buildings._build_since.has(slot) and not _buildings._unpaid.has(slot)
 
 
 # A readback where [param slot] has taken [param wear] damage (and holds [param xp]).
@@ -30,35 +35,27 @@ func _levels(slot: int, wear: float, xp: float = 0.0) -> PackedVector4Array:
 	return levels
 
 
-func test_a_damaged_building_asks_for_repairs() -> void:
-	var slot: int = _built_gun()
-	_buildings.set_ammo_levels(_levels(slot, 12.0))
-	_buildings._update_repair_requests()
-	assert_true(_buildings._waiting().has(slot))
-	assert_true(_buildings._wants_repair(slot))
-	_buildings._size_scale = 10.0 # Big packets: capped at what the repair needs.
-	assert_eq(_buildings._units_for(slot), 3, "12 wear at 5 HP per build power")
-
-
-func test_a_repair_packet_takes_wear_off() -> void:
+func test_a_relay_in_reach_repairs_a_damaged_building() -> void:
 	var slot: int = _built_gun()
 	_buildings.set_ammo_levels(_levels(slot, 12.0))
 	watch_signals(_buildings)
-	_buildings._deliver_repair(slot, 2.0)
-	assert_almost_eq(_buildings.hp_of(slot), BuildingCatalog.HP[BuildingCatalog.GUN] - 2.0, 0.001)
-	assert_signal_emitted_with_parameters(_buildings, "repaired", [slot, 10.0])
+	_buildings._process(0.1) # One step: the core's build rate puts 1 build power in, 5 HP.
+	assert_almost_eq(_buildings.hp_of(slot), BuildingCatalog.HP[BuildingCatalog.GUN] - 12.0 + _buildings.repair_per_power,
+		0.01)
+	assert_signal_emitted(_buildings, "repaired")
+	assert_eq(_buildings.network_stats()["waiting"][0], 1, "still waiting for the rest")
 
 
 func test_a_damaged_transmitter_heals() -> void:
 	# A relay was never picked itself, so damaged transmitters never healed (fixed 2026-12-22).
 	var relay: int = _buildings.buy(Vector2(84, 64), BuildingCatalog.TRANSMITTER)
-	_buildings._deliver_power(relay, BuildingCatalog.COSTS[BuildingCatalog.TRANSMITTER])
+	_buildings.debug_complete(relay)
 	_buildings.set_ammo_levels(_levels(relay, 12.0))
 	var full: float = BuildingCatalog.HP[BuildingCatalog.TRANSMITTER]
 	assert_almost_eq(_buildings.hp_of(relay), full - 12.0, 0.001)
 	for i: int in 60:
 		_buildings._process(0.05)
-	assert_almost_eq(_buildings.hp_of(relay), full, 0.001, "repair packets reached it")
+	assert_almost_eq(_buildings.hp_of(relay), full, 0.001, "the core in reach repaired it")
 
 
 func test_a_wrecked_building_becomes_a_ruin_and_pays_again() -> void:
@@ -72,14 +69,14 @@ func test_a_wrecked_building_becomes_a_ruin_and_pays_again() -> void:
 	assert_signal_emitted_with_parameters(_buildings, "building_removed", [slot])
 	assert_signal_emitted_with_parameters(_buildings, "building_ruined", [slot])
 	assert_eq(_state.amount_of(ResourceCatalog.RUBBLE), before - BuildingCatalog.RUBBLE_COSTS[BuildingCatalog.GUN])
-	assert_true(_buildings._waiting().has(slot), "rebuilds like a blueprint")
+	assert_true(_waits_for_power(slot), "rebuilds like a blueprint")
 
 
 func test_a_rebuilt_ruin_keeps_its_xp() -> void:
 	var slot: int = _built_gun()
 	_buildings.set_ammo_levels(_levels(slot, 0.0, 160.0))
 	_buildings.set_ammo_levels(_levels(slot, BuildingCatalog.HP[BuildingCatalog.GUN], 160.0))
-	_buildings._deliver_power(slot, BuildingCatalog.COSTS[BuildingCatalog.GUN])
+	_buildings.debug_complete(slot)
 	assert_true(_buildings.layout.is_built(slot))
 	assert_false(_buildings.is_ruin(slot))
 	assert_eq(_buildings.level_of(slot), 2, "160 XP kept")
@@ -90,11 +87,11 @@ func test_an_unpaid_ruin_waits_for_rubble() -> void:
 	var slot: int = _built_gun()
 	_state.spend(_state.amount_of(ResourceCatalog.RUBBLE), ResourceCatalog.RUBBLE, "Test")
 	_buildings.set_ammo_levels(_levels(slot, 999.0))
-	assert_false(_buildings._waiting().has(slot), "not supplied until paid")
+	assert_false(_waits_for_power(slot), "not built until paid")
 	assert_eq(_buildings.refund_of(slot), 0, "nothing to refund yet")
 	_state.add(ResourceCatalog.RUBBLE, 50, "Test")
 	_buildings._pay_ruins()
-	assert_true(_buildings._waiting().has(slot))
+	assert_true(_waits_for_power(slot))
 	assert_eq(_state.amount_of(ResourceCatalog.RUBBLE), 50 - BuildingCatalog.RUBBLE_COSTS[BuildingCatalog.GUN])
 
 
@@ -123,7 +120,7 @@ func test_the_gpu_variant_carries_its_element_and_waves_scale_hazards() -> void:
 
 func _built(at: Vector2, kind: int) -> int:
 	var slot: int = _buildings.buy(at, kind)
-	_buildings._deliver_power(slot, BuildingCatalog.COSTS[kind])
+	_buildings.debug_complete(slot)
 	return slot
 
 
@@ -135,19 +132,18 @@ func _dark(slot: int, seconds: float) -> PackedFloat32Array:
 	return dark
 
 
-func test_an_emp_cuts_a_transmitters_links_until_it_wears_off() -> void:
-	var core: Vector2 = Vector2(64, 64)
-	var mast: Vector2 = Vector2(84, 64)
-	var slot: int = _built(mast, BuildingCatalog.TRANSMITTER)
-	assert_true(_buildings._enter(core, mast), "a working transmitter relays")
+func test_an_emp_cuts_a_transmitters_branch_until_it_wears_off() -> void:
+	var slot: int = _built(Vector2(84, 64), BuildingCatalog.TRANSMITTER)
+	var gun: int = _built(Vector2(104, 64), BuildingCatalog.GUN) # Only the transmitter reaches it.
+	assert_true(_buildings.has_power(gun), "a working transmitter passes power on")
 	_buildings.set_dark(_dark(slot, 3.0))
 	assert_true(_buildings.is_dark(slot))
-	assert_false(_buildings._enter(core, mast), "nothing enters a link to a dark transmitter")
-	assert_false(_buildings._enter(mast, core), "nor leaves it")
+	assert_false(_buildings.has_power(gun), "the branch behind a dark transmitter has no power")
+	assert_eq(_buildings.problem_of(gun), Buildings.Problem.DISCONNECTED)
 	assert_string_contains(_buildings.info(slot).status(), "Dark (EMP)")
 	_buildings._clock += 3.1
 	assert_false(_buildings.is_dark(slot))
-	assert_true(_buildings._enter(core, mast), "relays again once the EMP wears off")
+	assert_true(_buildings.has_power(gun), "power again once the EMP wears off")
 
 
 func test_a_dark_generator_stops_sending() -> void:

@@ -20,7 +20,7 @@ func before_each() -> void:
 func _built(offset: Vector2, kind: int) -> int:
 	var slot: int = _buildings.place(CORE_AT + offset, kind)
 	assert_ne(slot, BuildingLayout.NO_BUILDING, "fits at %s" % offset)
-	_buildings._deliver_power(slot, BuildingCatalog.COSTS[kind])
+	_buildings.debug_complete(slot)
 	return slot
 
 
@@ -92,10 +92,10 @@ func test_an_empty_refinery_still_gives_its_element_but_no_charges() -> void:
 	assert_signal_not_emitted(_buildings, "element_delivered", "no fuel: plain shots")
 
 
-func test_a_refinery_asks_the_network_for_fuel() -> void:
+func test_a_refinery_fuels_up_from_the_pool() -> void:
 	var refinery: int = _built(Vector2(10, 0), BuildingCatalog.REFINERY)
-	_buildings._update_ammo_requests()
-	assert_true(_buildings._ammo_since.has(refinery), "an empty tank wants fuel")
+	_buildings._process(0.1)
+	assert_gt(_buildings._ammo[refinery], 0.0, "an empty tank fills from the pool like a magazine")
 	assert_eq(_buildings.magazine_of(BuildingCatalog.REFINERY), BuildingCatalog.MAGAZINES[BuildingCatalog.REFINERY])
 
 

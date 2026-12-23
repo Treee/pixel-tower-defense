@@ -217,8 +217,6 @@ func _ready() -> void:
 	hud.tool_selected.connect(build_controller.select_tool)
 	run_state.resource_flowed.connect(_flow.record)
 	var inspector: Inspector = hud.inspector
-	inspector.supply_mode_toggled.connect(player_actions.toggle_supply_mode)
-	inspector.connection_moved.connect(player_actions.move_connection)
 	inspector.overdrive_toggled.connect(player_actions.toggle_overdrive)
 	inspector.element_chosen.connect(player_actions.set_refinery_element)
 	inspector.relocate_pressed.connect(build_controller.start_relocate)
@@ -339,7 +337,8 @@ func _show_resources() -> void:
 		match resource:
 			ResourceCatalog.POWER:
 				limits.append("Makes up to %s/s (core and %d generators)" % [_num(buildings.power_rate()), buildings.generator_count()])
-				limits.append("Sends up to %s packets/s, %s build power each" % [_num(buildings.packet_rate()), _num(buildings.power_per_packet())])
+				limits.append("Builds up to %s/s (core and transmitters in reach of the work)" % _num(buildings.build_rate()))
+				limits.append("Each turret refills up to %s/s" % _num(buildings.turret_refill_rate()))
 				if buildings.overdrive:
 					limits.append("Overdrive on")
 			ResourceCatalog.RUBBLE:
@@ -698,7 +697,7 @@ func _physics_process(delta: float) -> void:
 		_supply_sample_left += SUPPLY_SAMPLE_SECONDS
 		_wave_log.sample_supply(buildings.ammo_waiting(WaveLog.STARVED_SECONDS), _built_turrets(),
 			run_state.amount_of(ResourceCatalog.POWER), run_state.capacity_of(ResourceCatalog.POWER),
-			buildings.busiest_link_load(), buildings.build_waiting())
+			buildings.build_busy(), buildings.build_waiting())
 	if not _point_spawns.is_empty():
 		var next: Array = _point_spawns.pop_front()
 		var variant: EnemyVariant = next[0]

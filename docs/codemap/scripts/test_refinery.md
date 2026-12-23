@@ -16,7 +16,7 @@ Fire refinery auras (user, 2026-12-21; roster step 3): a built, connected refine
 - `test_a_charged_turret_is_not_topped_up() -> void`
 - `test_fuel_limits_the_charges() -> void`
 - `test_an_empty_refinery_still_gives_its_element_but_no_charges() -> void`
-- `test_a_refinery_asks_the_network_for_fuel() -> void`
+- `test_a_refinery_fuels_up_from_the_pool() -> void`
 - `test_a_new_refinery_makes_fire_and_the_player_can_change_it() -> void`
 - `test_only_refineries_take_an_element() -> void`
 - `test_turrets_follow_the_refinerys_element() -> void`

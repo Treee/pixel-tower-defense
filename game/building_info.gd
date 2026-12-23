@@ -29,8 +29,6 @@ var max_hp: float = 0.0
 var connected: bool = true
 ## Seconds left in the dark after an EMP (0 = not dark).
 var dark_seconds: float = 0.0
-## The request queues it waits in now ("Repair", "Ammo", "Construction").
-var waiting: PackedStringArray = PackedStringArray()
 
 ## Turrets: ammo.
 var has_ammo: bool = false
@@ -52,10 +50,11 @@ var xp: float = 0.0
 var next_xp: float = 0.0
 ## What the level gives now, e.g. "damage +10%, fire rate +5%".
 var level_bonus: String = ""
-## What XP counts, e.g. "damage dealt" or "packets relayed".
+## What XP counts, e.g. "damage dealt" or "build power put in".
 var xp_unit: String = ""
 
-## Transmitters: what they picked up and hold until it ships to the core.
+## Transmitters: what they picked up and hold until it goes to the core (at once while they
+## have power).
 var has_store: bool = false
 var store_rubble: float = 0.0
 var store_ore: float = 0.0
@@ -64,25 +63,22 @@ var store_cap: float = 0.0
 ## Generators and the core: what they make.
 var has_output: bool = false
 var power_rate: float = 0.0
-var packet_rate: float = 0.0
 
-## Relays (core, transmitters): supply discipline and connections in serving order, each
-## {id, kind, title, built, relays (connections of a relay below), waiting, load (0-1)}.
+## Relays (core, transmitters): build power per second they put into the work in their reach
+## (0 without power), and how many repairs and blueprints are in reach now.
 var is_relay: bool = false
-var supply_mode: String = ""
-var connections: Array[Dictionary] = []
-## Packets per second its links carry.
-var link_rate: float = 0.0
+var build_rate: float = 0.0
+var work_count: int = 0
 
 ## A refinery: the element it makes (ElementCatalog id), which the player can change.
 var has_element: bool = false
 var element: int = 0
 
-## The core: overdrive and the three request queues' lengths.
+## The core: overdrive, and what the whole grid has waiting: [repairs, empty turrets, blueprints].
 var has_overdrive: bool = false
 var overdrive: bool = false
 var overdrive_note: String = ""
-var queue_counts: PackedInt32Array = PackedInt32Array()
+var waiting_counts: PackedInt32Array = PackedInt32Array()
 
 
 func is_built() -> bool:
@@ -115,13 +111,13 @@ func status() -> String:
 	if dark_seconds > 0.0:
 		return "Dark (EMP): back in %.1f s" % dark_seconds
 	if not connected:
-		return "Not connected: no supply"
+		return "Not connected: no power"
 	if has_ammo and ammo < 1.0:
 		return "Out of ammo"
 	if is_low_ammo():
 		return "Low on ammo"
 	if is_store_full():
-		return "Store full: waiting to ship"
+		return "Store full: no power to send it home"
 	if is_damaged() and hp < max_hp * 0.5:
 		return "Badly damaged"
 	return "Working"

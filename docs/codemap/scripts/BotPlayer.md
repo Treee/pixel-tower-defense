@@ -28,17 +28,13 @@ While on, it draws its fronts in the world and says what it last did (status lab
 - `@export opening_depth: float = 6.0`: How far past the rim a tunnel's mouth is taken to be (the expedition heads out through it).
 - `@export relay_step: float = 20.0`: Spacing of the transmitter chain out to a front (under the link range).
 - `@export relay_margin: float = 6.0`: A front's chain hops a link's reach less this, so the new relay still links if it lands a little off its spot.
-- `@export_range(0.0, 1.0, 0.05) trunk_full_load: float = 0.9`: Trunk relief (user, 2026-12-23): a link between two relays that has run at trunk_full_load or more for trunk_full_seconds (game s) gets a twin transmitter beside its outer end, trunk_twin_offset px to the side, so packets have a second way of the same length (they take the less busy link). At most trunk_twins_max twins beside one relay (one each side).
-- `@export trunk_full_seconds: float = 8.0`
-- `@export trunk_twin_offset: float = 7.0`
-- `@export trunk_twins_max: int = 2`
 - `@export move_cooldown: float = 60.0`: A building the bot moved stays put at least this long (game s), so fronts that flicker don't send relays and generators back and forth.
 - `@export backlog_seconds: float = 20.0`: No new buildings while the blueprints still need more build power than the network makes in this many seconds (only generators, which make more of it).
 - `@export home_generators: int = 3`: Generators kept by the core (air ring, miners); the rest stand at the fronts, so their packets reach the turrets without all squeezing down the core's trunk link.
 - `@export generator_front_distance: float = 40.0`: A front this far from the core or more gets its own generators.
 - `@export_range(0.0, 1.0, 0.05) starved_share: float = 0.2`: Turrets waiting starved_seconds or more for ammo, as a share of all turrets, that count as build power running short (surface run 2026-12-22: the pool sat full at 96/100 while 33 of 51 turrets were empty, so the bot never built a generator).
 - `@export starved_seconds: float = 3.0`
-- `@export packets_per_turret: float = 0.5`: Packets per second (core and generators) kept per turret: a firing turret burns about 0.8 (Riveter, Drill, Charge) to 1.6 (Sprayer), and a surge empties a magazine in ~10 s, so supply has to grow with the turrets before the fight, not after (same run: 63 turrets on 17/s).
+- `@export power_per_turret: float = 0.5`: Build power per second (core and generators) kept per turret: a firing turret burns about 0.8 (Riveter, Drill, Charge) to 1.6 (Sprayer), and a surge empties a magazine in ~10 s, so supply has to grow with the turrets before the fight, not after (same run: 63 turrets on 17/s).
 - `@export drop_min_units: float = 10.0`: Units of loose rubble and ore a cell must hold before a transmitter goes out to it.
 - `@export den_margin: float = 6.0`: Kept between a sleeping den's wake radius and the nearest new building (a den woken by accident poured 2,018 enemies onto run 15's base).
 - `@export drop_tries: int = 4`: Piles it tries per think, richest first.
@@ -108,7 +104,7 @@ Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `SPOT_STEP: float = 2.0`, `SPO
 
 ## Private methods
 
-`_ready`, `_physics_process`, `_opening_ring`, `_build`, `_relieve_trunk`, `_extend_chain`, `_chain_along`, `_mine`, `_mine_rock`, `_rock_spot`, `_rock_in`, `_mark_rock`, `_mark_ahead`, `_dig_kind`, `_miners`, `_diggers_home`, `_sealed`, `_reach_out`, `_dig_to`, `_is_digger`, `_walk_digger`, `_pick_dig_target`, `_mark_corridor`, `_relay_behind`, `_air_defense`, `_air_turrets`, `_away_turrets`, `_target_nest`, `_in_pocket`, `_expedition_tip`, `_mouth_toward`, `_expedition`, `_next_relay_spot`, `_front_toward`, `_count_turrets_near`, `_count_near`, `_open_ground`, `_wakes_den`, `_seen_area`, `_place_turret`, `_place_near`, `_find_spot`, `_spot_fits`, `_make_offsets`, `_generator_spot`, `_generators_near`, `_move_generator_out`, `_move_to`, `_can_move`, `_spare_relay`, `_drop_targets`, `_nearest_front`, `_in_lane`, `_can_place`, `_neediest_front`, `_next_turret_kind`, `_buy_upgrades`, `_cheapest_upgrade`, `_upgrade_name`, `_seen_in`, `_seen`, `_front_dir`, `_front_point`, `_front_name`, `_count`, `_count_turrets`, `_slots_of`, `_census`, `_changed`, `_say`, `_draw`
+`_ready`, `_physics_process`, `_opening_ring`, `_build`, `_extend_chain`, `_chain_along`, `_mine`, `_mine_rock`, `_rock_spot`, `_rock_in`, `_mark_rock`, `_mark_ahead`, `_dig_kind`, `_miners`, `_diggers_home`, `_sealed`, `_reach_out`, `_dig_to`, `_is_digger`, `_walk_digger`, `_pick_dig_target`, `_mark_corridor`, `_relay_behind`, `_air_defense`, `_air_turrets`, `_away_turrets`, `_target_nest`, `_in_pocket`, `_expedition_tip`, `_mouth_toward`, `_expedition`, `_next_relay_spot`, `_front_toward`, `_count_turrets_near`, `_count_near`, `_open_ground`, `_wakes_den`, `_seen_area`, `_place_turret`, `_place_near`, `_find_spot`, `_spot_fits`, `_make_offsets`, `_generator_spot`, `_generators_near`, `_move_generator_out`, `_move_to`, `_can_move`, `_spare_relay`, `_drop_targets`, `_nearest_front`, `_in_lane`, `_can_place`, `_neediest_front`, `_next_turret_kind`, `_buy_upgrades`, `_cheapest_upgrade`, `_upgrade_name`, `_seen_in`, `_seen`, `_front_dir`, `_front_point`, `_front_name`, `_count`, `_count_turrets`, `_slots_of`, `_census`, `_changed`, `_say`, `_draw`
 
 ## In scenes and resources
 

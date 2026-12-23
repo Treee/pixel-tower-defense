@@ -49,16 +49,16 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: Buildings.ruin, Buildings.sell
   - connected in: Main._ready → `den_director.on_building_removed`, Main._ready → `gpu_world.clear_turret`
 - **ammo_delivered**
-  - emitted in: Buildings._deliver_ammo, Buildings._feed_auras, Buildings._ship_stores
+  - emitted in: Buildings._feed_auras, Buildings._refill, Buildings._ship_stores
   - connected in: Main._ready → `_on_ammo_delivered`, Main._ready → `gpu_world.add_ammo`
 - **ammo_sent**
-  - emitted in: Buildings._send
+  - emitted in: Buildings._charge_pool
   - connected in: Main._ready → `_wave_log.add_ammo`
 - **repaired**
-  - emitted in: Buildings._deliver_repair
+  - emitted in: Buildings._put_repair
   - connected in: Main._ready → `gpu_world.add_repair`
 - **repair_sent**
-  - emitted in: Buildings._send
+  - emitted in: Buildings._charge_pool
   - connected in: Main._ready → `_wave_log.add_repair`
 - **building_ruined**
   - emitted in: Buildings.ruin
@@ -122,7 +122,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **pressed**
   - emitted in: EdgeArrow._gui_input, test_management.test_picking_a_tile_selects_the_tool_and_closes
-  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Inspector._build_element_buttons → `(lambda)`, Inspector._order_button → `(lambda)`, Inspector._ready → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
+  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
 
 ## [EnemyCard](scripts/EnemyCard.md)
 
@@ -239,12 +239,6 @@ Every signal a project script declares, with where it is emitted and who connect
 
 ## [Inspector](scripts/Inspector.md)
 
-- **supply_mode_toggled**
-  - emitted in: Inspector._ready
-  - connected in: Main._ready → `player_actions.toggle_supply_mode`
-- **connection_moved**
-  - emitted in: Inspector._order_button
-  - connected in: Main._ready → `player_actions.move_connection`
 - **overdrive_toggled**
   - emitted in: Inspector._ready
   - connected in: Main._ready → `player_actions.toggle_overdrive`
@@ -333,7 +327,7 @@ Every signal a project script declares, with where it is emitted and who connect
 ## [PlayerActions](scripts/PlayerActions.md)
 
 - **acted**
-  - emitted in: PlayerActions.build, PlayerActions.buy_upgrade, PlayerActions.mark_stone, PlayerActions.move, PlayerActions.move_connection, PlayerActions.paint_wall, PlayerActions.sell, PlayerActions.set_refinery_element, PlayerActions.toggle_overdrive, PlayerActions.toggle_supply_mode
+  - emitted in: PlayerActions.build, PlayerActions.buy_upgrade, PlayerActions.mark_stone, PlayerActions.move, PlayerActions.paint_wall, PlayerActions.sell, PlayerActions.set_refinery_element, PlayerActions.toggle_overdrive
   - connected in: ScenarioTest.start_game → `(lambda)`
 - **wall_painted**
   - emitted in: PlayerActions.paint_wall

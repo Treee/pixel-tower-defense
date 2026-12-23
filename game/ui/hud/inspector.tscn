@@ -69,34 +69,6 @@ theme_override_constants/v_separation = 2
 columns = 2
 script = ExtResource("2_stats")
 
-[node name="RelaySection" type="VBoxContainer" parent="Rows" unique_id=1286922265]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="SupplyButton" type="Button" parent="Rows/RelaySection" unique_id=1723063921]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Who gets served first through this relay: First come serves the oldest request, Round robin takes turns between the connections in the order below."
-focus_mode = 0
-
-[node name="OrderLabel" type="Label" parent="Rows/RelaySection" unique_id=2066873933]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
-theme_override_font_sizes/font_size = 12
-text = "Connections, in serving order · bar = link load"
-
-[node name="ConnectionsScroll" type="ScrollContainer" parent="Rows/RelaySection" unique_id=1063428028]
-unique_name_in_owner = true
-layout_mode = 2
-horizontal_scroll_mode = 0
-
-[node name="Connections" type="VBoxContainer" parent="Rows/RelaySection/ConnectionsScroll" unique_id=1576681817]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 1
-
 [node name="OverdriveButton" type="Button" parent="Rows" unique_id=145248262]
 unique_name_in_owner = true
 layout_mode = 2

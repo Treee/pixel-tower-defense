@@ -19,7 +19,6 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 - `max_hp: float = 0.0`
 - `connected: bool = true`
 - `dark_seconds: float = 0.0`: Seconds left in the dark after an EMP (0 = not dark).
-- `waiting: PackedStringArray = PackedStringArray()`: The request queues it waits in now ("Repair", "Ammo", "Construction").
 - `has_ammo: bool = false`: Turrets: ammo.
 - `ammo: float = 0.0`
 - `magazine: float = 0.0`
@@ -35,24 +34,22 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 - `xp: float = 0.0`
 - `next_xp: float = 0.0`: XP the next level needs (0 at the top).
 - `level_bonus: String = ""`: What the level gives now, e.g. "damage +10%, fire rate +5%".
-- `xp_unit: String = ""`: What XP counts, e.g. "damage dealt" or "packets relayed".
-- `has_store: bool = false`: Transmitters: what they picked up and hold until it ships to the core.
+- `xp_unit: String = ""`: What XP counts, e.g. "damage dealt" or "build power put in".
+- `has_store: bool = false`: Transmitters: what they picked up and hold until it goes to the core (at once while they have power).
 - `store_rubble: float = 0.0`
 - `store_ore: float = 0.0`
 - `store_cap: float = 0.0`
 - `has_output: bool = false`: Generators and the core: what they make.
 - `power_rate: float = 0.0`
-- `packet_rate: float = 0.0`
-- `is_relay: bool = false`: Relays (core, transmitters): supply discipline and connections in serving order, each {id, kind, title, built, relays (connections of a relay below), waiting, load (0-1)}.
-- `supply_mode: String = ""`
-- `connections: Array[Dictionary] = []`
-- `link_rate: float = 0.0`: Packets per second its links carry.
+- `is_relay: bool = false`: Relays (core, transmitters): build power per second they put into the work in their reach (0 without power), and how many repairs and blueprints are in reach now.
+- `build_rate: float = 0.0`
+- `work_count: int = 0`
 - `has_element: bool = false`: A refinery: the element it makes (ElementCatalog id), which the player can change.
 - `element: int = 0`
-- `has_overdrive: bool = false`: The core: overdrive and the three request queues' lengths.
+- `has_overdrive: bool = false`: The core: overdrive, and what the whole grid has waiting: [repairs, empty turrets, blueprints].
 - `overdrive: bool = false`
 - `overdrive_note: String = ""`
-- `queue_counts: PackedInt32Array = PackedInt32Array()`
+- `waiting_counts: PackedInt32Array = PackedInt32Array()`
 
 ## Constants
 

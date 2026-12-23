@@ -28,7 +28,7 @@ func test_a_moved_turret_keeps_its_xp() -> void:
 	var buildings: Buildings = autofree(Buildings.new())
 	buildings.setup(state, Vector2(64, 64), 4.0)
 	var slot: int = buildings.place(Vector2(76, 64), BuildingCatalog.GUN)
-	buildings._deliver_power(slot, BuildingCatalog.COSTS[BuildingCatalog.GUN])
+	buildings.debug_complete(slot)
 	buildings._xp[slot] = 160.0
 	watch_signals(buildings)
 	var slots: Array[int] = [slot]

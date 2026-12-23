@@ -13,8 +13,8 @@ const TURRETS: Array[int] = [BuildingCatalog.GUN, BuildingCatalog.RAIL, Building
 const TARGET_BUILDINGS: int = 720
 const GENERATOR_EVERY: int = 9
 
-## Budget for the CPU side of the buildings (requests + dispatch + packets), per frame. A 60 fps
-## frame is 16.7 ms for everything.
+## Budget for the CPU side of the buildings (production + the supply step, which runs every
+## Buildings.supply_interval), per frame. A 60 fps frame is 16.7 ms for everything.
 const BUILDINGS_BUDGET_MS: float = 8.0
 
 
@@ -81,17 +81,16 @@ func _measure_network(spots: Array[Vector2], label: String) -> void:
 	gut.p("%s: built %d buildings in %.1f s real: %s" % [label, count, (Time.get_ticks_usec() - started_usec) / 1e6,
 		buildings.network_stats()["built"]])
 	assert_gt(count, 650, "the network is late-game sized")
-	await run_for(2.0) # Let packets get going.
+	await run_for(2.0) # Let the refills and construction get going.
 	var stats: FrameStats = await measure(10.0)
 	var network: Dictionary = buildings.network_stats()
-	gut.p("After 12 s: queues (repair, ammo, build) %s, packets in flight %s, busiest link load %.2f" % [
-		network["queues"], network["in_flight"], network["busiest"][0]["load"] if not network["busiest"].is_empty() else 0.0])
+	gut.p("After 12 s: waiting (repairs, empty turrets, blueprints) %s, build rate %.0f/s (%.0f at work), ammo %.0f/s" % [
+		network["waiting"], network["build_rate"], network["build_used"], network["ammo_rate"]])
 	gut.p("\n" + stats.report(0.5))
-	var buildings_ms: float = stats.median_ms(&"buildings_requests") + stats.median_ms(&"buildings_dispatch") \
-		+ stats.median_ms(&"buildings_packets")
+	var buildings_ms: float = stats.median_ms(&"buildings_produce") + stats.median_ms(&"buildings_supply")
 	assert_lt(buildings_ms, BUILDINGS_BUDGET_MS,
-		"buildings CPU per frame (median requests + dispatch + packets) %.1f ms" % buildings_ms)
-	assert_lt(stats.p95_ms(&"buildings_dispatch"), BUILDINGS_BUDGET_MS, "dispatch p95")
+		"buildings CPU per frame (median production + supply) %.1f ms" % buildings_ms)
+	assert_lt(stats.p95_ms(&"buildings_supply"), BUILDINGS_BUDGET_MS, "supply step p95")
 
 
 func test_a_big_grid_network_supplying_ammo_stays_in_budget() -> void:
@@ -138,8 +137,8 @@ func test_a_big_network_under_attack_stays_in_budget() -> void:
 		left -= step
 		game_time += step
 	var network: Dictionary = buildings.network_stats()
-	gut.p("After the fight: kills %d, queues (repair, ammo, build) %s, packets in flight %s, pool %d" % [
-		kills, network["queues"], network["in_flight"], run_state.amount_of(ResourceCatalog.POWER)])
+	gut.p("After the fight: kills %d, waiting (repairs, empty turrets, blueprints) %s, pool %d" % [
+		kills, network["waiting"], run_state.amount_of(ResourceCatalog.POWER)])
 	gut.p("\n" + stats.report(0.5))
-	assert_lt(stats.p95_ms(&"buildings_dispatch"), BUILDINGS_BUDGET_MS, "dispatch p95")
-	assert_lt(stats.max_ms(&"buildings_dispatch"), 2.0 * BUILDINGS_BUDGET_MS, "dispatch worst frame")
+	assert_lt(stats.p95_ms(&"buildings_supply"), BUILDINGS_BUDGET_MS, "supply step p95")
+	assert_lt(stats.max_ms(&"buildings_supply"), 2.0 * BUILDINGS_BUDGET_MS, "supply step worst frame")

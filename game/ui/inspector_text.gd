@@ -27,14 +27,12 @@ static func stats(info: BuildingInfo) -> Array[PackedStringArray]:
 		rows.append(PackedStringArray(["Level bonus", info.level_bonus]))
 	if info.has_output:
 		rows.append(PackedStringArray(["Makes", "%s build power/s" % num(info.power_rate)]))
-		rows.append(PackedStringArray(["Sends", "%s packets/s" % num(info.packet_rate)]))
 	if info.is_relay:
-		rows.append(PackedStringArray(["Links", "%s packets/s each way" % num(info.link_rate)]))
-	if info.is_core and info.queue_counts.size() >= 3:
-		rows.append(PackedStringArray(["Waiting", "%d repair, %d ammo, %d construction" % [info.queue_counts[0],
-			info.queue_counts[1], info.queue_counts[2]]]))
-	if info.waiting.size() > 0:
-		rows.append(PackedStringArray(["Waiting for", ", ".join(info.waiting).to_lower()]))
+		rows.append(PackedStringArray(["Builds", "%s build power/s" % num(info.build_rate)]))
+		rows.append(PackedStringArray(["In reach", "%d to build or repair" % info.work_count]))
+	if info.is_core and info.waiting_counts.size() >= 3:
+		rows.append(PackedStringArray(["Waiting", "%d repairs, %d empty turrets, %d blueprints" % [info.waiting_counts[0],
+			info.waiting_counts[1], info.waiting_counts[2]]]))
 	return rows
 
 
@@ -81,7 +79,7 @@ static func hover_lines(info: BuildingInfo) -> PackedStringArray:
 	if info.has_output:
 		lines.append("%s build power/s" % num(info.power_rate))
 	if info.is_relay:
-		lines.append("%d connections · %s supply" % [info.connections.size(), info.supply_mode.to_lower()])
+		lines.append("builds %s/s · %d in reach" % [num(info.build_rate), info.work_count])
 	return lines
 
 

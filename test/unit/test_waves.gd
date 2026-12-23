@@ -158,12 +158,12 @@ func test_log_shows_the_bases_dps_against_the_expected_curve() -> void:
 
 
 func test_log_samples_supply_during_the_fight_only() -> void:
-	# 2026-12-23: are turrets starved, and is the pool (power) or delivery (links) the limit?
+	# 2026-12-23: are turrets starved, is the pool the limit, and how hard does the build rate work?
 	var wave_log: WaveLog = WaveLog.new()
 	wave_log.sample_supply(5, 10, 0, 100, 1.0, 3) # Before any wave: ignored.
 	wave_log.begin(WavePlan.new(3, [], 1.0))
 	assert_eq(wave_log.current().supply_summary(), "", "nothing sampled yet")
-	wave_log.sample_supply(5, 10, 100, 100, 1.0, 4) # Half starved with a full pool: delivery.
+	wave_log.sample_supply(5, 10, 100, 100, 1.0, 4) # Half starved with a full pool: cut off.
 	wave_log.sample_supply(3, 10, 0, 100, 0.5, 2) # 30% starved, pool empty: power.
 	wave_log.sample_supply(0, 10, 50, 100, 0.2, 0)
 	wave_log.sample_supply(1, 10, 50, 100, 0.95, 0) # 10% is not "starving".
@@ -175,7 +175,7 @@ func test_log_samples_supply_during_the_fight_only() -> void:
 	assert_eq(record.starved_without_power, 1)
 	assert_eq(record.pool_empty, 1)
 	assert_eq(record.pool_full, 1)
-	assert_eq(record.link_full, 2)
+	assert_eq(record.build_full, 2)
 	assert_string_contains(record.supply_summary(), "avg 23%, peak 50%")
 	assert_string_contains(record.supply_summary(), "blueprints waiting avg 1.5")
 
@@ -414,15 +414,29 @@ func test_a_living_wave_boss_holds_surges_at_most_boss_hold_seconds() -> void:
 		"not before the hold ran out")
 
 
-func test_surges_grow_with_the_square_root_of_the_kills() -> void:
-	# User, 2026-12-23: surge size grows with the run's kills, square root, no cap.
+func test_surges_grow_with_the_wave_and_with_kills_that_level_off() -> void:
+	# User, 2026-12-23: the wave counts, and kills add a part that levels off.
 	director.start(7)
-	assert_almost_eq(director.surge_size(), director.surge_size_base, 0.001, "no kills: the base size")
-	director.add_kills(400)
-	var at_400: float = director.surge_size()
-	assert_almost_eq(at_400, director.surge_size_base + director.surge_size_per_root * 20.0, 0.001)
-	director.add_kills(1200) # 1,600 kills: twice the root of 400.
-	assert_almost_eq(director.surge_size() - director.surge_size_base,
-		2.0 * (at_400 - director.surge_size_base), 0.001, "square root of the kills")
+	director.wave = 0
+	assert_almost_eq(director.surge_size(), director.surge_size_base, 0.001, "no wave, no kills: the base size")
+	director.wave = 10
+	var at_w10: float = director.surge_size()
+	assert_almost_eq(at_w10, director.surge_size_base + 10.0 * director.surge_size_per_wave, 0.001, "the wave counts")
+	director.add_kills(roundi(director.surge_kill_half))
+	assert_almost_eq(director.surge_size() - at_w10, director.surge_kill_bonus * 0.5, 0.001,
+		"half the kill bonus at surge_kill_half kills")
+	director.add_kills(100_000)
+	var far: float = director.surge_size() - at_w10
+	assert_lt(far, director.surge_kill_bonus, "the kills never add more than the bonus")
+	assert_gt(far, director.surge_kill_bonus * 0.95, "but close to it after very many")
 	director.start(7)
 	assert_eq(director.kills, 0, "a new run starts from no kills")
+
+
+func test_surge_size_stops_at_its_cap() -> void:
+	# User, 2026-12-23: surges at most 5x the level's enemy count.
+	director.start(7)
+	director.wave = 200
+	director.add_kills(1_000_000)
+	assert_almost_eq(director.surge_size(), director.surge_size_max, 0.001, "capped")
+	assert_almost_eq(director.surge_size_max, 5.0, 0.001)

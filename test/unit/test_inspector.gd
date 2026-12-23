@@ -18,7 +18,7 @@ func before_each() -> void:
 
 func _built(kind: int, at: Vector2 = AT) -> int:
 	var slot: int = _buildings.buy(at, kind)
-	_buildings._deliver_power(slot, BuildingCatalog.COSTS[kind])
+	_buildings.debug_complete(slot)
 	return slot
 
 
@@ -60,14 +60,14 @@ func test_a_transmitter_has_a_pickup_store() -> void:
 	assert_eq(InspectorText.meters(info)[0][0], "Rubble", "the store shows as meters")
 
 
-func test_the_core_is_a_relay_with_overdrive_and_queues() -> void:
-	var gun: int = _buildings.buy(AT, BuildingCatalog.GUN)
+func test_the_core_is_a_relay_with_overdrive_and_a_build_rate() -> void:
+	_buildings.buy(AT, BuildingCatalog.GUN)
 	var info: BuildingInfo = _buildings.info(Network.CORE)
 	assert_true(info.is_core and info.is_relay and info.has_overdrive)
-	assert_eq(info.queue_counts.size(), 3)
-	assert_eq(info.queue_counts[Buildings.Queue.BUILD], 1, "the blueprint waits for construction")
-	assert_eq(info.connections.size(), 1)
-	assert_eq(info.connections[0]["id"], gun)
+	assert_almost_eq(info.build_rate, _buildings.core_build_rate, 0.001)
+	assert_eq(info.work_count, 1, "the blueprint is in its reach")
+	assert_eq(info.waiting_counts.size(), 3)
+	assert_eq(info.waiting_counts[2], 1, "one blueprint waits for build power")
 
 
 func test_a_sold_building_has_no_snapshot() -> void:

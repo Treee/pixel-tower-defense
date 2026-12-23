@@ -1,14 +1,12 @@
 class_name RelayLevels
 extends RefCounted
-## Transmitter levels earned by moving packets: a transmitter gains 1 XP for every packet that
-## enters a link at either of its ends, so the trunks that carry the most level up first.
-## Each level widens every link touching that transmitter (see LinkGate.set_node_scale), on top
-## of the Link capacity upgrade. Level n needs XP_BASE * (2^n - 1) XP.
+## Transmitter levels earned by building (DESIGN.md "Power grid", 2026-12-23): a transmitter
+## gains 1 XP for every point of build power it puts into repairs and blueprints in its reach,
+## so the transmitters at the busiest fronts level up first. Each level raises its build rate
+## (see Buildings.transmitter_level_bonus). Level n needs XP_BASE * (2^n - 1) XP.
 
 const XP_BASE: float = 500.0
 const MAX_LEVEL: int = 5
-## Link capacity added per level (level 5 = double).
-const LEVEL_CAPACITY: float = 0.2
 
 
 ## The level a transmitter with [param xp] has reached.
@@ -21,6 +19,6 @@ static func xp_for(level: int) -> float:
 	return XP_BASE * (pow(2.0, level) - 1.0)
 
 
-## Link capacity multiplier at [param level].
-static func capacity_scale(level: int) -> float:
-	return 1.0 + LEVEL_CAPACITY * level
+## Build rate multiplier at [param level], with [param per_level] added per level.
+static func build_scale(level: int, per_level: float) -> float:
+	return 1.0 + per_level * level

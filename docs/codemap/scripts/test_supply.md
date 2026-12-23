@@ -2,7 +2,7 @@
 
 `test/unit/test_supply.gd` · extends `GutTest`
 
-Build power supply: the pool, ammo as build power, overdrive, and who gets the next packet (each relay's supply mode and connection order).
+The power grid (DESIGN.md "Power grid", 2026-12-23): one pool everything with power draws from (ammo, then repair, then construction), local build rates (the core and each transmitter build what is in their reach), connection and dark transmitters, transmitter levels, stores going home, overdrive and placement costs.
 
 ## Properties
 
@@ -16,35 +16,29 @@ Build power supply: the pool, ammo as build power, overdrive, and who gets the n
 ## Methods
 
 - `before_each() -> void`
-- `test_first_come_is_the_default_and_finishes_the_oldest_first() -> void`
-- `test_round_robin_serves_connections_in_turn() -> void`
-- `test_connection_order_decides_who_goes_first() -> void`
-- `test_each_relay_has_its_own_mode() -> void`
-- `test_packets_draw_from_the_pool_and_production_refills_it() -> void`
-- `test_a_full_pool_burns_no_rubble() -> void`
-- `test_build_power_becomes_shots_at_the_turret() -> void`
+- `test_turrets_refill_from_the_pool_and_production_refills_it() -> void`
+- `test_a_turret_refills_at_the_refill_rate() -> void`
 - `test_ammo_efficiency_gives_more_shots_per_build_power() -> void`
-- `test_a_full_link_does_not_hold_up_other_branches() -> void`
-- `test_link_capacity_upgrade_and_overdrive_widen_links() -> void`
+- `test_a_short_pool_serves_ammo_before_construction() -> void`
+- `test_a_relay_repairs_before_it_builds() -> void`
+- `test_transmitter_blueprints_are_built_before_others() -> void`
+- `test_build_rate_is_local() -> void`
+- `test_more_transmitters_build_faster() -> void`
+- `test_a_relay_splits_its_rate_evenly() -> void`
+- `test_nothing_out_of_reach_is_built_or_refilled() -> void`
+- `test_a_dark_transmitter_cuts_its_branch_unless_another_route_is_left() -> void`
+- `test_transmitters_level_up_from_building() -> void`
+- `test_stores_go_home_at_once_with_power_and_wait_without() -> void`
+- `test_flow_is_shown_along_the_tree() -> void`
 - `test_placing_costs_rubble_and_selling_refunds_it() -> void`
 - `test_placing_is_refused_without_the_rubble() -> void`
 - `test_each_generator_costs_more_and_design_softens_the_rise() -> void`
-- `test_overdrive_doubles_output_and_costs_rubble() -> void`
-- `test_packets_through_a_transmitter_level_it_and_widen_its_links() -> void`
-- `test_transmitters_ship_full_loads_at_once_and_part_loads_after_a_wait() -> void`
-- `test_a_packet_on_a_cut_link_is_lost_and_its_target_asks_again() -> void`
-- `test_a_packet_whose_way_ahead_is_cut_turns_at_its_relay() -> void`
-- `test_parallel_transmitters_share_the_load() -> void`
-- `test_a_packet_routes_round_a_lost_transmitter() -> void`
-- `test_ammo_does_not_wait_behind_a_long_build_order() -> void`
-- `test_queues_take_turns() -> void`
-- `test_transmitter_blueprints_are_built_before_older_ones() -> void`
-- `test_relay_connections_update_after_the_network_changes() -> void`
+- `test_overdrive_doubles_output_and_build_rates_and_costs_rubble() -> void`
 
 ## Private methods
 
-`_run`, `_power_sent`, `_built_transmitter`, `_packet_to`
+`_run`, `_built`, `_empty_gun`, `_empty_pool`, `_darken`
 
 ## Uses
 
-[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [Network](Network.md), [RelayLevels](RelayLevels.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [SupplyScheduler](SupplyScheduler.md), [UpgradeCatalog](UpgradeCatalog.md)
+[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [Network](Network.md), [RelayLevels](RelayLevels.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [UpgradeCatalog](UpgradeCatalog.md)
