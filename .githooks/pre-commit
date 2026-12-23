@@ -1,0 +1,21 @@
+#!/bin/sh
+# Keeps docs/codemap current: when a commit touches scripts, scenes, resources or shaders, regenerate
+# the map and add it to the commit. Never blocks a commit. Turned on once per clone with
+#   git config core.hooksPath .githooks
+# Note: the map is built from the working tree, so with a partly staged file it shows the unstaged
+# part too.
+
+changed=$(git diff --cached --name-only --diff-filter=ACMRD |
+	grep -E '\.(gd|tscn|tres|glsl|glslinc|gdshader)$|^project\.godot$|^tools/codemap/')
+[ -z "$changed" ] && exit 0
+
+py=tools/codemap/.venv/Scripts/python.exe
+[ -x "$py" ] || py=tools/codemap/.venv/bin/python
+if [ ! -x "$py" ]; then
+	echo "codemap: skipped, no tools/codemap/.venv (python -m venv tools/codemap/.venv, then"
+	echo "  tools/codemap/.venv/Scripts/python -m pip install -r tools/codemap/requirements.txt)"
+	exit 0
+fi
+"$py" tools/codemap/codemap.py || { echo "codemap: failed, committing without it"; exit 0; }
+git add -A docs/codemap
+exit 0

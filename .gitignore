@@ -15,3 +15,6 @@ desktop.ini
 
 # Export builds, if you export into the project folder later
 /builds/
+
+# Code map generator virtualenv (tools/codemap/requirements.txt)
+tools/codemap/.venv/

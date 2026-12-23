@@ -1,0 +1,130 @@
+# WaveDirector
+
+`game/wave_director.gd` · extends `Node`
+
+Runs the wave loop: a build break, then a wave that spawns over a few seconds, and the next break once every enemy of the wave is gone. Each wave follows a WavePlan made ahead of time (`plan_for()`), so the coming wave can be shown as a forecast.
+
+Difficulty: enemy count and HP both grow by a factor per wave (easing after taper_from_wave). Each kind's enemies come as rolled variants (size, element, affixes; see `roll_variants()`); tougher variants come in fewer, so a wave's total HP stays on the curve.
+
+## Signals
+
+- `break_started(seconds: float)`
+- `wave_started(plan: WavePlan)`
+- `forecast_changed(plan: WavePlan)`: The next wave's plan is known (sent when a run starts and whenever a wave starts).
+- `spawn_requested(counts: Array[int])`: Ask the world to spawn more enemies now: how many of each of the current plan's variants.
+- `enemies_remaining_changed(remaining: int)`
+- `surge_warned(seconds: float, count: int, angle: float)`: Stream mode: a surge of about *count* enemies starts in *seconds*, from *angle* (a direction from the core; NAN when there are no nests).
+- `stream_site_chosen(angle: float, nest: int)`: Stream mode with nests: the spawns that follow come out of nest *nest* (at direction *angle*). Sent before each spawn_requested.
+- `surge_started(count: int)`: Stream mode: a surge started, *count* enemies over surge_seconds.
+- `rest_started(seconds: float)`: Stream mode: a rest started: no enemies for *seconds*.
+
+## Properties
+
+- `@export first_break_seconds: float = 20.0`
+- `@export break_seconds: float = 12.0`
+- `@export spawn_seconds: float = 8.0`
+- `@export base_enemies: int = 20`: Enemies in wave 1.
+- `@export count_growth: float = 1.25`: Each wave brings this many times the enemies of the one before (until the taper starts).
+- `@export hp_growth: float = 1.15`: Each wave's enemies have this many times the HP of the one before (until the taper starts).
+- `@export taper_from_wave: int = 8`: From this wave on, the growth per wave eases toward the late values below, so long runs stay possible: the gap left shrinks by the taper factor every wave.
+- `@export late_count_growth: float = 1.06`: Growth per wave the taper eases toward: mostly more enemies, barely tougher ones.
+- `@export late_hp_growth: float = 1.02`
+- `@export_range(0.0, 1.0) count_taper: float = 0.9`: Share of the extra growth kept each wave after the taper starts (lower = eases faster).
+- `@export_range(0.0, 1.0) hp_taper: float = 0.75`
+- `@export digger_from_wave: int = 11`: First wave with diggers / flyers in the mix. Waves 1-10 bring only standard enemies (plain smalls and multipixels; user, 2026-12-17: time to get ready before anything crazy), so every special kind and roll below starts at 11 or later, still one at a time.
+- `@export flyer_from_wave: int = 13`
+- `@export multipixels: bool = false`: Off: nothing bigger than 1 px in waves or den hordes but bosses (user, 2026-12-22: the horde is single pixels, multipixels are for bosses and rare spawns): no Multipixel kind (its share goes to the swarm), no grown bodies, and diggers and flyers come plain (horde stacks).
+- `@export split_from_count: int = 16`: A kind with at least this many enemies in a wave splits into two variants.
+- `@export element_from_wave: int = 12`: From this wave on, a variant may roll an element; the chance grows per wave up to the max.
+- `@export element_chance_per_wave: float = 0.1`
+- `@export element_chance_max: float = 0.6`
+- `@export grow_from_wave: int = 13`: From this wave on, a variant may grow a pixel (and again with the same chance).
+- `@export grow_chance_per_wave: float = 0.08`
+- `@export grow_chance_max: float = 0.5`
+- `@export fast_from_wave: int = 14`: From these waves on, a variant may roll Fast / Tough.
+- `@export tough_from_wave: int = 15`
+- `@export affix_chance_per_wave: float = 0.05`
+- `@export affix_chance_max: float = 0.3`
+- `@export sapper_from_wave: int = 16`: Sapper (ground kinds only): from this wave, chance per wave and most.
+- `@export sapper_chance_per_wave: float = 0.04`
+- `@export sapper_chance_max: float = 0.3`
+- `@export boss_every: int = 10`: A boss comes every this many waves (on top of the wave), the first at BOSS_BASE_SIZE px and each later one this many px bigger. 0 = no bosses.
+- `@export boss_growth: int = 2`
+- `@export multi_site_from_wave: int = 4`: A wave comes from 1 site until this wave, then from 1 to max_sites.
+- `@export_range(1, 3) max_sites: int = 3`
+- `@export site_spacing_degrees: float = 60.0`: Least angle between two sites of one wave.
+- `@export clear_delay: float = 0.5`: A wave counts as cleared only after no enemy has been alive for this long (the GPU counters arrive a frame or two late).
+- `@export wave_timeout: float = 45.0`: Once everything has spawned, the next break starts after this long even if stragglers are still alive (they keep coming)...
+- `@export timeout_per_enemy: float = 0.06`: ...plus this much per enemy in the wave, up to wave_timeout_max (user, 2026-12-15: bigger waves need more time to be beaten before the next one comes; see timeout_for).
+- `@export wave_timeout_max: float = 120.0`
+- `@export stream_level_seconds: float = 60.0`: The level (the wave number in stream mode) rises by one every this many seconds.
+- `@export stream_share: float = 1.0`: Share of a level's plan (its wave's enemy count) that streams in steadily over the level.
+- `@export surge_gap_min: float = 150.0`: Seconds between surges (picked at random in this range).
+- `@export surge_gap_max: float = 270.0`
+- `@export surge_size: float = 2.0`: A surge brings this many times a level's enemy count on top of the stream...
+- `@export surge_seconds: float = 20.0`: ...over this many seconds, announced this long before.
+- `@export surge_warning: float = 20.0`
+- `@export_range(0.0, 1.0) rest_chance: float = 0.08`: Chance per level that a rest follows (rests are rare, user 2026-12-17); no enemies for rest_seconds.
+- `@export rest_seconds: float = 40.0`
+- `static keep_stream: bool = false`: Stream mode is kept across restarts (a static survives the scene reload) for the feel test.
+- `sources_only: bool = false`: Stream mode: enemies only come out of nests (set_nests: the ones with a path to the core). In the closed underground world nothing else is out there, so while every nest is sealed no enemies come and the surge clock waits, but the level still rises (user, 2026-12-17: time presses from the start). Opening a pocket after levels have passed while sealed starts a surge from it at once (only if a whole level passed sealed): the nests built up behind the rock.
+- `sealed_levels: int = 0`: Stream mode: levels began while every nest was sealed and nothing has poured out yet.
+- `wave: int = 0`
+- `phase: Phase = Phase.BREAK`
+- `sandbox: bool = false`: Debug sandbox mode (see set_sandbox).
+- `current_plan: WavePlan = null`: The wave being fought (or the last one), null before wave 1.
+- `elapsed: float = 0.0`: Seconds since the current wave started.
+- `run_seed: int = 0`: Seeds every wave's variant rolls, so a plan is the same each time it is made.
+- `nests: Dictionary[int, float] = {}`: The nests on the map (slot -> direction from the core; see NestDirector): waves come from them while any stand.
+- `stream: bool = false`: Stream mode on (see set_stream).
+- `nest_rates: Dictionary[int, float] = {}`: Stream mode: each nest's share of the stream (slot -> multiplier, NestDirector.rates: noise stirs nests up); nests missing here stream at 1x. The surge comes from _surge_nest.
+
+## Enums
+
+- `Phase { BREAK, WAVE, STOPPED, STREAM }`: STREAM (feel test, user 2026-12-17): no breaks; enemies come all the time, the level rising every stream_level_seconds, with surges and rare rests on top.
+
+## Methods
+
+- `start(fixed_seed: int = -1) -> void`: Starts the run: the first break, then waves. *fixed_seed* fixes every roll of the run (waves, nests, dens); negative picks a random one.
+- `stop() -> void`
+- `set_sandbox(on: bool) -> void`: Debug sandbox: no automatic waves while on (spawns come from the spawn controller). Off again, the next wave's break starts (or the stream goes on).
+- `set_stream(on: bool) -> void`: Stream mode (feel test, user 2026-12-17): no breaks; enemies stream in all the time, the level rising every stream_level_seconds, surges and rare rests on top. Kept across restarts. Off again, the next break starts. The first break of a run still happens (time to build).
+- `surge_now() -> void`: Stream mode: starts a surge now (after its warning), or brings the next one closer.
+- `skip_break() -> void`: Ends the build break now (the "next wave" key).
+- `set_nests(list: Dictionary[int, float]) -> void`: The nests on the map changed: later waves come from these (the forecast is made again).
+- `report_alive(count: int) -> void`: Latest count of living enemies, from the world's per-tick stats.
+- `alive() -> int`: Living enemies at the last report.
+- `plan_for(number: int) -> WavePlan`: What wave *number* brings (1 = the first wave).
+- `pick_nests(number: int, plan: WavePlan) -> void`: Which nests wave *number* streams out of: 1 early on, later 1 to max_sites (never more than stand). Sets *plan*'s sites (their directions) and site_nests. Seeded like the variants, so the forecast matches the wave while the nests stay the same.
+- `roll_sites(number: int) -> PackedFloat32Array`: Where wave *number* comes from: 1 direction early on, later 1 to max_sites, at least site_spacing_degrees apart. Seeded by run_seed and the wave, like the variants.
+- `roll_variants(number: int, counts: Array[int]) -> Array[EnemyVariant]`: Rolls wave *number*'s variants from its plain *counts* per kind: a kind with many enemies splits in two; each variant may roll an element, a bigger body and affixes (more likely in later waves). A tougher variant comes in fewer (count / HP multiplier). Seeded by run_seed and the wave, so the forecast matches what spawns.
+- `boss_for(number: int, rng: RandomNumberGenerator) -> EnemyVariant`: Wave *number*'s boss, or null when it has none: one huge multipixel every boss_every waves, growing boss_growth px per boss; it may roll an element like the rest.
+- `allowed_variant(variant: EnemyVariant, number: int) -> EnemyVariant`: A copy of *variant* with only what wave *number* allows (user, 2026-12-17: dens follow the waves): a digger or flyer before its wave comes as a plain swarm or multipixel, and elements, bigger bodies and affixes not yet in play are dropped. The Boss flag stays.
+- `growth_after(number: int, early: float, late: float, taper: float) -> float`: How much *number* grows into the next: *early* before the taper starts, then easing toward *late* by *taper* per wave.
+- `mix_for(number: int) -> Array[float]`: Share of each EnemyCatalog kind in wave *number* (sums to 1): later waves bring more multipixels, then diggers, then flyers.
+- `timeout_for(plan: WavePlan) -> float`: How long after its last spawn *plan*'s wave may run before the next break starts: wave_timeout plus timeout_per_enemy for each of its enemies, capped at wave_timeout_max.
+- `set_nest_rates(rates: Dictionary[int, float]) -> void`: Stream mode: the nests' shares of the stream (see nest_rates).
+- `rate_of_nest(slot: int) -> float`: A nest's share of the stream (1 when unknown).
+- `surge_clock() -> float`: How much faster the surge clock runs: as fast as the most stirred nest streams, never slower than normal (user, 2026-12-17: a stirred-up nest brings the next surge early).
+- `surge_nest() -> int`: Where the next surge comes from: the most stirred nest (the first of a tie by slot), -1 without nests.
+- `nest_spawn_rates(stream_rate: float, surge_rate: float) -> Dictionary[int, float]`: Stream mode: enemies per second from each nest this moment (*stream_rate* split by the nests' rates, their mean scaling it, so all nests quiet = quiet_rate x; plus *surge_rate* from the surge's nest). Empty without nests.
+
+## Private methods
+
+`_resume`, `_keep_single_pixel`, `_chance`, `_physics_process`, `_begin_break`, `_begin_wave`, `_begin_level`, `_spawn_bosses`, `_sealed`, `_pour_out`, `_schedule_surge`, `_level_count`, `_stream_tick`, `_announce_remaining`, `_split`
+
+## In scenes and resources
+
+- `game/main.tscn` node `WaveDirector` (Node)
+
+## Uses
+
+[ElementCatalog](ElementCatalog.md), [EnemyCatalog](EnemyCatalog.md), [EnemyVariant](EnemyVariant.md), [FrameCosts](FrameCosts.md), [WavePlan](WavePlan.md)
+
+## Used by
+
+[DenDirector](DenDirector.md), [Main](Main.md)
+
+## Tested by
+
+[ScenarioTest](ScenarioTest.md), [test_dens](test_dens.md), [test_nests](test_nests.md), [test_noise](test_noise.md), [test_progression_sim](test_progression_sim.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md)

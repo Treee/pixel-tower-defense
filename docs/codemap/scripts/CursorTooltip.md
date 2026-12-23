@@ -1,0 +1,41 @@
+# CursorTooltip
+
+`game/ui/hud/cursor_tooltip.gd` · extends `PanelContainer`
+
+A small panel next to the mouse: what a hovered building is doing (no controls), or what placing or relocating right now would cost and why spots are refused. Sits below and right of the cursor, flips to the other side near the screen's edges and never leaves the screen. Hud feeds it; the placement text wins over the hover.
+
+## Properties
+
+- `@onready icon: TextureRect = %Icon`
+- `@onready title_label: Label = %TitleLabel`
+- `@onready status_label: Label = %StatusLabel`
+- `@onready body_label: Label = %BodyLabel`
+
+## Constants
+
+- `OFFSET: Vector2 = Vector2(18, 18)`: Gap between the cursor and the panel, in HUD pixels.
+
+Also: `MARGIN: float = 4.0`
+
+## Methods
+
+- `setup(buildings: Buildings) -> void`
+- `show_hover(slot: int) -> void`
+- `show_placement(preview: Dictionary) -> void`
+- `show_world(text: Dictionary, world_icon: Texture2D) -> void`: Shows *text* (a WorldText dictionary) when no building is hovered and nothing is being placed; an empty one hides it.
+
+## Private methods
+
+`_ready`, `_input`, `_process`, `_show_building`, `_show_placement`, `_show_status`, `_show_body`, `_follow_mouse`
+
+## In scenes and resources
+
+- `game/ui/hud/cursor_tooltip.tscn` node `.` (PanelContainer)
+
+## Uses
+
+[BuildingInfo](BuildingInfo.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [InspectorText](InspectorText.md), [UiIcons](UiIcons.md)
+
+## Used by
+
+[FloatingHud](FloatingHud.md), [Hud](Hud.md)
