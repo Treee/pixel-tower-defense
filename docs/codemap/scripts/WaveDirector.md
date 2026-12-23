@@ -76,7 +76,8 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `@export stream_share: float = 1.0`: Share of a level's plan (its wave's enemy count) that streams in steadily over the level.
 - `@export surge_gap_min: float = 150.0`: Seconds between surges (picked at random in this range).
 - `@export surge_gap_max: float = 270.0`
-- `@export surge_size: float = 2.0`: A surge brings this many times a level's enemy count on top of the stream...
+- `@export surge_size_base: float = 0.5`: A surge brings surge_size() times a level's enemy count on top of the stream: it grows with the run's kills (user, 2026-12-23: square root, no cap), surge_size_base at none plus surge_size_per_root × √kills (0.5x at 0, 1.6x at 500, 2.4x at 1,500, 4x at 5,000)...
+- `@export surge_size_per_root: float = 0.05`
 - `@export surge_seconds: float = 20.0`: ...over this many seconds, announced this long before.
 - `@export surge_warning: float = 20.0`
 - `@export_range(0.0, 1.0) rest_chance: float = 0.08`: Chance per level that a rest follows (rests are rare, user 2026-12-17); no enemies for rest_seconds.
@@ -93,6 +94,7 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `nests: Dictionary[int, float] = {}`: The nests on the map (slot -> direction from the core; see NestDirector): waves come from them while any stand.
 - `stream: bool = false`: Stream mode on (see set_stream).
 - `boss_alive: bool = false`: A wave boss is alive in the world (the owner sets it from GpuWorld.wave_boss_alive): the surge clock waits (surge_held), for at most boss_hold_seconds after its boss level.
+- `kills: int = 0`: Enemies killed this run (the owner adds them, add_kills): surges grow with them.
 - `nest_rates: Dictionary[int, float] = {}`: Stream mode: each nest's share of the stream (slot -> multiplier, NestDirector.rates: noise stirs nests up); nests missing here stream at 1x. The surge comes from _surge_nest.
 
 ## Enums
@@ -109,6 +111,8 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `skip_break() -> void`: Ends the build break now (the "next wave" key).
 - `set_nests(list: Dictionary[int, float]) -> void`: The nests on the map changed: later waves come from these (the forecast is made again).
 - `report_alive(count: int) -> void`: Latest count of living enemies, from the world's per-tick stats.
+- `add_kills(count: int) -> void`: Counts *count* enemies killed (surges grow with the run's kills).
+- `surge_size() -> float`: How many times a level's enemy count a surge announced now brings: surge_size_base plus surge_size_per_root × √kills.
 - `alive() -> int`: Living enemies at the last report.
 - `plan_for(number: int) -> WavePlan`: What wave *number* brings (1 = the first wave).
 - `pick_nests(number: int, plan: WavePlan) -> void`: Which nests wave *number* streams out of: 1 early on, later 1 to max_sites (never more than stand). Sets *plan*'s sites (their directions) and site_nests. Seeded like the variants, so the forecast matches the wave while the nests stay the same.

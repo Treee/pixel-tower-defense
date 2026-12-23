@@ -139,8 +139,11 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 ## Seconds between surges (picked at random in this range).
 @export var surge_gap_min: float = 150.0
 @export var surge_gap_max: float = 270.0
-## A surge brings this many times a level's enemy count on top of the stream...
-@export var surge_size: float = 2.0
+## A surge brings surge_size() times a level's enemy count on top of the stream: it grows with
+## the run's kills (user, 2026-12-23: square root, no cap), surge_size_base at none plus
+## surge_size_per_root × √kills (0.5x at 0, 1.6x at 500, 2.4x at 1,500, 4x at 5,000)...
+@export var surge_size_base: float = 0.5
+@export var surge_size_per_root: float = 0.05
 ## ...over this many seconds, announced this long before.
 @export var surge_seconds: float = 20.0
 @export var surge_warning: float = 20.0
@@ -191,6 +194,10 @@ var stream: bool = false
 ## A wave boss is alive in the world (the owner sets it from GpuWorld.wave_boss_alive): the
 ## surge clock waits (surge_held), for at most boss_hold_seconds after its boss level.
 var boss_alive: bool = false
+## Enemies killed this run (the owner adds them, add_kills): surges grow with them.
+var kills: int = 0
+# The running surge's size, fixed when it was announced.
+var _surge_scale: float = 0.0
 # Seconds the surge clock has waited for a living boss past its boss level.
 var _boss_held_for: float = 0.0
 
@@ -216,6 +223,7 @@ func start(fixed_seed: int = -1) -> void:
 	wave = 0
 	current_plan = null
 	sealed_levels = 0
+	kills = 0
 	if fixed_seed >= 0:
 		run_seed = fixed_seed
 	else:
@@ -287,6 +295,17 @@ func set_nests(list: Dictionary[int, float]) -> void:
 ## Latest count of living enemies, from the world's per-tick stats.
 func report_alive(count: int) -> void:
 	_alive = count
+
+
+## Counts [param count] enemies killed (surges grow with the run's kills).
+func add_kills(count: int) -> void:
+	kills += count
+
+
+## How many times a level's enemy count a surge announced now brings: surge_size_base plus
+## surge_size_per_root × √kills.
+func surge_size() -> float:
+	return surge_size_base + surge_size_per_root * sqrt(float(kills))
 
 
 ## Living enemies at the last report.
@@ -643,9 +662,10 @@ func _pour_out() -> void:
 	_rest_left = 0.0
 	_surge_nest = surge_nest()
 	_surge_warned = true
-	surge_warned.emit(0.0, roundi(_level_count() * surge_size), nests[_surge_nest])
+	_surge_scale = surge_size()
+	surge_warned.emit(0.0, roundi(_level_count() * _surge_scale), nests[_surge_nest])
 	_surge_left = surge_seconds
-	surge_started.emit(roundi(_level_count() * surge_size))
+	surge_started.emit(roundi(_level_count() * _surge_scale))
 	_schedule_surge()
 	_spawn_bosses()
 
@@ -744,14 +764,15 @@ func _stream_tick(delta: float) -> void:
 			_surge_warned = true
 			_surge_nest = surge_nest()
 			var angle: float = nests[_surge_nest] if _surge_nest >= 0 else NAN
-			surge_warned.emit(maxf(_surge_in, 0.0) / surge_clock(), roundi(_level_count() * surge_size), angle)
+			_surge_scale = surge_size()
+			surge_warned.emit(maxf(_surge_in, 0.0) / surge_clock(), roundi(_level_count() * _surge_scale), angle)
 		if _surge_in <= 0.0:
 			_surge_left = surge_seconds
-			surge_started.emit(roundi(_level_count() * surge_size))
+			surge_started.emit(roundi(_level_count() * _surge_scale))
 			_schedule_surge()
 	if _surge_left > 0.0:
 		_surge_left -= delta
-		surge_rate = _level_count() * surge_size / maxf(surge_seconds, 1.0)
+		surge_rate = _level_count() * _surge_scale / maxf(surge_seconds, 1.0)
 	var per_nest: Dictionary[int, float] = nest_spawn_rates(stream_rate, surge_rate)
 	var rate: float = stream_rate + surge_rate
 	if not per_nest.is_empty():

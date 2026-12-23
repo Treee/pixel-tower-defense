@@ -327,7 +327,7 @@ func test_opening_a_pocket_after_a_sealed_level_pours_out_a_surge() -> void:
 	assert_eq(director.sealed_levels, 0)
 	_run_stream(int(director.surge_seconds))
 	var level_count: int = director._level_count()
-	assert_gt(_spawned_total, roundi(level_count * director.surge_size * 0.8), "the surge's enemies came")
+	assert_gt(_spawned_total, roundi(level_count * director.surge_size() * 0.8), "the surge's enemies came")
 
 
 func test_opening_in_the_first_sealed_level_brings_no_surge() -> void:
@@ -389,3 +389,17 @@ func test_a_living_wave_boss_holds_surges_at_most_boss_hold_seconds() -> void:
 	assert_gt(first_surge, 0, "a surge comes though the boss still lives")
 	assert_gt(first_surge, roundi(director.first_break_seconds + director.boss_hold_seconds),
 		"not before the hold ran out")
+
+
+func test_surges_grow_with_the_square_root_of_the_kills() -> void:
+	# User, 2026-12-23: surge size grows with the run's kills, square root, no cap.
+	director.start(7)
+	assert_almost_eq(director.surge_size(), director.surge_size_base, 0.001, "no kills: the base size")
+	director.add_kills(400)
+	var at_400: float = director.surge_size()
+	assert_almost_eq(at_400, director.surge_size_base + director.surge_size_per_root * 20.0, 0.001)
+	director.add_kills(1200) # 1,600 kills: twice the root of 400.
+	assert_almost_eq(director.surge_size() - director.surge_size_base,
+		2.0 * (at_400 - director.surge_size_base), 0.001, "square root of the kills")
+	director.start(7)
+	assert_eq(director.kills, 0, "a new run starts from no kills")

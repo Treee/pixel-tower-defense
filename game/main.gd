@@ -745,6 +745,7 @@ func _on_tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: 
 		run_state.add(ResourceCatalog.ORE, ore, "Core pickup")
 	run_state.damage_core(core_damage)
 	wave_director.report_alive(alive)
+	wave_director.add_kills(kills)
 	wave_director.boss_alive = gpu_world.wave_boss_alive()
 	debug_overlay.set_info(alive, gpu_world.turret_count, gpu_world.world_size, "-", 0)
 
