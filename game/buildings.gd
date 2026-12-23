@@ -437,6 +437,16 @@ func backlog() -> int:
 	return total
 
 
+## Turrets that have wanted ammo for at least [param seconds]: the packets aren't keeping up
+## (stored build power can sit full meanwhile, since the packet rate is the limit).
+func ammo_waiting(seconds: float) -> int:
+	var count: int = 0
+	for slot: int in _ammo_since:
+		if _clock - _ammo_since[slot] >= seconds:
+			count += 1
+	return count
+
+
 ## Built generators linked to the network.
 func generator_count() -> int:
 	return _generators().size()

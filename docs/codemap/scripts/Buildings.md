@@ -85,6 +85,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `packet_rate() -> float`: Packets per second the core and connected generators can send now, together.
 - `shut_down() -> void`: The core has fallen: no more build power, ammo, repairs or shipping; packets on their way are lost.
 - `backlog() -> int`: Build power still missing across every blueprint (ruins included).
+- `ammo_waiting(seconds: float) -> int`: Turrets that have wanted ammo for at least *seconds*: the packets aren't keeping up (stored build power can sit full meanwhile, since the packet rate is the limit).
 - `generator_count() -> int`: Built generators linked to the network.
 - `power_per_packet() -> float`: Build power one packet carries (on average, with the packet size upgrade).
 - `network_stats(limit: int = 8) -> Dictionary`: The network's measured state for the statistics window: built buildings per kind, blueprints, build power and packets per second, the link rate, packets in flight, the three request queues' lengths, the build power still missing and the *limit* busiest links ({from, to (names), load 0-1, rate (packets per second the link takes)}), busiest first.

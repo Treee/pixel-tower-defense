@@ -26,6 +26,8 @@ func before_each() -> void:
 	actions.setup(state, buildings, SIZE)
 	bot.setup(state, buildings, actions, CORE_AT, SIZE, HOLLOW)
 	bot.use_profile(0)  # the behaviour tests are tuned to Balanced
+	bot.profile = bot.profile.duplicate()
+	bot.profile.air_from_wave = 1000  # no home ring: these tests are about fronts (the ring test turns it on)
 	bot.backlog_seconds = INF  # nothing gets built here (Buildings isn't ticking)
 	activity = ActivityMap.new(SIZE, 8.0)
 	bot.activity = activity
@@ -164,6 +166,35 @@ func test_it_waits_for_construction_and_saves_for_a_generator() -> void:
 	assert_string_contains(bot.think(), "Saving")
 	assert_eq(buildings.layout.slots().size(), placed, "nothing new while saving")
 	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), 20, "and no rubble spent on upgrades")
+
+
+func test_turrets_waiting_for_ammo_get_a_generator_though_the_pool_is_full() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	var guns: Array[int] = []
+	for i: int in 6:
+		guns.append(buildings.place(CORE_AT + Vector2(10.0, -15.0 + 6.0 * i), BuildingCatalog.GUN))
+	state.add(ResourceCatalog.RUBBLE, 500, "test")
+	assert_eq(state.amount_of(ResourceCatalog.POWER), state.capacity_of(ResourceCatalog.POWER), "the pool is full")
+	# Half the guns have waited 10 s for ammo: the packets can't keep up.
+	for slot: int in guns.slice(0, 3):
+		buildings._ammo_since[slot] = buildings._clock - 10.0
+	assert_eq(buildings.ammo_waiting(bot.starved_seconds), 3)
+	assert_string_contains(bot.think(), "short of ammo")
+	assert_eq(_count_kind(BuildingCatalog.GENERATOR), 1, "a generator")
+
+
+func test_supply_grows_with_the_turrets_before_any_go_empty() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	var wanted: int = ceili(buildings.packet_rate() / bot.packets_per_turret) + 1
+	for i: int in wanted:
+		buildings.place(CORE_AT + Vector2(-20.0 + 6.0 * (i % 7), -20.0 + 6.0 * floori(i / 7.0)), BuildingCatalog.GUN)
+	state.add(ResourceCatalog.RUBBLE, 500, "test")
+	assert_eq(buildings.ammo_waiting(0.0), 0, "nobody is waiting for ammo")
+	assert_string_contains(bot.think(), "Generator")
 
 
 func test_a_spare_transmitter_moves_instead_of_a_new_one() -> void:
@@ -359,21 +390,26 @@ func test_a_short_bot_builds_its_first_miner_before_more_front_turrets() -> void
 	assert_gt(bot._miners().size(), 0, "a miner even though the front is short")
 
 
-func test_it_rings_the_core_against_flyers_facing_the_nest() -> void:
+func test_it_rings_the_core_on_every_side_against_diggers_and_flyers() -> void:
 	_fight_east()
 	bot.set_visibility(_picture(0.0))
 	bot.set_nests({0: CORE_AT + Vector2(0, -60)})
-	bot.set_wave(5)
+	bot.profile.air_from_wave = BotPlayer.PROFILES[0].air_from_wave
+	bot.set_wave(8)
 	var near_core: int = 0
-	var north: int = 0
-	for slot: int in _think_and_list(40, BuildingCatalog.GUN):
+	var sides: Dictionary[String, int] = {"north": 0, "south": 0, "east": 0, "west": 0}
+	for slot: int in _think_and_list(60, BuildingCatalog.GUN):
 		var at: Vector2 = buildings.layout.position_of(slot)
 		if at.distance_to(CORE_AT) <= bot.air_radius + 8.0:
 			near_core += 1
-			if at.y < CORE_AT.y:
-				north += 1
-	assert_gte(near_core, bot.profile.air_base, "an air ring round the core")
-	assert_gte(north, near_core / 2, "mostly on the nest's side (front turrets share the ring on this small map)")
+			var offset: Vector2 = at - CORE_AT
+			if absf(offset.y) >= absf(offset.x):
+				sides["north" if offset.y < 0.0 else "south"] += 1
+			else:
+				sides["west" if offset.x < 0.0 else "east"] += 1
+	assert_gte(near_core, bot.profile.air_base, "a ring round the core")
+	for side: String in sides:
+		assert_gt(sides[side], 0, "guarded on the %s side (%s)" % [side, sides])
 
 
 func test_an_expedition_heads_out_the_tunnel_toward_the_nest() -> void:

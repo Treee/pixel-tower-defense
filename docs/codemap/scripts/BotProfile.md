@@ -20,8 +20,8 @@ How a BotPlayer plays (user, 2026-12-15): the tuning that makes one bot behave d
 - `@export generators_per_turret: float = 0.2`: Most generators per turret.
 - `@export reserve_rubble: int = 60`: Rubble kept back from economy upgrades and expeditions.
 - `@export upgrades_first: bool = false`: Buys rubble upgrades whenever it can keep the reserve, not only when nothing is left to build.
-- `@export air_from_wave: int = 12`: From this wave on, a ring of turrets round the core for flyers (one wave before WaveDirector.flyer_from_wave).
-- `@export air_base: int = 3`
+- `@export air_from_wave: int = 1`: From this wave on, a ring of turrets round the core (any turret within the ring counts), all round it: the home guard against what the fronts miss, diggers and flyers coming straight, and surges from a side with no front yet. air_base + air_per_wave a wave (2026-12-22: with only the 4 opening guns at home, surface runs lost 91 core HP to a W8 swarm surge and ~5 a digger in W11-W12; 12 supplied Riveters stopped 7 level-11 diggers in a scenario).
+- `@export air_base: int = 4`
 - `@export air_per_wave: float = 1.0`
 - `@export_range(0.0, 1.0) air_pulse_share: float = 0.35`
 - `@export expedition_from_wave: int = 4`: From this wave on it reaches out toward the nearest nest...

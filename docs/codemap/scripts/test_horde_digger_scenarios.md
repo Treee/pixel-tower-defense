@@ -20,6 +20,7 @@ Also: `SPAWN: Vector2 = Vector2(0, -75)`, `RING_OUTER: float = 22.0`, `EAST_SPAW
 - `test_surfacing_diggers_break_out_through_rock() -> void`
 - `test_plain_stacks_walk_round_the_rock() -> void`
 - `test_a_fuller_stack_digs_faster() -> void`
+- `test_a_dozen_riveters_round_the_core_stop_a_w11_digger_group() -> void`
 
 ## Private methods
 

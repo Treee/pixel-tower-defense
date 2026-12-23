@@ -26,6 +26,8 @@ The bot player (user, 2026-12-15): fronts from the activity map, and what it bui
 - `test_it_chains_transmitters_then_packs_turrets_at_the_mouth() -> void`
 - `test_a_drifting_front_reuses_the_transmitters_already_standing() -> void`
 - `test_it_waits_for_construction_and_saves_for_a_generator() -> void`
+- `test_turrets_waiting_for_ammo_get_a_generator_though_the_pool_is_full() -> void`
+- `test_supply_grows_with_the_turrets_before_any_go_empty() -> void`
 - `test_a_spare_transmitter_moves_instead_of_a_new_one() -> void`
 - `test_spare_home_generators_move_out_to_a_far_front() -> void`
 - `test_transmitters_reach_the_drops_without_piling_up() -> void`
@@ -39,7 +41,7 @@ The bot player (user, 2026-12-15): fronts from the activity map, and what it bui
 - `test_it_mines_the_rim_for_ore_away_from_the_front() -> void`
 - `test_off_the_cave_map_a_miner_goes_to_the_nearest_rock() -> void`
 - `test_a_short_bot_builds_its_first_miner_before_more_front_turrets() -> void`
-- `test_it_rings_the_core_against_flyers_facing_the_nest() -> void`
+- `test_it_rings_the_core_on_every_side_against_diggers_and_flyers() -> void`
 - `test_an_expedition_heads_out_the_tunnel_toward_the_nest() -> void`
 - `test_a_full_front_lines_the_tunnel_walls_and_keeps_the_middle_open() -> void`
 - `test_the_expedition_never_grows_from_a_miners_pocket() -> void`

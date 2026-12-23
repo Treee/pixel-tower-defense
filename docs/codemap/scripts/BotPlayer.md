@@ -32,6 +32,9 @@ While on, it draws its fronts in the world and says what it last did (status lab
 - `@export backlog_seconds: float = 20.0`: No new buildings while the blueprints still need more build power than the network makes in this many seconds (only generators, which make more of it).
 - `@export home_generators: int = 3`: Generators kept by the core (air ring, miners); the rest stand at the fronts, so their packets reach the turrets without all squeezing down the core's trunk link.
 - `@export generator_front_distance: float = 40.0`: A front this far from the core or more gets its own generators.
+- `@export_range(0.0, 1.0, 0.05) starved_share: float = 0.2`: Turrets waiting starved_seconds or more for ammo, as a share of all turrets, that count as build power running short (surface run 2026-12-22: the pool sat full at 96/100 while 33 of 51 turrets were empty, so the bot never built a generator).
+- `@export starved_seconds: float = 3.0`
+- `@export packets_per_turret: float = 0.5`: Packets per second (core and generators) kept per turret: a firing turret burns about 0.8 (Riveter, Drill, Charge) to 1.6 (Sprayer), and a surge empties a magazine in ~10 s, so supply has to grow with the turrets before the fight, not after (same run: 63 turrets on 17/s).
 - `@export drop_min_units: float = 10.0`: Units of loose rubble and ore a cell must hold before a transmitter goes out to it.
 - `@export den_margin: float = 6.0`: Kept between a sleeping den's wake radius and the nearest new building (a den woken by accident poured 2,018 enemies onto run 15's base).
 - `@export drop_tries: int = 4`: Piles it tries per think, richest first.

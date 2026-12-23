@@ -140,3 +140,26 @@ func test_a_fuller_stack_digs_faster() -> void:
 		gut.p("%d diggers broke %d stone in 12 s" % [count, broken[-1]])
 		await _restart()
 	assert_clearly_more(broken[1], broken[0], 2.0, "ten times the diggers dig much faster")
+
+
+
+# The bot's home ring (2026-12-22: every surface run lost ~5 core HP a digger in the first digger
+# waves, W11-W12, with only 4 guns at home): a dozen supplied Riveters round the core stop a W11
+# digger group.
+func test_a_dozen_riveters_round_the_core_stop_a_w11_digger_group() -> void:
+	await start_game()
+	_tough_core()
+	var guns: Array[int] = []
+	for i: int in 12:
+		var slot: int = place_built(Vector2.from_angle(TAU * i / 12.0) * (14.0 + 6.0 * (i % 2)), BuildingCatalog.GUN)
+		if slot != BuildingLayout.NO_BUILDING:
+			guns.append(slot)
+	assert_eq(guns.size(), 12, "the ring fits")
+	await run_until(func() -> bool: return buildings.info(guns[guns.size() - 1]).ammo > 0.0, 20.0)
+	spawn_horde_of(_digger(), 7, EAST_SPAWN * 1.2, 11)
+	await run_for(0.5)
+	var gone: bool = await run_until(func() -> bool: return world.debug_horde()["enemies"] == 0, 60.0)
+	gut.p("12 Riveters round the core vs 7 level-11 diggers: %d reached the core, %d killed" % [
+		world.horde_core_total, world.horde_killed_total])
+	assert_true(gone, "the group is dealt with")
+	assert_lte(world.horde_core_total, 1, "hardly any reach the core")

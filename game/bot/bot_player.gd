@@ -66,6 +66,15 @@ signal status_changed(text: String)
 @export var home_generators: int = 3
 ## A front this far from the core or more gets its own generators.
 @export var generator_front_distance: float = 40.0
+## Turrets waiting starved_seconds or more for ammo, as a share of all turrets, that count as
+## build power running short (surface run 2026-12-22: the pool sat full at 96/100 while 33 of
+## 51 turrets were empty, so the bot never built a generator).
+@export_range(0.0, 1.0, 0.05) var starved_share: float = 0.2
+@export var starved_seconds: float = 3.0
+## Packets per second (core and generators) kept per turret: a firing turret burns about 0.8
+## (Riveter, Drill, Charge) to 1.6 (Sprayer), and a surge empties a magazine in ~10 s, so supply
+## has to grow with the turrets before the fight, not after (same run: 63 turrets on 17/s).
+@export var packets_per_turret: float = 0.5
 ## Units of loose rubble and ore a cell must hold before a transmitter goes out to it.
 @export var drop_min_units: float = 10.0
 ## Kept between a sleeping den's wake radius and the nearest new building (a den woken by
@@ -414,14 +423,17 @@ func _build() -> String:
 	var power_share: float = float(_run_state.amount_of(ResourceCatalog.POWER)) / maxf(_run_state.capacity_of(ResourceCatalog.POWER), 1.0)
 	var backlog: int = _buildings.backlog()
 	var swamped: bool = backlog > _buildings.power_rate() * backlog_seconds
-	if (power_share < profile.power_low or swamped) \
+	var starved: bool = (turrets > 0 and _buildings.ammo_waiting(starved_seconds) > turrets * starved_share) \
+		or _buildings.packet_rate() + (_count(BuildingCatalog.GENERATOR) - _buildings.generator_count()) \
+			* _buildings.generator_packet_rate < turrets * packets_per_turret
+	if (power_share < profile.power_low or swamped or starved) \
 			and _count(BuildingCatalog.GENERATOR) < maxi(1, roundi(turrets * profile.generators_per_turret)):
 		var spot: Vector2 = _generator_spot()
 		var at: Vector2 = _place_near(spot, 22.0, BuildingCatalog.GENERATOR, spot)
 		if at == Vector2.INF and spot != _center - _front_dir(0) * 14.0:
 			at = _place_near(_center - _front_dir(0) * 14.0, 22.0, BuildingCatalog.GENERATOR, _center)
 		if at != Vector2.INF:
-			return "Generator (build power low)"
+			return "Generator (turrets short of ammo)" if starved else "Generator (build power low)"
 		if not _run_state.can_afford(_buildings.placement_cost(BuildingCatalog.GENERATOR)):
 			_saving = true
 			return "Saving %d rubble for a generator" % _buildings.placement_cost(BuildingCatalog.GENERATOR)
@@ -548,7 +560,7 @@ func _mine() -> String:
 		_changed()
 		_mark_ahead(to, dir)
 		return "Miner moved out to the %s" % WavePlan.direction_name(dir.angle())
-	if _miners().size() >= mini(profile.max_miners, profile.miners_base + wave / maxi(profile.waves_per_miner, 1)):
+	if _miners().size() >= mini(profile.max_miners, profile.miners_base + floori(float(wave) / maxi(profile.waves_per_miner, 1))):
 		return ""
 	var kind: int = _dig_kind()
 	if not _run_state.can_afford(_buildings.placement_cost(kind)):
@@ -608,7 +620,7 @@ func _mine_rock() -> String:
 		_changed()
 		_mark_rock(slot, next)
 		return "Miner moved to the rock at (%d, %d)" % [next.x, next.y]
-	if _miners().size() >= mini(profile.max_miners, profile.miners_base + wave / maxi(profile.waves_per_miner, 1)):
+	if _miners().size() >= mini(profile.max_miners, profile.miners_base + floori(float(wave) / maxi(profile.waves_per_miner, 1))):
 		return ""
 	var kind: int = _dig_kind()
 	if not _run_state.can_afford(_buildings.placement_cost(kind)):
@@ -915,7 +927,8 @@ func _relay_behind(dir: Vector2, along: float) -> bool:
 	return _chain_along(dir, along)
 
 
-# Turrets round the core for flyers, on the side of the nearest nest (or the first front).
+# Turrets round the core for diggers and flyers (they come straight, from any side): each goes
+# where the ring is thinnest, the side of the nearest nest (or the first front) first on a tie.
 func _air_defense() -> String:
 	if wave < profile.air_from_wave:
 		return ""
@@ -930,10 +943,18 @@ func _air_defense() -> String:
 	if _run_state.is_unlocked(BuildingCatalog.PULSE) and have > 0 \
 			and float(_count_near(_center, air_radius + 8.0, BuildingCatalog.PULSE)) < have * profile.air_pulse_share:
 		kind = BuildingCatalog.PULSE
-	# Spread round the core: the side toward the nest first, the far side last.
-	var around: Vector2 = _center + dir.rotated((have % 5 - 2) * 0.6) * air_radius
-	if _place_near(around, 10.0, kind, around) != Vector2.INF:
-		return "%s for flyers by the core (%d)" % [BuildingCatalog.NAMES[kind], have + 1]
+	# Twelve spots round the core, nearest the nest first; the thinnest one free gets it.
+	var tried: Array[Vector2] = []
+	for i: int in 12:
+		var turn: int = ceili(i / 2.0) * (1 if i % 2 == 1 else -1)
+		tried.append(_center + dir.rotated(turn * TAU / 12.0) * air_radius)
+	var rank: Dictionary[Vector2, int] = {} # Turrets near it, then nest side first (sorting isn't stable).
+	for i: int in tried.size():
+		rank[tried[i]] = _count_turrets_near(tried[i], 7.0) * tried.size() + i
+	tried.sort_custom(func(a: Vector2, b: Vector2) -> bool: return rank[a] < rank[b])
+	for around: Vector2 in tried:
+		if _place_near(around, 6.0, kind, around) != Vector2.INF:
+			return "%s guarding the core (%d)" % [BuildingCatalog.NAMES[kind], have + 1]
 	return ""
 
 

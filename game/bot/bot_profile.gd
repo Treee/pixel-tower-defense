@@ -35,10 +35,13 @@ extends Resource
 @export var upgrades_first: bool = false
 
 @export_group("Air")
-## From this wave on, a ring of turrets round the core for flyers (one wave before
-## WaveDirector.flyer_from_wave).
-@export var air_from_wave: int = 12
-@export var air_base: int = 3
+## From this wave on, a ring of turrets round the core (any turret within the ring counts), all
+## round it: the home guard against what the fronts miss, diggers and flyers coming straight,
+## and surges from a side with no front yet. air_base + air_per_wave a wave (2026-12-22: with
+## only the 4 opening guns at home, surface runs lost 91 core HP to a W8 swarm surge and ~5 a
+## digger in W11-W12; 12 supplied Riveters stopped 7 level-11 diggers in a scenario).
+@export var air_from_wave: int = 1
+@export var air_base: int = 4
 @export var air_per_wave: float = 1.0
 @export_range(0.0, 1.0) var air_pulse_share: float = 0.35
 
