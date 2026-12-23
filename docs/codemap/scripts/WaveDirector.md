@@ -61,6 +61,7 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `@export big_boss_growth: int = 2`
 - `@export boss_speed: float = 4.0`: Pixels per second (user, 2026-12-22: slow bosses down, so the turrets along their path get longer at them; a 7 px boss walked ~10.5 px/s by its size). Size no longer sets their speed.
 - `@export big_boss_speed: float = 3.0`
+- `@export boss_hold_seconds: float = 60.0`: Stream mode: how long past its boss level a living wave boss still holds the surge clock (user, 2026-12-23: a stuck boss held surges for good).
 - `@export boss_essence: int = 5`: Essence a wave boss spills as shards when it dies (user, 2026-12-22: bosses give essence; Core repair's first level costs 5): a medium boss boss_essence plus boss_essence_growth for each medium boss before it, a big boss big_boss_essence.
 - `@export boss_essence_growth: int = 1`
 - `@export big_boss_essence: int = 20`
@@ -91,7 +92,7 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `run_seed: int = 0`: Seeds every wave's variant rolls, so a plan is the same each time it is made.
 - `nests: Dictionary[int, float] = {}`: The nests on the map (slot -> direction from the core; see NestDirector): waves come from them while any stand.
 - `stream: bool = false`: Stream mode on (see set_stream).
-- `boss_alive: bool = false`: A wave boss is alive in the world (the owner sets it from GpuWorld.wave_boss_alive): the surge clock waits (surge_held).
+- `boss_alive: bool = false`: A wave boss is alive in the world (the owner sets it from GpuWorld.wave_boss_alive): the surge clock waits (surge_held), for at most boss_hold_seconds after its boss level.
 - `nest_rates: Dictionary[int, float] = {}`: Stream mode: each nest's share of the stream (slot -> multiplier, NestDirector.rates: noise stirs nests up); nests missing here stream at 1x. The surge comes from _surge_nest.
 
 ## Enums
@@ -121,7 +122,7 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `growth_after(number: int, early: float, late: float, taper: float) -> float`: How much *number* grows into the next: *early* before the taper starts, then easing toward *late* by *taper* per wave.
 - `mix_for(number: int) -> Array[float]`: Share of each EnemyCatalog kind in wave *number* (sums to 1): later waves bring more multipixels, then diggers, then flyers.
 - `timeout_for(plan: WavePlan) -> float`: How long after its last spawn *plan*'s wave may run before the next break starts: wave_timeout plus timeout_per_enemy for each of its enemies, capped at wave_timeout_max.
-- `surge_held() -> bool`: Stream mode: whether the surge clock waits (user, 2026-12-22: no surges on a boss wave). It waits through a boss level, and near the end of the level before one, so a surge (its warning and its run) never reaches into a boss level, and for as long as a wave boss is alive (boss_alive, 2026-12-23: a slow boss is still walking when its level ends). A surge already announced still comes.
+- `surge_held() -> bool`: Stream mode: whether the surge clock waits (user, 2026-12-22: no surges on a boss wave). It waits through a boss level, and near the end of the level before one, so a surge (its warning and its run) never reaches into a boss level, and for as long as a wave boss is alive (boss_alive, 2026-12-23: a slow boss is still walking when its level ends), at most boss_hold_seconds past its level. A surge already announced still comes.
 - `set_nest_rates(rates: Dictionary[int, float]) -> void`: Stream mode: the nests' shares of the stream (see nest_rates).
 - `rate_of_nest(slot: int) -> float`: A nest's share of the stream (1 when unknown).
 - `surge_clock() -> float`: How much faster the surge clock runs: as fast as the most stirred nest streams, never slower than normal (user, 2026-12-17: a stirred-up nest brings the next surge early).

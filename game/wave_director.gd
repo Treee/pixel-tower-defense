@@ -105,6 +105,9 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 ## longer at them; a 7 px boss walked ~10.5 px/s by its size). Size no longer sets their speed.
 @export var boss_speed: float = 4.0
 @export var big_boss_speed: float = 3.0
+## Stream mode: how long past its boss level a living wave boss still holds the surge clock
+## (user, 2026-12-23: a stuck boss held surges for good).
+@export var boss_hold_seconds: float = 60.0
 ## Essence a wave boss spills as shards when it dies (user, 2026-12-22: bosses give essence;
 ## Core repair's first level costs 5): a medium boss boss_essence plus boss_essence_growth for
 ## each medium boss before it, a big boss big_boss_essence.
@@ -186,8 +189,10 @@ var nests: Dictionary[int, float] = {}
 ## Stream mode on (see set_stream).
 var stream: bool = false
 ## A wave boss is alive in the world (the owner sets it from GpuWorld.wave_boss_alive): the
-## surge clock waits (surge_held).
+## surge clock waits (surge_held), for at most boss_hold_seconds after its boss level.
 var boss_alive: bool = false
+# Seconds the surge clock has waited for a living boss past its boss level.
+var _boss_held_for: float = 0.0
 
 # Stream mode: seconds left in this level, until the next surge (its warning included), of
 # the surge running and of a rest; spawns owed; cumulative variant weights of the level's plan
@@ -648,10 +653,10 @@ func _pour_out() -> void:
 ## Stream mode: whether the surge clock waits (user, 2026-12-22: no surges on a boss wave). It
 ## waits through a boss level, and near the end of the level before one, so a surge (its warning
 ## and its run) never reaches into a boss level, and for as long as a wave boss is alive
-## (boss_alive, 2026-12-23: a slow boss is still walking when its level ends). A surge already
-## announced still comes.
+## (boss_alive, 2026-12-23: a slow boss is still walking when its level ends), at most
+## boss_hold_seconds past its level. A surge already announced still comes.
 func surge_held() -> bool:
-	if boss_alive or is_boss_wave(wave):
+	if is_boss_wave(wave) or (boss_alive and _boss_held_for < boss_hold_seconds):
 		return true
 	return is_boss_wave(wave + 1) and _level_left < surge_warning + surge_seconds
 
@@ -732,6 +737,7 @@ func _stream_tick(delta: float) -> void:
 	else:
 		stream_rate = _level_count() * stream_share / maxf(stream_level_seconds, 1.0)
 		_surge_in -= delta * surge_clock()
+		_boss_held_for = _boss_held_for + delta if boss_alive and not is_boss_wave(wave) else 0.0
 		if not _surge_warned and surge_held():
 			_surge_in = maxf(_surge_in, surge_warning * surge_clock() + 0.01) # Waits just short of its warning.
 		if not _surge_warned and _surge_in <= surge_warning * surge_clock():

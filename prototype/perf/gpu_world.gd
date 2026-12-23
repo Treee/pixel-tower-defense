@@ -144,13 +144,16 @@ const BULLET_SLOTS: int = 65536
 const BULLET_BYTES: int = 32
 ## The enemy variant table's spawnable slots (VARIANT_SLOTS in common.glslinc): two waves'
 ## worth (WAVE_SLOTS), then the dens' hordes, DEN_GROUPS groups of DEN_GROUP_SIZE variants,
-## then one boss slot per den (DEN_BOSS_BASE + den index).
-const VARIANT_SLOTS: int = 48
+## then one boss slot per den (DEN_BOSS_BASE + den index), then WAVE_BOSS_SLOTS slots the waves'
+## bosses take in turn (WAVE_BOSS_BASE: a slow boss outlives its wave's half of the table).
+const VARIANT_SLOTS: int = 52
 const WAVE_SLOTS: int = 20
 const DEN_GROUPS: int = 4
 const DEN_GROUP_SIZE: int = 3
 const DEN_BOSS_BASE: int = WAVE_SLOTS + DEN_GROUPS * DEN_GROUP_SIZE
 const VARIANTS_PER_WAVE: int = 10
+const WAVE_BOSS_BASE: int = DEN_BOSS_BASE + DEN_SLOTS
+const WAVE_BOSS_SLOTS: int = 4
 ## Bytes before the first variant record: the spawn count per slot (a multiple of 16).
 const VARIANT_HEADER: int = VARIANT_SLOTS * 4
 const VARIANT_BYTES: int = 64
@@ -457,6 +460,10 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _pending_spawns: PackedInt32Array = _no_spawns()
 # The table half the current wave's variants live in (see set_variants).
 var _variant_base: int = 0
+# The current wave's variant slots, by its plan's index (its boss in a wave boss slot), and the
+# wave boss slot the next boss takes.
+var _wave_slots: PackedInt32Array = PackedInt32Array()
+var _next_wave_boss: int = 0
 # Variant table slots to upload on the next tick.
 var _variant_uploads: Dictionary[int, PackedByteArray] = {}
 # What each spawnable slot holds, for the enemy card: slot -> [EnemyVariant, hp_scale].
@@ -1103,7 +1110,7 @@ func mark(cells: Rect2i, on: bool) -> void:
 ## wave's site nests (or [member spawn_at] in SpawnMode.POINT).
 func queue_spawns(counts: Array[int]) -> void:
 	for index: int in mini(counts.size(), VARIANTS_PER_WAVE):
-		var slot: int = _variant_base + index
+		var slot: int = _wave_slots[index] if index < _wave_slots.size() else _variant_base + index
 		if counts[index] > 0 and _slot_goes_to_horde(slot) \
 				and _spawn_wave_horde(counts[index], HordeLayer.kind_for(_slot_variants[slot][0])):
 			continue
@@ -1112,15 +1119,22 @@ func queue_spawns(counts: Array[int]) -> void:
 
 ## Loads a wave's enemy variants into the table: [param counts] in queue_spawns then index
 ## these. Waves alternate between the table's two halves, so stragglers of the last wave keep
-## their own variant.
+## their own variant; a wave's boss takes the next of the WAVE_BOSS_SLOTS boss slots instead,
+## so a slow boss still walking two waves later keeps its record (2026-12-23).
 func set_variants(variants: Array[EnemyVariant], hp_scale: float, wave: int) -> void:
 	_variant_base = (wave % 2) * VARIANTS_PER_WAVE
 	spawn_mode = SpawnMode.SITES
 	hazard_scale = sqrt(hp_scale) # Like bites: tougher waves burn harder.
 	_route_seed = (world_seed * 7919 + wave * 104729) % 1000003 # New alternate routes each wave.
-	for index: int in mini(variants.size(), VARIANTS_PER_WAVE):
-		_variant_uploads[_variant_base + index] = _variant_bytes(variants[index], hp_scale)
-		_slot_variants[_variant_base + index] = [variants[index], hp_scale]
+	_wave_slots.resize(mini(variants.size(), VARIANTS_PER_WAVE))
+	for index: int in _wave_slots.size():
+		var slot: int = _variant_base + index
+		if variants[index].has(EnemyVariant.BOSS) and not variants[index].from_den:
+			slot = WAVE_BOSS_BASE + _next_wave_boss
+			_next_wave_boss = (_next_wave_boss + 1) % WAVE_BOSS_SLOTS
+		_wave_slots[index] = slot
+		_variant_uploads[slot] = _variant_bytes(variants[index], hp_scale)
+		_slot_variants[slot] = [variants[index], hp_scale]
 	# Each horde kind is the wave's Swarm of that element (named by its level in the hover), or one
 	# made at the wave's level when the wave has none (a den's horde may still bring it).
 	var level: int = 1
@@ -2416,7 +2430,8 @@ func _set_boss_slots(slots: int) -> void:
 
 ## Whether a wave's boss (a boss in the wave slots, not a den's) is alive at the last readback.
 func wave_boss_alive() -> bool:
-	return boss_slots & ((1 << WAVE_SLOTS) - 1) != 0
+	var wave_bosses: int = ((1 << WAVE_BOSS_SLOTS) - 1) << WAVE_BOSS_BASE
+	return boss_slots & (((1 << WAVE_SLOTS) - 1) | wave_bosses) != 0
 
 
 # Main thread: a tick's counters; "alive" counts the horde's enemies too (the wave director

@@ -194,7 +194,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `_on_essence_collected`, test_pickup_scenarios.test_overlapping_transmitters_never_count_a_drop_twice → `(lambda)`
 - **boss_ended**
   - emitted in: GpuWorld._on_stats_read
-  - connected in: Main._ready → `_on_boss_ended`, test_boss_scenarios.test_a_boss_reaching_the_core_reports_its_hp_left → `_on_boss_ended`, test_boss_scenarios.test_a_killed_boss_reports_a_kill → `_on_boss_ended`
+  - connected in: Main._ready → `_on_boss_ended`, test_boss_scenarios.test_a_boss_reaching_the_core_reports_its_hp_left → `_on_boss_ended`, test_boss_scenarios.test_a_killed_boss_reports_a_kill → `_on_boss_ended`, test_boss_scenarios.test_a_slow_boss_keeps_its_record_when_later_waves_load → `_on_boss_ended`
 - **probe_read**
   - emitted in: GpuWorld._on_probe_read
   - connected in: Main._ready → `_on_probe_read`, ScenarioTest.follow_enemy → `look`, ScenarioTest.start_game → `_on_probe_read`

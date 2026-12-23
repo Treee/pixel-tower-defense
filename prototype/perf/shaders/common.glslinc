@@ -263,7 +263,7 @@ struct Bullet {
 // Enemy variants (GpuWorld.set_variants, from EnemyVariant): the spawnable slots are two waves'
 // worth (0-19), the dens' hordes (20-31) and a boss per den (32-47). Each agent stores its
 // slot; everything about its body comes from here. Kept in step with GpuWorld.VARIANT_SLOTS.
-#define VARIANT_SLOTS 48u
+#define VARIANT_SLOTS 52u
 // Enemy buildings (user, 2026-12-15): the first STRUCTURE_SLOTS agents are reserved for nests
 // (0-7) and dens (8-23) when the agents push says so; structure i's record sits after the
 // spawnable slots, at VARIANT_SLOTS + i. Kept in step with GpuWorld.STRUCTURE_SLOTS.

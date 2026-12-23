@@ -367,25 +367,25 @@ func test_no_surge_runs_during_a_boss_level() -> void:
 	assert_eq(surging_in_boss_level, 0, "no surge second falls in a boss level")
 
 
-func test_no_surge_starts_while_a_wave_boss_lives() -> void:
-	# 2026-12-23: a slow boss is still walking when its level ends; the surge waits for it.
+func test_a_living_wave_boss_holds_surges_at_most_boss_hold_seconds() -> void:
+	# 2026-12-23: a slow boss is still walking when its level ends, so the surge waits for it, but
+	# only boss_hold_seconds (user: a stuck boss held surges for good).
 	director.boss_every = 0
 	director.surge_gap_min = 30.0
 	director.surge_gap_max = 30.0
+	director.boss_hold_seconds = 120.0
 	director.start(7)
 	director.stream = true
 	var nests: Dictionary[int, float] = {3: 1.0}
 	director.set_nests(nests)
 	director.boss_alive = true
-	var surges: int = 0
-	for second: int in int(director.first_break_seconds + director.stream_level_seconds * 4):
+	var first_surge: int = -1
+	var seconds: int = int(director.first_break_seconds + director.stream_level_seconds * 6)
+	for second: int in seconds:
 		director._physics_process(1.0)
-		if director._surge_left > 0.0:
-			surges += 1
-	assert_eq(surges, 0, "no surge while the boss lives")
-	director.boss_alive = false
-	for second: int in 120:
-		director._physics_process(1.0)
-		if director._surge_left > 0.0:
-			surges += 1
-	assert_gt(surges, 0, "surges come again once it is gone")
+		if first_surge < 0 and director._surge_left > 0.0:
+			first_surge = second
+	gut.p("first surge at %d s (break %d s)" % [first_surge, roundi(director.first_break_seconds)])
+	assert_gt(first_surge, 0, "a surge comes though the boss still lives")
+	assert_gt(first_surge, roundi(director.first_break_seconds + director.boss_hold_seconds),
+		"not before the hold ran out")

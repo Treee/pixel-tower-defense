@@ -36,6 +36,33 @@ func test_a_boss_reaching_the_core_reports_its_hp_left() -> void:
 	assert_false(world.wave_boss_alive(), "no living boss after it")
 
 
+func test_a_slow_boss_keeps_its_record_when_later_waves_load() -> void:
+	# 2026-12-23: waves alternate halves of the variant table; the W10 boss, still walking when
+	# W12 loaded into its half, turned into an ordinary W12 enemy. Bosses now have own slots.
+	_ends.clear() # GUT keeps one instance for the whole file.
+	await start_game()
+	world.boss_ended.connect(_on_boss_ended)
+	var boss: EnemyVariant = _plain_boss()
+	var wave_ten: Array[EnemyVariant] = [boss]
+	world.set_variants(wave_ten, 1.0, 10)
+	world.spawn_mode = GpuWorld.SpawnMode.POINT
+	world.spawn_at = core_at + Vector2(30.0, 0.0)
+	var one: Array[int] = [1]
+	world.queue_spawns(one)
+	var seen: bool = await run_until(func() -> bool: return world.wave_boss_alive(), 5.0)
+	assert_true(seen, "the boss walks")
+	var filler: Array[EnemyVariant] = [enemy(EnemyCatalog.SWARM), enemy(EnemyCatalog.SWARM), enemy(EnemyCatalog.SWARM)]
+	world.set_variants(filler, 1.0, 11)
+	world.set_variants(filler, 1.0, 12) # Loads into W10's half of the table.
+	var ended: bool = await run_until(func() -> bool: return not _ends.is_empty(), 30.0)
+	assert_true(ended, "its end was still reported as a boss's")
+	if not ended:
+		return
+	gut.p("end %s, max HP %d" % [_ends[0], roundi(boss.fixed_hp)])
+	assert_eq(world.variant_in_slot(_ends[0]["slot"]), boss, "still the W10 boss")
+	assert_almost_eq(float(_ends[0]["hp"]), boss.fixed_hp, boss.fixed_hp * 0.05, "with its own HP")
+
+
 func test_a_killed_boss_reports_a_kill() -> void:
 	_ends.clear() # GUT keeps one instance for the whole file.
 	await start_game()

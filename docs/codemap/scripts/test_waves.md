@@ -39,7 +39,7 @@ WaveDirector's plans (the forecast), WavePlan totals and the per-wave WaveLog.
 - `test_opening_a_pocket_after_a_sealed_level_pours_out_a_surge() -> void`
 - `test_opening_in_the_first_sealed_level_brings_no_surge() -> void`
 - `test_no_surge_runs_during_a_boss_level() -> void`
-- `test_no_surge_starts_while_a_wave_boss_lives() -> void`
+- `test_a_living_wave_boss_holds_surges_at_most_boss_hold_seconds() -> void`
 
 ## Private methods
 
