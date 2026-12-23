@@ -154,18 +154,20 @@ func _darken(slots: Array[int], seconds: float) -> void:
 	buildings.set_dark(dark)
 
 
-func test_a_dark_transmitter_cuts_its_branch_unless_another_route_is_left() -> void:
+# Power field (user, 2026-12-23): no chain home, so dark transmitters between the core and a
+# far one change nothing there; only a dark relay reaching the gun matters.
+func test_a_dark_transmitter_turns_off_only_what_no_other_relay_reaches() -> void:
 	var upper: int = _built(Vector2(16, -8), BuildingCatalog.TRANSMITTER)
 	var lower: int = _built(Vector2(16, 8), BuildingCatalog.TRANSMITTER)
-	_built(Vector2(36, 0), BuildingCatalog.TRANSMITTER)
+	var far: int = _built(Vector2(36, 0), BuildingCatalog.TRANSMITTER)
 	var gun: int = _empty_gun(Vector2(52, 0))
-	_darken([upper], 10.0)
-	_run(1.0)
-	assert_gt(buildings._ammo[gun], 0.0, "power goes round the dark transmitter by the other one")
-	buildings._ammo[gun] = 0.0
 	_darken([upper, lower], 10.0)
 	_run(1.0)
-	assert_eq(buildings._ammo[gun], 0.0, "both dark: the branch is cut")
+	assert_gt(buildings._ammo[gun], 0.0, "the far transmitter powers it on its own")
+	buildings._ammo[gun] = 0.0
+	_darken([upper, lower, far], 10.0)
+	_run(1.0)
+	assert_eq(buildings._ammo[gun], 0.0, "its only relay dark: no power")
 	assert_false(buildings.has_power(gun))
 
 
@@ -196,12 +198,14 @@ func test_stores_go_home_at_once_with_power_and_wait_without() -> void:
 	assert_eq(buildings._store[relay], Vector2(8.0, 0.0), "dark: it keeps what it holds")
 
 
-func test_flow_is_shown_along_the_tree() -> void:
+func test_flow_is_shown_from_the_relay_to_what_it_feeds() -> void:
 	var relay: int = _built(Vector2(20, 0), BuildingCatalog.TRANSMITTER)
-	_empty_gun(Vector2(44, 0))
+	var gun: int = _empty_gun(Vector2(44, 0))
 	_run(1.0)
+	var line: Vector4 = Buildings._link_key(buildings.layout.position_of(relay), buildings.layout.position_of(gun))
+	assert_gt(buildings._flow.get(line, 0.0), 0.0, "the gun's refill is drawn from its relay")
 	var trunk: Vector4 = Buildings._link_key(CORE_AT, buildings.layout.position_of(relay))
-	assert_gt(buildings._flow.get(trunk, 0.0), 0.0, "the gun's refill flows out along the core's link")
+	assert_eq(buildings._flow.get(trunk, 0.0), 0.0, "nothing is drawn back to the core")
 	var busiest: Array = buildings.network_stats()["busiest"]
 	assert_false(busiest.is_empty())
 

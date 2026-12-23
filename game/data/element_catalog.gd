@@ -55,7 +55,7 @@ const DESCRIPTIONS: Array[String] = [
 	"",
 	"Resists mortar blasts, immune to fire; weak to railguns. Bursts into burning ground when it dies, which burns buildings",
 	"Resists gun hits; weak to mortar blasts and fire. Chills buildings it comes close to: their turrets fire at half rate",
-	"Resists pulses; weak to gun hits. Sets off an EMP when it dies: buildings near it go dark for 1.5 s (no firing, gathering or relaying, so a transmitter cuts its branch), then shrug off EMPs for 5 s",
+	"Resists pulses; weak to gun hits. Sets off an EMP when it dies: buildings near it go dark for 1.5 s (no firing, gathering or powering: what only a dark transmitter reaches loses power), then shrug off EMPs for 5 s",
 	"Resists railguns; weak to pulses. Digs through rock; leaves acid when it dies, which eats stone and walls and corrodes buildings",
 ]
 

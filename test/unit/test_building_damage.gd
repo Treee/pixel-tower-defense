@@ -132,13 +132,13 @@ func _dark(slot: int, seconds: float) -> PackedFloat32Array:
 	return dark
 
 
-func test_an_emp_cuts_a_transmitters_branch_until_it_wears_off() -> void:
+func test_an_emp_turns_off_a_transmitters_reach_until_it_wears_off() -> void:
 	var slot: int = _built(Vector2(84, 64), BuildingCatalog.TRANSMITTER)
 	var gun: int = _built(Vector2(104, 64), BuildingCatalog.GUN) # Only the transmitter reaches it.
 	assert_true(_buildings.has_power(gun), "a working transmitter passes power on")
 	_buildings.set_dark(_dark(slot, 3.0))
 	assert_true(_buildings.is_dark(slot))
-	assert_false(_buildings.has_power(gun), "the branch behind a dark transmitter has no power")
+	assert_false(_buildings.has_power(gun), "what only a dark transmitter reaches has no power")
 	assert_eq(_buildings.problem_of(gun), Buildings.Problem.DISCONNECTED)
 	assert_string_contains(_buildings.info(slot).status(), "Dark (EMP)")
 	_buildings._clock += 3.1

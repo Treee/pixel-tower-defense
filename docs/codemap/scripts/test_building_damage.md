@@ -18,7 +18,7 @@ Enemies wearing buildings down: repairs by build power, wrecked buildings becomi
 - `test_an_unpaid_ruin_waits_for_rubble() -> void`
 - `test_bigger_and_later_enemies_bite_harder() -> void`
 - `test_the_gpu_variant_carries_its_element_and_waves_scale_hazards() -> void`
-- `test_an_emp_cuts_a_transmitters_branch_until_it_wears_off() -> void`
+- `test_an_emp_turns_off_a_transmitters_reach_until_it_wears_off() -> void`
 - `test_a_dark_generator_stops_sending() -> void`
 
 ## Private methods

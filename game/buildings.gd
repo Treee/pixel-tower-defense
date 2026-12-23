@@ -116,7 +116,6 @@ const RUBBLE_COLOR: Color = Color(0.8, 0.6, 0.4)
 const ORE_COLOR: Color = Color(0.95, 0.55, 0.3)
 const LEVEL_COLOR: Color = Color(1.0, 1.0, 0.85)
 const RUIN_COLOR: Color = Color(1.0, 0.3, 0.2)
-const DARK_LINK_COLOR: Color = Color(0.5, 0.5, 0.6, 0.2)
 ## HP bar colors: healthy, then wrecked.
 const HP_FULL_COLOR: Color = Color(0.4, 1.0, 0.45)
 const HP_LOW_COLOR: Color = Color(1.0, 0.25, 0.15)
@@ -168,8 +167,6 @@ var _unpaid: Dictionary[int, bool] = {}
 # Game clock time until which each building is dark after an electric enemy's EMP (GPU
 # readback): no firing or gathering (GPU), no relaying, building or refilling (here).
 var _dark_until: Dictionary[int, float] = {}
-# Built transmitter position -> its slot (dark links are drawn faint).
-var _relay_at: Dictionary[Vector2, int] = {}
 # Fractional build power made so far.
 var _production_charge: float = 0.0
 # Seconds since the last supply step.
@@ -179,18 +176,10 @@ var _supply_elapsed: float = 0.0
 var _owed_ammo: Dictionary[int, float] = {}
 var _owed_repair: float = 0.0
 var _owed_build: float = 0.0
-# The connected relays (core first, each after its parent), as of _grid_version.
-var _relays: Array[int] = []
 var _grid_version: int = -1
-# The clock time who has power was last worked out at (-1: worked out again when next asked).
-var _powered_at: float = -1.0
-# Work slot -> the connected relays in its reach, as of _grid_version.
+# Building slot -> the relays in its reach, as of _grid_version (network.version).
 var _reach: Dictionary[int, Array] = {}
-# While anything is dark: the relays still joined to the core round the dark ones (through
-# relays in reach of each other).
-var _any_dark: bool = false
-var _powered: Dictionary[int, bool] = {}
-# Link (end nearer the core, far end) -> build power per second flowing out along it, smoothed.
+# Line (relay, the building it feeds) -> build power per second going along it, smoothed.
 var _flow: Dictionary[Vector4, float] = {}
 # Build power per second the last supply step put into ammo, and into repair and construction.
 var _ammo_rate: float = 0.0
@@ -309,8 +298,6 @@ func buy(at: Vector2, kind: int) -> int:
 func place(at: Vector2, kind: int) -> int:
 	var slot: int = layout.add(at, kind, BuildingCatalog.COSTS[kind])
 	_build_since[slot] = _clock
-	# A blueprint leaves the connected relays as they are: no full rebuild (they cost ~6 ms at
-	# 220 buildings, and placing a row of 200 was a 335 ms frame; 2026-12-23).
 	var cost_start: int = Time.get_ticks_usec()
 	network.add_building(layout, slot)
 	FrameCosts.add(&"network", cost_start)
@@ -339,19 +326,15 @@ func sell(slot: int) -> int:
 	if not layout.has(slot):
 		return 0
 	var refund: int = refund_of(slot)
-	var was_relay: bool = network.is_relay(slot)
 	if layout.is_built(slot):
 		building_removed.emit(slot)
+	var cost_start: int = Time.get_ticks_usec()
+	network.remove_building(slot)
+	FrameCosts.add(&"network", cost_start)
 	layout.remove(slot)
 	for record: Dictionary in [_build_since, _build_carry, _ammo, _ammo_since, _store, _xp, _paid, _wear,
 			_ruined, _unpaid, _element_shots, _aura_element, _refinery_element, _reach]:
 		record.erase(slot)
-	if was_relay:
-		_rebuild_network() # What hung off it may lose its way home.
-	else:
-		var cost_start: int = Time.get_ticks_usec()
-		network.remove_building(layout, slot)
-		FrameCosts.add(&"network", cost_start)
 	return refund
 
 
@@ -382,9 +365,8 @@ func build_rate_of(relay: int) -> float:
 
 ## The whole grid's build rate now: build_rate_of every relay with power.
 func build_rate() -> float:
-	_refresh_grid()
 	var total: float = 0.0
-	for relay: int in _relays:
+	for relay: int in network.relays():
 		if _relay_powered(relay):
 			total += build_rate_of(relay)
 	return total
@@ -436,13 +418,16 @@ func generator_count() -> int:
 	return _generators().size()
 
 
-## Whether [param slot] gets build power now: it hangs off a relay with a route to the core
-## (round any dark transmitter) and isn't dark itself.
+## Whether [param slot] gets build power now: it isn't dark itself and a relay in its reach
+## isn't either (a built transmitter is in its own reach). Power field: nothing has to lead
+## back to the core (user, 2026-12-23).
 func has_power(slot: int) -> bool:
 	if is_dark(slot):
 		return false
-	var relay: int = network.relay_of(slot)
-	return relay != Network.NONE and _relay_powered(relay)
+	for relay: int in _reach_of(slot):
+		if _relay_powered(relay):
+			return true
+	return false
 
 
 ## The grid's measured state for the statistics window: built buildings per kind, blueprints,
@@ -506,7 +491,7 @@ func problem_of(slot: int) -> int:
 	if is_dark(slot):
 		return Problem.DARK
 	if not has_power(slot):
-		return Problem.DISCONNECTED # Cut off behind a dark transmitter.
+		return Problem.DISCONNECTED # Every relay in reach is dark.
 	if not layout.is_built(slot):
 		return -1
 	var kind: int = layout.kind_of(slot)
@@ -662,7 +647,6 @@ func _core_info() -> BuildingInfo:
 func _relay_info(relay: int, result: BuildingInfo) -> void:
 	result.is_relay = true
 	result.build_rate = build_rate_of(relay) if relay == Network.CORE or has_power(relay) else 0.0
-	_refresh_grid()
 	for slot: int in _build_since:
 		if not _unpaid.has(slot) and _reach_of(slot).has(relay):
 			result.work_count += 1
@@ -785,7 +769,6 @@ func set_dark(seconds: PackedFloat32Array) -> void:
 	for slot: int in seconds.size():
 		if seconds[slot] > 0.0 and layout.has(slot) and layout.is_built(slot):
 			_dark_until[slot] = _clock + seconds[slot]
-	_powered_at = -1.0 # Who has power may have changed.
 
 
 ## True while [param slot] is knocked out by an EMP.
@@ -875,9 +858,8 @@ func _produce(delta: float) -> void:
 # One supply step over the last [param dt] seconds: ammo, then repair, then construction, out of
 # what the pool holds; then the transmitters' stores go home and the shown flow follows.
 func _supply(dt: float) -> void:
-	_refresh_grid()
 	var budget: float = _run_state.amount_of(ResourceCatalog.POWER) - _owed_total()
-	var flow: Dictionary[int, float] = {}
+	var flow: Dictionary[Vector4, float] = {}
 	budget = _refill(dt, budget, flow)
 	_work(dt, budget, flow)
 	_charge_pool()
@@ -887,7 +869,7 @@ func _supply(dt: float) -> void:
 
 # Turrets with power refill their magazines from [param budget] (build power the pool can give),
 # each at the refill rate; returns what is left. Tracks who has run empty.
-func _refill(dt: float, budget: float, flow: Dictionary[int, float]) -> float:
+func _refill(dt: float, budget: float, flow: Dictionary[Vector4, float]) -> float:
 	var most: float = turret_refill_rate() * dt
 	var used: float = 0.0
 	for slot: int in _ammo:
@@ -901,7 +883,7 @@ func _refill(dt: float, budget: float, flow: Dictionary[int, float]) -> float:
 			_ammo[slot] += power * per_power
 			ammo_delivered.emit(slot, power * per_power, 0.0)
 			_owed_ammo[kind] = _owed_ammo.get(kind, 0.0) + power
-			flow[slot] = flow.get(slot, 0.0) + power
+			_add_leg(flow, network.relay_of(slot), slot, power)
 		if _ammo[slot] < 1.0:
 			if not _ammo_since.has(slot):
 				_ammo_since[slot] = _clock
@@ -914,7 +896,7 @@ func _refill(dt: float, budget: float, flow: Dictionary[int, float]) -> float:
 # The relays with power put their build rate for [param dt] seconds into the work in their
 # reach, out of [param budget]: each splits its rate evenly over its repairs, then its
 # transmitter blueprints, then its other blueprints (what a job doesn't need goes to the rest).
-func _work(dt: float, budget: float, flow: Dictionary[int, float]) -> void:
+func _work(dt: float, budget: float, flow: Dictionary[Vector4, float]) -> void:
 	var tiers: Array[Array] = [[], [], []]
 	for slot: int in _wear:
 		if _wear[slot] >= 1.0 and has_power(slot):
@@ -954,7 +936,7 @@ func _work(dt: float, budget: float, flow: Dictionary[int, float]) -> void:
 					left[relay] -= power
 					budget -= power
 					used += power
-					flow[slot] = flow.get(slot, 0.0) + power
+					_add_leg(flow, relay, slot, power)
 					if relay != Network.CORE:
 						_xp[relay] = _xp.get(relay, 0.0) + power
 					if tier == Work.REPAIR:
@@ -1035,72 +1017,28 @@ func _ship_stores() -> void:
 		ammo_delivered.emit(slot, -taken.x, -taken.y)
 
 
-# The connected relays and who has power: every connected relay, unless something is dark;
-# then only the relays still joined to the core through relays in reach of each other, round
-# the dark transmitters. Worked out
-# again when the network or the dark ones change, or the clock moved on (an EMP wore off).
+# Forgets the cached reaches when the relays changed.
 func _refresh_grid() -> void:
-	if _grid_version == network.version and _powered_at == _clock:
-		return
 	if _grid_version != network.version:
 		_grid_version = network.version
-		_relays = network.connected_relays()
 		_reach.clear()
-	_powered_at = _clock
-	_any_dark = false
-	for slot: int in _dark_until:
-		if is_dark(slot):
-			_any_dark = true
-			break
-	_powered.clear()
-	if not _any_dark:
-		return
-	var frontier: Array[int] = [Network.CORE]
-	_powered[Network.CORE] = true
-	var next: int = 0
-	while next < frontier.size():
-		var current: int = frontier[next]
-		next += 1
-		for other: int in network.relays_in_reach(network.position_of(current)):
-			if not _powered.has(other) and not is_dark(other):
-				_powered[other] = true
-				frontier.append(other)
 
 
 func _relay_powered(relay: int) -> bool:
-	_refresh_grid()
-	return not _any_dark or _powered.has(relay)
+	return not is_dark(relay)
 
 
-# The connected relays within reach of [param slot] (cached until the network changes).
+# The relays within reach of [param slot] (cached until the relays change).
 func _reach_of(slot: int) -> Array:
+	_refresh_grid()
 	if not _reach.has(slot):
 		_reach[slot] = network.relays_in_reach(layout.position_of(slot))
 	return _reach[slot]
 
 
-# The shown flow follows what this step handed out ([param flow]: slot -> build power): each
-# link from a relay toward the core carries what everything beyond it took, and each building's
-# own link what it took itself.
-func _update_flow(flow: Dictionary[int, float], dt: float) -> void:
-	var through: Dictionary[int, float] = {} # Relay -> build power taken at or beyond it.
-	var legs: Dictionary[Vector4, float] = {}
-	for slot: int in flow:
-		var relay: int = network.relay_of(slot)
-		if relay == Network.NONE:
-			continue
-		through[relay] = through.get(relay, 0.0) + flow[slot]
-		if relay != slot:
-			var key: Vector4 = _link_key(network.position_of(relay), layout.position_of(slot))
-			legs[key] = legs.get(key, 0.0) + flow[slot]
-	for i: int in range(_relays.size() - 1, 0, -1): # Deepest first: each relay after its parent.
-		var relay: int = _relays[i]
-		var parent: int = network.parent_of(relay)
-		if not through.has(relay) or parent == Network.NONE:
-			continue
-		through[parent] = through.get(parent, 0.0) + through[relay]
-		var key: Vector4 = _link_key(network.position_of(parent), network.position_of(relay))
-		legs[key] = legs.get(key, 0.0) + through[relay]
+# The shown flow follows what this step handed out ([param legs]: line from a relay to the
+# building it fed -> build power).
+func _update_flow(legs: Dictionary[Vector4, float], dt: float) -> void:
 	var blend: float = clampf(dt / maxf(flow_smoothing, 0.001), 0.0, 1.0)
 	for key: Vector4 in legs:
 		if not _flow.has(key):
@@ -1111,6 +1049,15 @@ func _update_flow(flow: Dictionary[int, float], dt: float) -> void:
 			_flow.erase(key)
 		else:
 			_flow[key] = rate
+
+
+# Adds [param power] to the line from [param relay] to [param slot] in [param legs] (nothing for
+# a transmitter feeding itself).
+func _add_leg(legs: Dictionary[Vector4, float], relay: int, slot: int, power: float) -> void:
+	if relay == Network.NONE or relay == slot:
+		return
+	var key: Vector4 = _link_key(network.position_of(relay), layout.position_of(slot))
+	legs[key] = legs.get(key, 0.0) + power
 
 
 static func _link_key(from: Vector2, to: Vector2) -> Vector4:
@@ -1130,15 +1077,10 @@ func _boost() -> float:
 	return overdrive_boost if overdrive else 1.0
 
 
-# Rebuilds the network after buildings changed, and the transmitter lookup that hangs on their
-# positions.
+# Sorts the relays again after transmitters changed (finished, wrecked, moved).
 func _rebuild_network() -> void:
 	var cost_start: int = Time.get_ticks_usec()
 	network.rebuild(layout)
-	_relay_at.clear()
-	for slot: int in layout.slots():
-		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER and layout.is_built(slot):
-			_relay_at[layout.position_of(slot)] = slot
 	FrameCosts.add(&"network", cost_start)
 
 
@@ -1190,20 +1132,16 @@ func _draw() -> void:
 
 
 func _draw_network() -> void:
-	# Links colored by the build power flowing out along them; a link at a dark transmitter is
-	# cut and drawn faint. Busy links glow: soft wide halos first, so the lines stay crisp on top.
-	var links: Array[PackedVector2Array] = network.links()
+	# A line from each relay to what it is feeding now (building, repairing, refilling), colored
+	# by the build power going along it; idle relays draw nothing (power field, 2026-12-23).
+	# Busy lines glow: soft wide halos first, so the lines stay crisp on top.
+	var links: Array[PackedVector2Array] = []
 	var loads: PackedFloat32Array = PackedFloat32Array()
 	var rates: PackedFloat32Array = PackedFloat32Array()
-	for i: int in links.size():
-		var link: PackedVector2Array = links[i]
-		var rate: float = _flow.get(_link_key(link[0], link[1]), 0.0)
-		var reverse: float = _flow.get(_link_key(link[1], link[0]), 0.0)
-		if reverse > rate:
-			links[i] = PackedVector2Array([link[1], link[0]]) # Drawn outward, the way it flows.
-			rate = reverse
-		rates.append(rate)
-		loads.append(-1.0 if _relay_dark(link[0]) or _relay_dark(link[1]) else minf(rate / maxf(flow_full, 0.001), 1.0))
+	for key: Vector4 in _flow:
+		links.append(PackedVector2Array([Vector2(key.x, key.y), Vector2(key.z, key.w)]))
+		rates.append(_flow[key])
+		loads.append(minf(_flow[key] / maxf(flow_full, 0.001), 1.0))
 	# The same day and night: the links are drawn over the lit world, so a night boost piled up
 	# into a haze over a big network (user, 2026-12-22).
 	var glow: float = link_glow * 0.5
@@ -1220,8 +1158,6 @@ func _draw_network() -> void:
 		var busy: float = maxf(loads[i], 0.0)
 		var color: Color = link_load_colors.sample(busy)
 		color.a = lerpf(0.3, 0.9, minf(busy * 4.0, 1.0))
-		if loads[i] < 0.0:
-			color = DARK_LINK_COLOR
 		draw_line(links[i][0], links[i][1], color, 0.25 + 0.15 * busy)
 	_draw_flow_dots(links, rates, loads)
 	for slot: int in _build_since:
@@ -1276,10 +1212,6 @@ func _draw_flow_dots(links: Array[PackedVector2Array], rates: PackedFloat32Array
 		while along < length:
 			draw_rect(Rect2(from.lerp(links[i][1], along / length) - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), POWER_COLOR)
 			along += gap
-
-
-func _relay_dark(point: Vector2) -> bool:
-	return not _dark_until.is_empty() and is_dark(_relay_at.get(point, BuildingLayout.NO_BUILDING))
 
 
 static func _default_load_colors() -> Gradient:

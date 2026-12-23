@@ -19,7 +19,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [Main](scripts/Main.md) | Node2D | 1 | The playable slice. |
 | [MapSetup](scripts/MapSetup.md) | RefCounted | 1 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
-| [Network](scripts/Network.md) | RefCounted | 4 | The power grid's shape (DESIGN.md "Power grid", 2026-12-23): the core and built transmitters are relays. |
+| [Network](scripts/Network.md) | RefCounted | 4 | The power field (DESIGN.md "Power grid", user, 2026-12-23… |
 | [NoiseMap](scripts/NoiseMap.md) | RefCounted | 3 | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player does makes noise (breaking rock and mining loud, shots quiet, construction). |
 | [PlayerActions](scripts/PlayerActions.md) | Node | 3 | Everything a player can change in a run, with the player's rules: build, sell, move, walls, stone marks, upgrades, overdrive and supply order. |
 | [ResourceFlow](scripts/ResourceFlow.md) | RefCounted | 1 | Measures how fast each resource comes in and goes out, per source (RunState's resource_flowed… |
@@ -199,7 +199,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_management](scripts/test_management.md) | GutTest |  | Phase 2 UI… |
 | [test_mark_tool](scripts/test_mark_tool.md) | GutTest |  | Mark tool: which cells a drag covers (the GPU marks the stone and ore in them). |
 | [test_nests](scripts/test_nests.md) | GutTest |  | Nests (user, 2026-12-15): NestDirector's list, growth and rewards; waves streaming out of nests (WaveDirector.pick_nests) and the forecast naming them. |
-| [test_network](scripts/test_network.md) | GutTest |  | Network: relays link within range, buildings hang off connected relays, the tree runs home and add_building / remove_building match a full rebuild. |
+| [test_network](scripts/test_network.md) | GutTest |  | Network, the power field… |
 | [test_noise](scripts/test_noise.md) | GutTest |  | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [test_phase5](scripts/test_phase5.md) | GutTest |  | Phase 5 of the UI: the quickbar's rows and layout, number keys by slot, the pipette, the minimap's mapping, and the statistics tables. |
 | [test_progression_sim](scripts/test_progression_sim.md) | GutTest |  | ProgressionSim: the model that paces the road to a billion kills. |

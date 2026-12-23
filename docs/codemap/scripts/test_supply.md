@@ -26,10 +26,10 @@ The power grid (DESIGN.md "Power grid", 2026-12-23): one pool everything with po
 - `test_more_transmitters_build_faster() -> void`
 - `test_a_relay_splits_its_rate_evenly() -> void`
 - `test_nothing_out_of_reach_is_built_or_refilled() -> void`
-- `test_a_dark_transmitter_cuts_its_branch_unless_another_route_is_left() -> void`
+- `test_a_dark_transmitter_turns_off_only_what_no_other_relay_reaches() -> void`
 - `test_transmitters_level_up_from_building() -> void`
 - `test_stores_go_home_at_once_with_power_and_wait_without() -> void`
-- `test_flow_is_shown_along_the_tree() -> void`
+- `test_flow_is_shown_from_the_relay_to_what_it_feeds() -> void`
 - `test_placing_costs_rubble_and_selling_refunds_it() -> void`
 - `test_placing_is_refused_without_the_rubble() -> void`
 - `test_each_generator_costs_more_and_design_softens_the_rise() -> void`

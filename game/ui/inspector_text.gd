@@ -108,7 +108,7 @@ static func placement(preview: Dictionary) -> Array:
 	if placeable > 0:
 		var prefix: String = "Places %d of %d: " % [placeable, count] if placeable < count else ""
 		lines.append("%s%d rubble (you have %d)" % [prefix, preview["cost"], preview["budget"]])
-		lines.append("Then %d build power, delivered by the network" % preview["power"])
+		lines.append("Then %d build power, put in by the core and transmitters in reach" % preview["power"])
 	else:
 		lines.append("%d rubble each (you have %d)" % [preview.get("price", 0), preview["budget"]])
 	var plain: int = lines.size()

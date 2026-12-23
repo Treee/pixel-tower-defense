@@ -55,7 +55,7 @@ All of the player's buildings and the power grid between them (DESIGN.md "Power 
 - `HP_FULL_COLOR: Color = Color(0.4, 1.0, 0.45)`: HP bar colors: healthy, then wrecked.
 - `AMMO_ALERT_SECONDS: float = 3.0`: A turret counts as out of ammo once it has been empty this long.
 
-Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1.0, 0.45, 0.35)`, `RUBBLE_COLOR: Color = Color(0.8, 0.6, 0.4)`, `ORE_COLOR: Color = Color(0.95, 0.55, 0.3)`, `LEVEL_COLOR: Color = Color(1.0, 1.0, 0.85)`, `RUIN_COLOR: Color = Color(1.0, 0.3, 0.2)`, `DARK_LINK_COLOR: Color = Color(0.5, 0.5, 0.6, 0.2)`, `HP_LOW_COLOR: Color = Color(1.0, 0.25, 0.15)`, `BLUEPRINT_ALPHA: float = 0.45`, `PROBLEM_NAMES: Array[String]`
+Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1.0, 0.45, 0.35)`, `RUBBLE_COLOR: Color = Color(0.8, 0.6, 0.4)`, `ORE_COLOR: Color = Color(0.95, 0.55, 0.3)`, `LEVEL_COLOR: Color = Color(1.0, 1.0, 0.85)`, `RUIN_COLOR: Color = Color(1.0, 0.3, 0.2)`, `HP_LOW_COLOR: Color = Color(1.0, 0.25, 0.15)`, `BLUEPRINT_ALPHA: float = 0.45`, `PROBLEM_NAMES: Array[String]`
 
 ## Enums
 
@@ -88,7 +88,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `ammo_waiting(seconds: float) -> int`: Turrets that have been empty for at least *seconds*: cut off, or the pool ran dry.
 - `build_waiting() -> int`: Blueprints (and paid ruins) waiting for build power.
 - `generator_count() -> int`: Built generators with power.
-- `has_power(slot: int) -> bool`: Whether *slot* gets build power now: it hangs off a relay with a route to the core (round any dark transmitter) and isn't dark itself.
+- `has_power(slot: int) -> bool`: Whether *slot* gets build power now: it isn't dark itself and a relay in its reach isn't either (a built transmitter is in its own reach). Power field: nothing has to lead back to the core (user, 2026-12-23).
 - `network_stats(limit: int = 8) -> Dictionary`: The grid's measured state for the statistics window: built buildings per kind, blueprints, build power made per second, the grid's build rate and how much of it worked, the build power per second going into ammo, what is waiting ([repairs, empty turrets, blueprints]), the build power still missing and the *limit* links with the most flowing out along them ({from, to (names), rate (build power per second)}), busiest first.
 - `problems() -> Array[Dictionary]`: Every building in trouble, at most one problem each (the most urgent): [{slot, kind, at, problem}] with problem a `Problem`. For the exception markers and alerts; a scan of every building, so call it a few times a second at most.
 - `problem_of(slot: int) -> int`: *slot*'s most urgent `Problem`, or -1.
@@ -112,7 +112,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Private methods
 
-`_point_name`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_network`, `_draw_flow_dots`, `_relay_dark`, `_default_load_colors`, `_draw_bar`
+`_point_name`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_add_leg`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_network`, `_draw_flow_dots`, `_default_load_colors`, `_draw_bar`
 
 ## In scenes and resources
 

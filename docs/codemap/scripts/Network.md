@@ -2,15 +2,15 @@
 
 `game/network.gd` · extends `RefCounted`
 
-The power grid's shape (DESIGN.md "Power grid", 2026-12-23): the core and built transmitters are relays. Relays within link range of each other can link; everything that can reach the core that way is connected. Any other building (turret, generator, blueprint) hangs off the nearest connected relay in reach. Links carry no load: they only decide who is connected (and Buildings draws the build power flowing along them).
+The power field (DESIGN.md "Power grid", user, 2026-12-23: power field, no connection rule): the core and every built transmitter are relays, and each powers whatever stands within its link range, wherever it stands. Nothing has to lead back to the core: a building has power when a working relay is in reach. The only rule about distance is placement: a new building goes where a planned relay (the core, or a transmitter built or blueprint) reaches, so a base still creeps outward one transmitter at a time.
 
-The drawn links are the **tree**: each relay's first hop toward the core (fewest hops; parent_of, children), and each other building to its relay; Buildings draws the flow along them. Any two relays in reach of each other are joined though (user, 2026-12-23: no mesh), so power goes round a dark transmitter whenever another relay in reach carries on (relays_in_reach; Buildings walks it). Pure data, so it can be tested. rebuild() redoes everything (a transmitter built, wrecked, sold or moved); add_building / remove_building change only what one placed or sold building touches, since a turret or a blueprint transmitter leaves the connected relays as they are.
+Pure data over a BuildingLayout, so it can be tested. Relays are bucketed by link_range cells so "the relays in reach" looks at the 3x3 cells round a point. rebuild() sorts them again (a transmitter finished, wrecked or moved, a new link range); add_building / remove_building change only what one placed or sold building touches.
 
 ## Properties
 
-- `link_range: float = 24.0`: How far a relay reaches: to other relays, and to the buildings it supplies.
+- `link_range: float = 24.0`: How far a relay reaches: to the buildings it powers, builds and repairs, and to where a new building may go.
 - `core_position: Vector2 = Vector2.ZERO`
-- `version: int = 0`: Goes up by one at every rebuild, so callers can tell their cached views went stale.
+- `version: int = 0`: Goes up by one whenever the relays change, so callers can tell their cached views went stale.
 
 ## Constants
 
@@ -21,27 +21,24 @@ Also: `NONE: int = -1`
 ## Methods
 
 - `_init(core_at: Vector2 = Vector2.ZERO, reach: float = 24.0) -> void`
-- `rebuild(layout: BuildingLayout) -> void`: Recomputes links and connections from *layout*.
-- `add_building(layout: BuildingLayout, slot: int) -> void`: Adds *slot*, just placed in *layout*: any building but a built transmitter (those come in through rebuild). A turret or generator only hangs off its relays; a blueprint transmitter also redoes the planned network, which it may extend.
-- `remove_building(layout: BuildingLayout, slot: int) -> void`: Takes out *slot*, already gone from *layout*: anything but a connected relay (losing one of those needs rebuild).
-- `planned_anchor_at(at: Vector2) -> int`: The planned relay (the core or a transmitter, built or blueprint, that is or will be connected) a new building at *at* would hang off: the nearest one in reach, or NONE.
+- `rebuild(layout: BuildingLayout) -> void`: Sorts every relay of *layout* into its buckets again.
+- `add_building(layout: BuildingLayout, slot: int) -> void`: Adds *slot*, just placed in *layout*: a transmitter becomes a planned relay (and a relay, if built); anything else changes nothing here.
+- `remove_building(slot: int) -> void`: Takes out *slot*. Call it before the layout forgets where the slot stood.
+- `planned_anchor_at(at: Vector2) -> int`: The planned relay a new building at *at* would hang off: the nearest one in reach, or NONE (then nothing may be placed there).
 - `nearest_planned_relay(at: Vector2) -> int`: The nearest planned relay at any distance (to show how far off a building out of reach is).
-- `is_planned_linked(slot: int) -> bool`: Whether *slot* will be connected once every blueprint is built.
-- `is_planned_relay(id: int) -> bool`: Whether *id* is a planned relay (connected, or will be once blueprints are built).
+- `is_planned_linked(slot: int) -> bool`: Whether *slot* will have a relay in reach once every blueprint is built (a built transmitter always has: itself).
+- `is_planned_relay(id: int) -> bool`: Whether *id* is a planned relay: the core or any transmitter, built or blueprint.
 - `position_of(id: int) -> Vector2`: Where relay or building *id* stands (the core for CORE).
-- `is_linked(slot: int) -> bool`
-- `is_relay(id: int) -> bool`: Whether *id* is a connected relay (the core, or a built transmitter linked to it).
-- `relay_of(slot: int) -> int`: The connected relay a building hangs off (a connected transmitter: itself), or NONE.
-- `parent_of(relay: int) -> int`: The next relay toward the core in the tree from connected relay *relay* (NONE for the core).
-- `children(relay: int) -> Array[int]`: What hangs directly off *relay* in the tree: the relays whose first hop home it is and the other buildings linked to it, in slot order.
-- `carries_nothing(relay: int) -> bool`: Whether relay *relay* (built or blueprint) has nothing hanging off it in the planned network: no building or other relay links through it, so moving it cuts nothing off.
-- `connected_relays() -> Array[int]`: The connected relays (the core first), nearest the core first: each relay comes after its parent_of.
-- `relays_in_reach(at: Vector2) -> Array[int]`: The connected relays within link_range of *at* (in no particular order).
-- `links() -> Array[PackedVector2Array]`: Line segments to draw: each connected relay to its next relay toward the core, and each other linked building to its relay.
+- `is_linked(slot: int) -> bool`: Whether *slot* has a relay in reach now (a built transmitter: itself).
+- `is_relay(id: int) -> bool`: Whether *id* is a relay now: the core or a built transmitter.
+- `relay_of(slot: int) -> int`: The relay *slot* hangs off: itself for a built transmitter, else the nearest relay in reach, or NONE.
+- `carries_nothing(relay: int) -> bool`: Whether relay *relay* (built or blueprint) could move without leaving anything out of reach: every other building in its reach has another planned relay in reach too (a built transmitter needs none).
+- `relays() -> Array[int]`: Every relay now: the core first, then the built transmitters.
+- `relays_in_reach(at: Vector2) -> Array[int]`: The relays within link_range of *at* (in no particular order).
 
 ## Private methods
 
-`_rebuild_planned`, `_transmitters`, `_attach`, `_detach`, `_spread`, `_anchors`, `_cell_of`, `_grid_of`, `_order_of`, `_in_reach`, `_nearest_in`, `_nearest`, `_children_of`
+`_is_built_relay`, `_has`, `_cell_of`, `_insert`, `_erase`, `_in_reach`, `_nearest_in`
 
 ## Uses
 
