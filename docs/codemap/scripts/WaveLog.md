@@ -8,8 +8,15 @@ The per-wave tuning readout: what each wave brought and how the run did against 
 
 - `records: Array[Record] = []`
 
+## Constants
+
+- `STARVED_SECONDS: float = 3.0`: A turret counts as starved once it has waited this long for ammo (Buildings.ammo_waiting).
+- `STARVED_SHARE: float = 0.1`: A sample counts as "turrets starving" when more than this share of them are starved.
+- `FULL_LINK: float = 0.9`: A link counts as full at this load (see LinkGate.load).
+
 ## Methods
 
+- `sample_supply(starved: int, turrets: int, power: int, power_cap: int, busiest: float, build_waiting: int) -> void`: Adds one supply sample to the wave being fought (Main takes one a second): *starved* turrets of *turrets* had waited STARVED_SECONDS for ammo, the pool held *power* of *power_cap*, the busiest link ran at *busiest* load (0-1) and *build_waiting* blueprints wanted build power. Ignored between fights.
 - `begin(plan: WavePlan) -> void`: Starts the record for the wave in *plan*.
 - `finish(seconds: float, turrets: int, mix: Array[int] = [], dps: float = 0.0, expected_dps: float = 0.0) -> Record`: Ends the current wave's fight after *seconds*, with *turrets* built (*mix*: built turrets per kind, for the burn measurement; *dps* the base's turret damage per second and *expected_dps* the boss curve's, for the power readout).
 - `add_ammo(kind: int, power: int) -> void`: Counts build power sent as ammo to a turret of *kind*.
@@ -48,10 +55,21 @@ The per-wave tuning readout: what each wave brought and how the run did against 
 - `expected_dps: float = 0.0`
 - `rubble_sources: Dictionary[String, int] = {}`: Rubble earned per flow source (RunState sources: "Salvage", "Core pickup", ...).
 - `bosses: PackedStringArray = PackedStringArray()`: How each boss that ended during this record went ("W10 boss killed", "W15 boss reached the core with 40% HP"), in order.
+- `supply_samples: int = 0`: Supply samples taken during the fight (one a second, see WaveLog.sample_supply): how many, and the sums and counts the supply line averages.
+- `starved_sum: float = 0.0`: Sum and peak of the share of built turrets that had waited STARVED_SECONDS or more for ammo.
+- `starved_peak: float = 0.0`
+- `starved_with_power: int = 0`: Samples with turrets starving (over STARVED_SHARE) while the pool had power to send (delivery is the limit), and while the pool was empty (power is the limit).
+- `starved_without_power: int = 0`
+- `pool_empty: int = 0`: Samples with the build power pool empty, and with it full.
+- `pool_full: int = 0`
+- `busiest_sum: float = 0.0`: Sum of the busiest link's load (0-1), and samples where some link was at FULL_LINK or more.
+- `link_full: int = 0`
+- `build_waiting_sum: int = 0`: Sum of the blueprints waiting for build power.
 
 ### Methods
 
 - `ended() -> bool`
+- `supply_summary() -> String`: The supply line: whether turrets went hungry in the fight, and whether the pool (power) or the packets and links (delivery) held them up. Empty when nothing was sampled.
 - `burn_summary() -> String`: The measurement line: ammo burned per turret kind (total, turrets, per turret), build power made, and where the rubble came from.
 - `summary() -> String`: One line for the overlay and the log.
 

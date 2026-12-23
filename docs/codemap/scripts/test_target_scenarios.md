@@ -6,10 +6,10 @@ Still targets (2026-12-16): enemies that never move (EnemyVariant.still), placed
 
 ## Constants
 
-- `LINE: Array[Vector2]`: A line straight east of the turret, 4 px apart: in the gun's reach (20).
-- `DRILL_LINE: Array[Vector2]`: A line in the Drill's shorter reach (16): 5-14 px from it, 3 px apart.
-- `FIRE_SPOT: Vector2 = Vector2(37, 0)`: A fire multipixel just inside the gun's reach (17 px), with neighbors just outside it (over 20 px) but inside its burning ground (radius 5 for a 2 px body). The burning ground fills about 85% of its disk, so a neighbor or two may stand on a cell that didn't catch.
-- `ROCK_CENTER: Vector2 = Vector2(34, 0)`: A stone disk behind a Drill target at DRILL_LINE[0], on the beam's row (offsets 31-37: 11-17 px from the Drill; its beam fades to nothing at 16 px).
+- `LINE: Array[Vector2]`: A line straight east of the turret, 4 px apart: in the gun's reach (23).
+- `DRILL_LINE: Array[Vector2]`: A line in the Drill's shorter reach (18): 5-14 px from it, 3 px apart.
+- `FIRE_SPOT: Vector2 = Vector2(40, 0)`: A fire multipixel just inside the gun's reach (20 px), with neighbors just outside it (over 23 px) but inside its burning ground (radius 5 for a 2 px body). The burning ground fills about 85% of its disk, so a neighbor or two may stand on a cell that didn't catch. (2026-12-23: 3 px farther out, with the gun's reach 20 -> 23.)
+- `ROCK_CENTER: Vector2 = Vector2(36, 0)`: A stone disk behind a Drill target at DRILL_LINE[0], on the beam's row (offsets 33-39: 13-19 px from the Drill; its beam fades to nothing at 18 px; 2 px farther out since 2026-12-23, with the reach 16 -> 18).
 
 Also: `TURRET_SPOT: Vector2 = Vector2(20, 0)`, `NEIGHBOR_SPOTS: Array[Vector2]`, `ROCK_RADIUS: int = 3`
 

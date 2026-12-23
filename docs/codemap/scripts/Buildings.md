@@ -32,9 +32,9 @@ All of the player's buildings and the supply network between them. Placing a bui
 - `@export store_ship_wait: float = 2.0`: Seconds a transmitter holds a part load before shipping it anyway (full loads go at once).
 - `@export element_reserve_power: float = 2.0`: Element charges a turret in a refinery's aura keeps on hand, in build power's worth of its shots; it is topped up once it falls below half of that.
 - `@export packet_speed: float = 30.0`: How fast packets travel along links, in world pixels per second.
-- `@export link_range: float = 24.0`: Network link range in world pixels (relays to relays, relays to buildings).
+- `@export link_range: float = 28.0`: Network link range in world pixels (relays to relays, relays to buildings). 28 since 2026-12-23 (user: a little more range; was 24).
 - `@export mesh_neighbors: int = 4`: How many of its nearest transmitters in reach each relay links to (the mesh packets choose routes on; 0: a tree, one way to the core). See Network.
-- `@export link_capacity: float = 4.0`: Packets per second one link lets in, per direction (see LinkGate); a packet waits at the relay while its next link is full.
+- `@export link_capacity: float = 6.0`: Packets per second one link lets in, per direction (see LinkGate); a packet waits at the relay while its next link is full. 6 since 2026-12-23 (was 4: one trunk out of the core ran full from W10 while the pool sat full).
 - `@export link_load_colors: Gradient`: Link color by load (packets per second over capacity, 0 to 1): white idle, green healthy, yellow half full, red at 90%, deep red when full. Built in code when left empty.
 - `@export_range(0.0, 1.0, 0.05) link_glow: float = 0.35`: Glow around busy links: halo opacity at full load (idle links don't glow).
 - `@export_range(0.5, 6.0, 0.25) link_glow_width: float = 3.0`: Widest halo, in world pixels, at full load.
@@ -86,6 +86,10 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `shut_down() -> void`: The core has fallen: no more build power, ammo, repairs or shipping; packets on their way are lost.
 - `backlog() -> int`: Build power still missing across every blueprint (ruins included).
 - `ammo_waiting(seconds: float) -> int`: Turrets that have wanted ammo for at least *seconds*: the packets aren't keeping up (stored build power can sit full meanwhile, since the packet rate is the limit).
+- `busiest_link_load() -> float`: How busy the busiest network link has been lately, 0 (idle) to 1 (full); see LinkGate.load.
+- `full_relay_links(threshold: float) -> Array[PackedVector2Array]`: The links between two relays (the core or connected transmitters) that have run at *threshold* load or more lately (either direction), busiest first, each as its two end points. Links to other buildings are left out: only trunks can be doubled by another relay.
+- `full_link_name(link: PackedVector2Array) -> String`: A link's name for the log: its two ends ("Core - Transmitter #4").
+- `build_waiting() -> int`: Blueprints (and paid ruins) waiting for build power.
 - `generator_count() -> int`: Built generators linked to the network.
 - `power_per_packet() -> float`: Build power one packet carries (on average, with the packet size upgrade).
 - `network_stats(limit: int = 8) -> Dictionary`: The network's measured state for the statistics window: built buildings per kind, blueprints, build power and packets per second, the link rate, packets in flight, the three request queues' lengths, the build power still missing and the *limit* busiest links ({from, to (names), load 0-1, rate (packets per second the link takes)}), busiest first.
@@ -111,7 +115,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Private methods
 
-`_update_gate`, `_point_name`, `_info`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_update_ammo_requests`, `_update_repair_requests`, `_pay_ruins`, `_produce`, `_dispatch`, `_send_due`, `_shared_queues`, `_exit_free`, `_serve_queue`, `_serve_from`, `_queues`, `_wants_power`, `_requeue`, `_block_behind`, `_waiting`, `_generators`, `_boost`, `_ship_stores`, `_units_for`, `_wanted_units`, `_use_units`, `_queue_of`, `_wants_ammo`, `_wants_repair`, `_send`, `_launch`, `_step`, `_can_enter`, `_can_leave`, `_enter`, `_relay_dark`, `_credit_relay`, `_rebuild_network`, `_reroute_packets`, `_lose`, `_forget_in_flight`, `_move_packets`, `_by_priority`, `_deliver_power`, `_deliver_repair`, `_deliver_ammo`, `_emit_built`, `_draw`, `_draw_network`, `_default_load_colors`, `_draw_bar`
+`_update_gate`, `_is_relay_point`, `_point_name`, `_info`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_update_ammo_requests`, `_update_repair_requests`, `_pay_ruins`, `_produce`, `_dispatch`, `_send_due`, `_shared_queues`, `_exit_free`, `_serve_queue`, `_serve_from`, `_queues`, `_wants_power`, `_requeue`, `_block_behind`, `_waiting`, `_generators`, `_boost`, `_ship_stores`, `_units_for`, `_wanted_units`, `_use_units`, `_queue_of`, `_wants_ammo`, `_wants_repair`, `_send`, `_launch`, `_step`, `_can_enter`, `_can_leave`, `_enter`, `_relay_dark`, `_credit_relay`, `_rebuild_network`, `_reroute_packets`, `_lose`, `_forget_in_flight`, `_move_packets`, `_by_priority`, `_deliver_power`, `_deliver_repair`, `_deliver_ammo`, `_emit_built`, `_draw`, `_draw_network`, `_default_load_colors`, `_draw_bar`
 
 ## class Packet
 

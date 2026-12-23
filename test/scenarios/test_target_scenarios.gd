@@ -5,18 +5,20 @@ extends ScenarioTest
 ## world probe (follow_enemy), so damage per hit is measured, not guessed from kill counts.
 
 const TURRET_SPOT: Vector2 = Vector2(20, 0)
-## A line straight east of the turret, 4 px apart: in the gun's reach (20).
+## A line straight east of the turret, 4 px apart: in the gun's reach (23).
 const LINE: Array[Vector2] = [Vector2(26, 0), Vector2(30, 0), Vector2(34, 0), Vector2(38, 0)]
-## A line in the Drill's shorter reach (16): 5-14 px from it, 3 px apart.
+## A line in the Drill's shorter reach (18): 5-14 px from it, 3 px apart.
 const DRILL_LINE: Array[Vector2] = [Vector2(25, 0), Vector2(28, 0), Vector2(31, 0), Vector2(34, 0)]
-## A fire multipixel just inside the gun's reach (17 px), with neighbors just outside it (over
-## 20 px) but inside its burning ground (radius 5 for a 2 px body). The burning ground fills
+## A fire multipixel just inside the gun's reach (20 px), with neighbors just outside it (over
+## 23 px) but inside its burning ground (radius 5 for a 2 px body). The burning ground fills
 ## about 85% of its disk, so a neighbor or two may stand on a cell that didn't catch.
-const FIRE_SPOT: Vector2 = Vector2(37, 0)
-const NEIGHBOR_SPOTS: Array[Vector2] = [Vector2(41, 0), Vector2(41, 2), Vector2(41, -2), Vector2(40, 3), Vector2(40, -3)]
-## A stone disk behind a Drill target at DRILL_LINE[0], on the beam's row (offsets 31-37:
-## 11-17 px from the Drill; its beam fades to nothing at 16 px).
-const ROCK_CENTER: Vector2 = Vector2(34, 0)
+## (2026-12-23: 3 px farther out, with the gun's reach 20 -> 23.)
+const FIRE_SPOT: Vector2 = Vector2(40, 0)
+const NEIGHBOR_SPOTS: Array[Vector2] = [Vector2(44, 0), Vector2(44, 2), Vector2(44, -2), Vector2(43, 3), Vector2(43, -3)]
+## A stone disk behind a Drill target at DRILL_LINE[0], on the beam's row (offsets 33-39:
+## 13-19 px from the Drill; its beam fades to nothing at 18 px; 2 px farther out since
+## 2026-12-23, with the reach 16 -> 18).
+const ROCK_CENTER: Vector2 = Vector2(36, 0)
 const ROCK_RADIUS: int = 3
 
 
@@ -60,9 +62,9 @@ func test_a_drill_ramps_up_on_one_target() -> void:
 
 
 func test_a_drill_beam_bores_into_rock_only_within_its_reach() -> void:
-	# A stone disk behind the target, 11-17 px from the Drill. The beam's rock power fades to
-	# nothing at its 16 px reach (RAIL_ROCK_POWER), so pulse after pulse it bores the near face,
-	# but the pixels at 16 and 17 px stay.
+	# A stone disk behind the target, 13-19 px from the Drill. The beam's rock power fades to
+	# nothing at its 18 px reach (RAIL_ROCK_POWER), so pulse after pulse it bores the near face,
+	# but the pixels at 18 and 19 px stay.
 	await start_game()
 	world.paint(Vector2i(core_at + ROCK_CENTER), ROCK_RADIUS, PixelMaterial.STONE)
 	await get_tree().physics_frame
@@ -79,7 +81,7 @@ func test_a_drill_beam_bores_into_rock_only_within_its_reach() -> void:
 		bored += 1 if material != PixelMaterial.STONE else 0
 	gut.p("rock row after the kill: %s (%d bored)" % [ground, bored])
 	assert_ne(ground[0], PixelMaterial.STONE, "the near face was bored")
-	assert_eq(ground[ground.size() - 2], PixelMaterial.STONE, "rock 16 px out still stands")
+	assert_eq(ground[ground.size() - 2], PixelMaterial.STONE, "rock 18 px out still stands")
 	assert_eq(ground[ground.size() - 1], PixelMaterial.STONE, "and so does rock past the reach")
 
 

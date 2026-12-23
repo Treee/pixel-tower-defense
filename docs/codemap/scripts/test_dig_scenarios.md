@@ -17,7 +17,7 @@ Also: `BLOCK_HALF: int = 4`, `GUN_AT: Vector2 = Vector2(14.0, 0.0)`
 - `test_the_charge_digs() -> void`
 - `test_the_emitter_digs() -> void`
 - `test_the_sprayer_digs_a_little() -> void`
-- `test_a_drill_pierces_unmarked_rock_but_only_so_far() -> void`: Railgun penetration (user, 2026-12-18), kept by the Drill: a beam pierces rock by its damage, fading with distance and getting dearer with every pixel bored, so one pulse only goes a little way. Wear stays in the rock, so pulse after pulse the tunnel grows, but never past the beam's full length (16 px). Here a Drill holds a tough enemy standing in front of an unmarked wall 10-33 px away: the beam runs on into the wall.
+- `test_a_drill_pierces_unmarked_rock_but_only_so_far() -> void`: Railgun penetration (user, 2026-12-18), kept by the Drill: a beam pierces rock by its damage, fading with distance and getting dearer with every pixel bored, so one pulse only goes a little way. Wear stays in the rock, so pulse after pulse the tunnel grows, but never past the beam's full length (18 px since 2026-12-23; was 16). Here a Drill holds a tough enemy standing in front of an unmarked wall 10-33 px away: the beam runs on into the wall.
 - `test_a_transmitter_picks_up_rubble_and_ships_it_to_the_core() -> void`
 
 ## Private methods

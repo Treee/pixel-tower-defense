@@ -55,6 +55,14 @@ signal status_changed(text: String)
 ## A front's chain hops a link's reach less this, so the new relay still links if it lands a
 ## little off its spot.
 @export var relay_margin: float = 6.0
+## Trunk relief (user, 2026-12-23): a link between two relays that has run at trunk_full_load
+## or more for trunk_full_seconds (game s) gets a twin transmitter beside its outer end,
+## trunk_twin_offset px to the side, so packets have a second way of the same length (they take
+## the less busy link). At most trunk_twins_max twins beside one relay (one each side).
+@export_range(0.0, 1.0, 0.05) var trunk_full_load: float = 0.9
+@export var trunk_full_seconds: float = 8.0
+@export var trunk_twin_offset: float = 7.0
+@export var trunk_twins_max: int = 2
 ## A building the bot moved stays put at least this long (game s), so fronts that flicker
 ## don't send relays and generators back and forth.
 @export var move_cooldown: float = 60.0
@@ -225,6 +233,8 @@ var _masks: WorldMasks = null
 var _moved_at: Dictionary[int, float] = {}
 # Drop cell middle -> when covering it last failed (see drop_retry).
 var _drop_failed: Dictionary[Vector2, float] = {}
+# Full relay link (its two end points) -> since when it has been full (see trunk_full_seconds).
+var _link_full_since: Dictionary[Vector4, float] = {}
 var _dens: Array[Vector2] = []
 var _den_reach: float = 0.0
 # Set by _build when rubble is being saved for a generator: rubble upgrades wait too.
@@ -420,6 +430,11 @@ func _build() -> String:
 	# had. One it can't afford yet is saved for: rubble spent on more blueprints would only
 	# wait for build power that isn't there.
 	_saving = false
+	# A trunk running full holds up everything behind it, generators included: double it first
+	# (a transmitter is cheap, and transmitter blueprints are built before anything else).
+	var relief: String = _relieve_trunk()
+	if not relief.is_empty():
+		return relief
 	var power_share: float = float(_run_state.amount_of(ResourceCatalog.POWER)) / maxf(_run_state.capacity_of(ResourceCatalog.POWER), 1.0)
 	var backlog: int = _buildings.backlog()
 	var swamped: bool = backlog > _buildings.power_rate() * backlog_seconds
@@ -502,6 +517,46 @@ func _build() -> String:
 		var kind: int = _next_turret_kind()
 		if _place_turret(front, kind):
 			return "Extra %s (rubble to spare)" % BuildingCatalog.NAMES[kind]
+	return ""
+
+
+# Trunk relief: a relay link full for trunk_full_seconds gets a twin transmitter beside its
+# outer end (the one farther from the core), still in reach of the inner end, so the network
+# finds a second way of the same length and packets split over both. Along a chain that is full
+# all the way, the twins grow a parallel trunk, a link at a time. "" when nothing is placed.
+func _relieve_trunk() -> String:
+	var full: Array[PackedVector2Array] = _buildings.full_relay_links(trunk_full_load)
+	var still: Dictionary[Vector4, float] = {}
+	for link: PackedVector2Array in full:
+		var key: Vector4 = Vector4(link[0].x, link[0].y, link[1].x, link[1].y)
+		still[key] = _link_full_since.get(key, _clock)
+	_link_full_since = still
+	if not _run_state.can_afford(_buildings.placement_cost(BuildingCatalog.TRANSMITTER)):
+		return ""
+	var reach: float = _buildings.network.link_range
+	for link: PackedVector2Array in full:
+		var key: Vector4 = Vector4(link[0].x, link[0].y, link[1].x, link[1].y)
+		if _clock - _link_full_since[key] < trunk_full_seconds:
+			continue
+		var outer: Vector2 = link[0] if link[0].distance_to(_center) > link[1].distance_to(_center) else link[1]
+		var inner: Vector2 = link[1] if outer == link[0] else link[0]
+		if outer == _center:
+			continue
+		var twins: int = 0
+		for slot: int in _slots_of(BuildingCatalog.TRANSMITTER):
+			var at: Vector2 = _buildings.layout.position_of(slot)
+			if at != outer and at.distance_to(outer) <= trunk_twin_offset + 4.0 and at.distance_to(inner) <= reach:
+				twins += 1
+		if twins >= trunk_twins_max:
+			continue
+		var side: Vector2 = inner.direction_to(outer).orthogonal() * trunk_twin_offset
+		for spot: Vector2 in [outer + side, outer - side]:
+			# A spot within 3 px of the aim must still reach the inner end.
+			if spot.distance_to(inner) > reach - 4.0 or _count_near(spot, 4.0, BuildingCatalog.TRANSMITTER) > 0:
+				continue
+			if _place_near(spot, 3.0, BuildingCatalog.TRANSMITTER, spot) != Vector2.INF:
+				_link_full_since[key] = _clock # Give the twin time to be built and take its share.
+				return "Transmitter beside a full link (%s)" % _buildings.full_link_name(link)
 	return ""
 
 

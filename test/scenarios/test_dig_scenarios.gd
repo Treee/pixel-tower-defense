@@ -83,7 +83,7 @@ func test_the_sprayer_digs_a_little() -> void:
 ## Railgun penetration (user, 2026-12-18), kept by the Drill: a beam pierces rock by its damage,
 ## fading with distance and getting dearer with every pixel bored, so one pulse only goes a
 ## little way. Wear stays in the rock, so pulse after pulse the tunnel grows, but never past the
-## beam's full length (16 px). Here a Drill holds a tough enemy standing in front of an unmarked
+## beam's full length (18 px since 2026-12-23; was 16). Here a Drill holds a tough enemy standing in front of an unmarked
 ## wall 10-33 px away: the beam runs on into the wall.
 func test_a_drill_pierces_unmarked_rock_but_only_so_far() -> void:
 	await start_game()
@@ -95,10 +95,10 @@ func test_a_drill_pierces_unmarked_rock_but_only_so_far() -> void:
 	await spawn_still(enemy(EnemyCatalog.MULTIPIXEL), RAIL_AT + Vector2(6.0, 0.0), 400)
 	assert_gt(place_built(RAIL_AT, BuildingCatalog.RAIL), BuildingLayout.NO_BUILDING, "the Drill stands")
 	await run_for(20.0)
-	# Columns 0-3 of the wall are 10-13 px from the Drill; columns 7+ are 17 px or more (the
+	# Columns 0-3 of the wall are 10-13 px from the Drill; columns 9+ are 19 px or more (the
 	# wall is 11 rows tall, so its corners are a little farther).
 	var near: Rect2i = Rect2i(wall.position, Vector2i(4, wall.size.y))
-	var far: Rect2i = Rect2i(wall.position + Vector2i(7, 0), Vector2i(wall.size.x - 7, wall.size.y))
+	var far: Rect2i = Rect2i(wall.position + Vector2i(9, 0), Vector2i(wall.size.x - 9, wall.size.y))
 	var near_broken: int = near.get_area() - _count(near, PixelMaterial.STONE)
 	var far_broken: int = far.get_area() - _count(far, PixelMaterial.STONE)
 	gut.p("kills %d, near wall broken %d of %d, far wall broken %d of %d"

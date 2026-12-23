@@ -40,12 +40,15 @@ const RUBBLE_COSTS: Array[int] = [10, 25, 30, 15, 30, 6, 100, 40]
 ## first numbers): transmitters and generators are fragile.
 const HP: Array[float] = [40.0, 50.0, 50.0, 60.0, 40.0, 25.0, 30.0, 30.0]
 ## Turret range in world pixels (sized for the 128 px slice world); 0 for utility buildings.
-## The Drill: 16 (user, 2026-12-21; the railgun reached 28).
-const RANGES: Array[float] = [20.0, 16.0, 34.0, 10.0, 12.0, 0.0, 0.0, 0.0]
+## The Drill: 16 (user, 2026-12-21; the railgun reached 28). Every turret +2-4 px (user,
+## 2026-12-23: "increase range a little bit"; were 20, 16, 34, 10, 12).
+const RANGES: Array[float] = [23.0, 18.0, 38.0, 12.0, 14.0, 0.0, 0.0, 0.0]
 ## Sight radius in world pixels, for fog of war. The mortar sees less than it can reach,
 ## so it needs other buildings (or the core) to spot for it.
-## Every sight +7 px (user, 2026-12-15): buildings see a bit past what they reach.
-const SIGHTS: Array[float] = [29.0, 25.0, 21.0, 19.0, 21.0, 27.0, 15.0, 15.0]
+## Every sight +7 px (user, 2026-12-15): buildings see a bit past what they reach. 2026-12-23:
+## turret sights up with their ranges, the transmitter's with the link range (were 29, 25, 21,
+## 19, 21, 27).
+const SIGHTS: Array[float] = [32.0, 27.0, 25.0, 21.0, 23.0, 31.0, 15.0, 15.0]
 ## Shots a full magazine holds, and shots one build power of ammo brings (before the Ammo
 ## efficiency upgrade; 2026-12-13: 2x dearer than before the economy rework, after a first
 ## try at 2.5x starved the links). A transmitter (2026-12-18: it picks up piles) uses the same

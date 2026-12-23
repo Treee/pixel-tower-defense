@@ -35,4 +35,4 @@ Also: `CATCH_UP: float = 0.25`, `IDLE_SLACK: float = 0.05`
 
 ## Tested by
 
-[test_link_gate](test_link_gate.md)
+[test_bot](test_bot.md), [test_link_gate](test_link_gate.md)

@@ -67,14 +67,16 @@ signal element_changed(slot: int, element: int)
 @export var element_reserve_power: float = 2.0
 ## How fast packets travel along links, in world pixels per second.
 @export var packet_speed: float = 30.0
-## Network link range in world pixels (relays to relays, relays to buildings).
-@export var link_range: float = 24.0
+## Network link range in world pixels (relays to relays, relays to buildings). 28 since
+## 2026-12-23 (user: a little more range; was 24).
+@export var link_range: float = 28.0
 ## How many of its nearest transmitters in reach each relay links to (the mesh packets choose
 ## routes on; 0: a tree, one way to the core). See Network.
 @export var mesh_neighbors: int = 4
 ## Packets per second one link lets in, per direction (see LinkGate); a packet waits at
-## the relay while its next link is full.
-@export var link_capacity: float = 4.0
+## the relay while its next link is full. 6 since 2026-12-23 (was 4: one trunk out of the
+## core ran full from W10 while the pool sat full).
+@export var link_capacity: float = 6.0
 ## Link color by load (packets per second over capacity, 0 to 1): white idle, green healthy,
 ## yellow half full, red at 90%, deep red when full. Built in code when left empty.
 @export var link_load_colors: Gradient
@@ -445,6 +447,48 @@ func ammo_waiting(seconds: float) -> int:
 		if _clock - _ammo_since[slot] >= seconds:
 			count += 1
 	return count
+
+
+## How busy the busiest network link has been lately, 0 (idle) to 1 (full); see LinkGate.load.
+func busiest_link_load() -> float:
+	var busiest: float = 0.0
+	for link: PackedVector2Array in network.links():
+		busiest = maxf(busiest, maxf(_gate.load(link[0], link[1], _clock), _gate.load(link[1], link[0], _clock)))
+	return busiest
+
+
+## The links between two relays (the core or connected transmitters) that have run at
+## [param threshold] load or more lately (either direction), busiest first, each as its two end
+## points. Links to other buildings are left out: only trunks can be doubled by another relay.
+func full_relay_links(threshold: float) -> Array[PackedVector2Array]:
+	var found: Array[PackedVector2Array] = []
+	var loads: Array[float] = []
+	for link: PackedVector2Array in network.links():
+		var busy: float = maxf(_gate.load(link[0], link[1], _clock), _gate.load(link[1], link[0], _clock))
+		if busy < threshold or not _is_relay_point(link[0]) or not _is_relay_point(link[1]):
+			continue
+		var at: int = loads.bsearch_custom(busy, func(a: float, b: float) -> bool: return a > b)
+		loads.insert(at, busy)
+		found.insert(at, link)
+	return found
+
+
+## A link's name for the log: its two ends ("Core - Transmitter #4").
+func full_link_name(link: PackedVector2Array) -> String:
+	return "%s - %s" % [_point_name(link[0]), _point_name(link[1])]
+
+
+# Whether [param point] is where the core or a connected transmitter stands.
+func _is_relay_point(point: Vector2) -> bool:
+	if point == network.core_position:
+		return true
+	var slot: int = layout.slot_at(point)
+	return slot != BuildingLayout.NO_BUILDING and network.is_relay(slot)
+
+
+## Blueprints (and paid ruins) waiting for build power.
+func build_waiting() -> int:
+	return _build_since.size()
 
 
 ## Built generators linked to the network.

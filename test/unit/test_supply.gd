@@ -123,11 +123,12 @@ func test_a_full_link_does_not_hold_up_other_branches() -> void:
 
 
 func test_link_capacity_upgrade_and_overdrive_widen_links() -> void:
-	assert_almost_eq(buildings.link_rate(), 4.0, 0.001)
+	var base: float = buildings.link_capacity
+	assert_almost_eq(buildings.link_rate(), base, 0.001)
 	buildings.apply_upgrade(UpgradeCatalog.LINK_CAPACITY, 2)
-	assert_almost_eq(buildings.link_rate(), 6.0, 0.001, "+25% per level")
+	assert_almost_eq(buildings.link_rate(), base * 1.5, 0.001, "+25% per level")
 	buildings.toggle_overdrive()
-	assert_almost_eq(buildings._gate.capacity, 12.0, 0.001, "overdrive doubles the upgraded rate")
+	assert_almost_eq(buildings._gate.capacity, base * 3.0, 0.001, "overdrive doubles the upgraded rate")
 
 
 func test_placing_costs_rubble_and_selling_refunds_it() -> void:

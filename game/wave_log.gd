@@ -40,9 +40,40 @@ class Record:
 	## How each boss that ended during this record went ("W10 boss killed", "W15 boss reached
 	## the core with 40% HP"), in order.
 	var bosses: PackedStringArray = PackedStringArray()
+	## Supply samples taken during the fight (one a second, see WaveLog.sample_supply): how many,
+	## and the sums and counts the supply line averages.
+	var supply_samples: int = 0
+	## Sum and peak of the share of built turrets that had waited STARVED_SECONDS or more for ammo.
+	var starved_sum: float = 0.0
+	var starved_peak: float = 0.0
+	## Samples with turrets starving (over STARVED_SHARE) while the pool had power to send
+	## (delivery is the limit), and while the pool was empty (power is the limit).
+	var starved_with_power: int = 0
+	var starved_without_power: int = 0
+	## Samples with the build power pool empty, and with it full.
+	var pool_empty: int = 0
+	var pool_full: int = 0
+	## Sum of the busiest link's load (0-1), and samples where some link was at FULL_LINK or more.
+	var busiest_sum: float = 0.0
+	var link_full: int = 0
+	## Sum of the blueprints waiting for build power.
+	var build_waiting_sum: int = 0
 
 	func ended() -> bool:
 		return turrets >= 0
+
+	## The supply line: whether turrets went hungry in the fight, and whether the pool (power)
+	## or the packets and links (delivery) held them up. Empty when nothing was sampled.
+	func supply_summary() -> String:
+		if supply_samples == 0:
+			return ""
+		var n: float = supply_samples
+		return ("W%d supply: turrets starved (%ds+ for ammo) avg %d%%, peak %d%% | starving with power in the pool %d%% of the fight, "
+			+ "with the pool empty %d%% | pool empty %d%%, full %d%% | busiest link avg %d%%, a link full %d%% | blueprints waiting avg %s") % [
+			wave, roundi(WaveLog.STARVED_SECONDS), roundi(starved_sum / n * 100.0), roundi(starved_peak * 100.0),
+			roundi(starved_with_power / n * 100.0), roundi(starved_without_power / n * 100.0),
+			roundi(pool_empty / n * 100.0), roundi(pool_full / n * 100.0),
+			roundi(busiest_sum / n * 100.0), roundi(link_full / n * 100.0), String.num(build_waiting_sum / n, 1)]
 
 	## The measurement line: ammo burned per turret kind (total, turrets, per turret), build
 	## power made, and where the rubble came from.
@@ -78,8 +109,42 @@ class Record:
 			wave, ", ".join(mix), roundi(total_hp), kills, core_damage, ruins, acid_ate, fight, ", ".join(economy)]
 
 
+## A turret counts as starved once it has waited this long for ammo (Buildings.ammo_waiting).
+const STARVED_SECONDS: float = 3.0
+## A sample counts as "turrets starving" when more than this share of them are starved.
+const STARVED_SHARE: float = 0.1
+## A link counts as full at this load (see LinkGate.load).
+const FULL_LINK: float = 0.9
+
 var records: Array[Record] = []
 var _last_amounts: Dictionary[int, int] = {}
+
+
+## Adds one supply sample to the wave being fought (Main takes one a second): [param starved]
+## turrets of [param turrets] had waited STARVED_SECONDS for ammo, the pool held [param power]
+## of [param power_cap], the busiest link ran at [param busiest] load (0-1) and
+## [param build_waiting] blueprints wanted build power. Ignored between fights.
+func sample_supply(starved: int, turrets: int, power: int, power_cap: int, busiest: float, build_waiting: int) -> void:
+	var record: Record = current()
+	if record == null or record.ended():
+		return
+	var share: float = starved / float(turrets) if turrets > 0 else 0.0
+	record.supply_samples += 1
+	record.starved_sum += share
+	record.starved_peak = maxf(record.starved_peak, share)
+	if share > STARVED_SHARE:
+		if power >= 1:
+			record.starved_with_power += 1
+		else:
+			record.starved_without_power += 1
+	if power < 1:
+		record.pool_empty += 1
+	elif power >= power_cap:
+		record.pool_full += 1
+	record.busiest_sum += busiest
+	if busiest >= FULL_LINK:
+		record.link_full += 1
+	record.build_waiting_sum += build_waiting
 
 
 ## Starts the record for the wave in [param plan].

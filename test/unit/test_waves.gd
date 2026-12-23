@@ -157,6 +157,29 @@ func test_log_shows_the_bases_dps_against_the_expected_curve() -> void:
 	assert_string_contains(record.summary(), "dps 120 of 180 expected")
 
 
+func test_log_samples_supply_during_the_fight_only() -> void:
+	# 2026-12-23: are turrets starved, and is the pool (power) or delivery (links) the limit?
+	var wave_log: WaveLog = WaveLog.new()
+	wave_log.sample_supply(5, 10, 0, 100, 1.0, 3) # Before any wave: ignored.
+	wave_log.begin(WavePlan.new(3, [], 1.0))
+	assert_eq(wave_log.current().supply_summary(), "", "nothing sampled yet")
+	wave_log.sample_supply(5, 10, 100, 100, 1.0, 4) # Half starved with a full pool: delivery.
+	wave_log.sample_supply(3, 10, 0, 100, 0.5, 2) # 30% starved, pool empty: power.
+	wave_log.sample_supply(0, 10, 50, 100, 0.2, 0)
+	wave_log.sample_supply(1, 10, 50, 100, 0.95, 0) # 10% is not "starving".
+	var record: WaveLog.Record = wave_log.finish(4.0, 10)
+	wave_log.sample_supply(10, 10, 0, 100, 1.0, 9) # In the break: ignored.
+	assert_eq(record.supply_samples, 4)
+	assert_almost_eq(record.starved_peak, 0.5, 0.001)
+	assert_eq(record.starved_with_power, 1)
+	assert_eq(record.starved_without_power, 1)
+	assert_eq(record.pool_empty, 1)
+	assert_eq(record.pool_full, 1)
+	assert_eq(record.link_full, 2)
+	assert_string_contains(record.supply_summary(), "avg 23%, peak 50%")
+	assert_string_contains(record.supply_summary(), "blueprints waiting avg 1.5")
+
+
 func test_log_measures_ammo_burn_and_rubble_sources() -> void:
 	var wave_log: WaveLog = WaveLog.new()
 	var counts: Array[int] = [4, 1, 0, 0]

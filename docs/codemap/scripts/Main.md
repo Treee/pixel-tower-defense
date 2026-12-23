@@ -51,6 +51,7 @@ The playable slice. Only wires the parts together: world, run state, waves, buil
 - `REPORT_WAVES: int = 6`: Waves shown in the debug overlay's tuning readout.
 - `RESOURCES_REFRESH: float = 0.25`: Real seconds between refreshes of the HUD's resource row.
 - `CLOUD_SHADOWS: float = 0.3`: Cloud shadow strength the debug panel's switch turns back on (GpuWorld.cloud_shadows).
+- `SUPPLY_SAMPLE_SECONDS: float = 1.0`: Seconds between supply samples for the wave log (starved turrets, pool, links).
 - `DEBUG_ELEMENT_SHOTS: float = 1.0e9`: Element charges the debug panel's picker gives each turret: enough never to run out.
 
 ## Methods

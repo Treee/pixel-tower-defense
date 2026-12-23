@@ -84,6 +84,9 @@ var _flow: ResourceFlow = ResourceFlow.new()
 var _forecast: WavePlan
 # Real seconds until the HUD's resource row is refreshed again.
 var _resources_refresh_left: float = 0.0
+## Seconds between supply samples for the wave log (starved turrets, pool, links).
+const SUPPLY_SAMPLE_SECONDS: float = 1.0
+var _supply_sample_left: float = 0.0
 # Debug sandbox tools in use: the paint brush, click-to-spawn, placing spawn points.
 var _painting: bool = false
 var _click_spawning: bool = false
@@ -690,6 +693,12 @@ func _on_spawn_requested(variant: EnemyVariant, level: int, where: int) -> void:
 
 func _physics_process(delta: float) -> void:
 	run_state.repair_core(delta)
+	_supply_sample_left -= delta
+	if _supply_sample_left <= 0.0:
+		_supply_sample_left += SUPPLY_SAMPLE_SECONDS
+		_wave_log.sample_supply(buildings.ammo_waiting(WaveLog.STARVED_SECONDS), _built_turrets(),
+			run_state.amount_of(ResourceCatalog.POWER), run_state.capacity_of(ResourceCatalog.POWER),
+			buildings.busiest_link_load(), buildings.build_waiting())
 	if not _point_spawns.is_empty():
 		var next: Array = _point_spawns.pop_front()
 		var variant: EnemyVariant = next[0]
@@ -986,6 +995,8 @@ func _finish_wave_record() -> void:
 		wave_director.expected_dps(record.wave))
 	print(record.summary())
 	print(record.burn_summary())
+	if not record.supply_summary().is_empty():
+		print(record.supply_summary())
 	debug_overlay.set_report(_wave_log.recent_lines(REPORT_WAVES))
 
 
