@@ -118,7 +118,9 @@ class ShaderTest(unittest.TestCase):
         path = write_temp(".glsl", """
             #[compute]
             #version 450
-            // Moves things.
+            // Moves things
+            // across the world. Two modes:
+            // - A: one way.
             #include "common.glslinc"
             layout(local_size_x = 8, local_size_y = 8) in;
             layout(set = 0, binding = 0, r32ui) uniform restrict readonly uimage2D world;
@@ -129,6 +131,7 @@ class ShaderTest(unittest.TestCase):
             } p;
         """)
         sh = cm.read_shader(path)
+        self.assertEqual(sh.doc, "Moves things across the world. Two modes:\n- A: one way.")
         self.assertEqual(sh.local_size, "8×8")
         self.assertEqual([Path(i).name for i in sh.includes], ["common.glslinc"])
         self.assertEqual([(b.binding, b.name, b.kind) for b in sh.bindings],
@@ -186,6 +189,7 @@ class ProjectTest(unittest.TestCase):
     def test_shaders_page(self):
         text = self.page("shaders.md")
         self.assertIn("### turrets.glsl", text)
+        self.assertIn("| [turrets.glsl](#turretsglsl) | ", text)
         self.assertNotIn("not a multiple of 16", text)
 
 

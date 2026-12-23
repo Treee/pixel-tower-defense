@@ -564,18 +564,19 @@ def std430_size(fields: list[tuple[str, int]]) -> int | None:
 def read_shader(path: str) -> Shader:
     raw = (ROOT / path).read_text(encoding="utf-8")
     shader = Shader(path=path)
+    # The header comment: the // lines at the top, after `#[compute]` and `#version`.
     lead = []
     for line in raw.splitlines():
         s = line.strip()
-        if s.startswith("#[") or not s:
+        if s.startswith(("#[", "#version")) or not s:
             if lead:
                 break
             continue
         if s.startswith("//"):
-            lead.append(s.lstrip("/").strip())
+            lead.append("//" + s.lstrip("/"))
             continue
         break
-    shader.doc = squash(" ".join(lead))
+    shader.doc = doc_from_lines(lead)
     folder = str(Path(path).parent).replace("\\", "/")
     for m in re.finditer(r'#include\s+"([^"]+)"', raw):
         shader.includes.append((Path(folder) / m.group(1)).as_posix())
@@ -952,6 +953,14 @@ class CodeMap:
         by_folder: dict[str, list[Shader]] = defaultdict(list)
         for sh in self.shaders:
             by_folder[str(Path(sh.path).parent).replace("\\", "/")].append(sh)
+        # Heading anchors in page order; a name seen before gets -1, -2.. (GitHub's rule for repeated headings).
+        anchors: dict[str, str] = {}
+        seen: dict[str, int] = defaultdict(int)
+        for folder in sorted(by_folder):
+            for sh in sorted(by_folder[folder], key=lambda x: x.path):
+                base = re.sub(r"[^a-z0-9_-]", "", Path(sh.path).name.lower())
+                anchors[sh.path] = base + (f"-{seen[base]}" if seen[base] else "")
+                seen[base] += 1
         for folder in sorted(by_folder):
             shaders = by_folder[folder]
             out += [f"## {folder}/", ""]
@@ -964,6 +973,10 @@ class CodeMap:
                     access = f" {b.detail.split()[-1]}" if b.detail.endswith(("readonly", "writeonly")) else ""
                     table[b.name].append(f"{Path(sh.path).stem} {slot}{access}")
                     kinds[b.name].add(b.kind)
+            out += ["| Shader | What it is |", "|---|---|"]
+            for sh in sorted(shaders, key=lambda x: x.path):
+                out.append(f"| [{Path(sh.path).name}](#{anchors[sh.path]}) | {first_sentence(sh.doc).replace('|', '/')} |")
+            out.append("")
             if table:
                 out += ["### Buffers and images", "",
                         "Every binding name and the shaders that bind it (shader, binding number, access).", "",

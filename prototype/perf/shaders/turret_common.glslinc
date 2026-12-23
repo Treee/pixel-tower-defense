@@ -1,4 +1,4 @@
-// Shared turret definitions. Must match GpuWorld.TURRET_BYTES (80 bytes) and its offsets.
+// Shared turret definitions. Must match GpuWorld.TURRET_BYTES (96 bytes) and its offsets.
 // Kind value of an empty slot (matches GpuWorld.TURRET_NONE).
 const uint T_NONE = 255u;
 

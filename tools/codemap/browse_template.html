@@ -645,7 +645,7 @@ function viewShaders(rest, fresh) {
 		if (sh.included_by.length) facts.push(`<tr><td>included by</td><td>${sh.included_by.map(shLink).join(", ")}</td></tr>`);
 		if (sh.loaded_by.length) facts.push(`<tr><td>loaded by</td><td>${chips(sh.loaded_by)}</td></tr>`);
 		h = `<h1>${esc(sh.path.split("/").pop())}</h1><div class="meta"><code>${esc(sh.path)}</code></div>
-			<div class="doc">${sh.doc ? `<p>${inline(sh.doc)}</p>` : ""}</div>
+			<div class="doc">${md(sh.doc)}</div>
 			${facts.length ? `<table style="width:auto">${facts.join("")}</table>` : ""}`;
 		if (sh.bindings.length) {
 			h += `<h2>Bindings <span class="n">${sh.bindings.length}</span></h2><table><tr><th>Set</th><th>Binding</th><th>Name</th><th>Kind</th><th>Format / access</th></tr>`

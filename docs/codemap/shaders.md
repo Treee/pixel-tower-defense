@@ -4,6 +4,10 @@ Includes, bindings, push constants and who loads each `.glsl`/`.glslinc`. The pu
 
 ## prototype/horde/shaders/
 
+| Shader | What it is |
+|---|---|
+| [horde.glsl](#hordeglsl) | Billion horde prototype… |
+
 ### Buffers and images
 
 Every binding name and the shaders that bind it (shader, binding number, access).
@@ -25,12 +29,51 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 
 ### horde.glsl
 
+Billion horde prototype: the horde is a density field (enemies per pixel) that flows down a distance-to-core field like a fluid, piles up against walls and presses on them, and burns away under flamethrowers. One shader, one pass per `mode` (push constant), all passes sharing the same bindings so every uniform set has the same layout.
+
 - workgroup 8×8
 - loaded by [HordeField](scripts/HordeField.md)
 - bindings: 0 `Solid` buffer; 1 `DensIn` buffer; 2 `DensOut` buffer; 3 `DistIn` buffer; 4 `DistOut` buffer; 5 `Flux` buffer; 6 `Gore` buffer; 7 `Flame` buffer; 8 `Flamers` buffer; 9 `Sources` buffer; 10 `Stats` buffer; 11 `render_out` image2D (rgba8 writeonly)
 - push constants (112 bytes): `int mode`, `int size`, `int render_scale`, `float time`, `vec2 core`, `float core_radius`, `float pressure`, `float flow_rate`, `float spawn_rate`, `int source_count`, `int flamer_count`, `float flame_frac`, `float flame_flat`, `float wall_damage`, `float wall_cost`, `vec2 hand_pos`, `float hand_radius`, `int hand_on`, `uint seed`, `int view_mode`, `float flamer_damage`, `float creature_size`, `float wall_hp`, `int paint_kind`, `float clear_radius`, `float tunnel_width`
 
 ## prototype/perf/shaders/
+
+| Shader | What it is |
+|---|---|
+| [agents.glsl](#agentsglsl) | Moves every enemy agent along the flow field, applies turret and terrain damage, lets diggers chew through stone and walls, files each agent into the… |
+| [biome.glslinc](#biomeglslinc) | Biomes of the surface world (BiomeCatalog, which uploads the table: the numbers live there). |
+| [bullets.glsl](#bulletsglsl) | Bullets (prototype, 2026-12-21; DESIGN.md "Underground world, projectiles and erosion")… |
+| [canopy.glsl](#canopyglsl) | Tree crowns over the world (surface world phase 4; DESIGN.md "Phase 4 decisions"): looks only, never in the way. |
+| [cocoon.glslinc](#cocoonglslinc) | Value noise and the cocoon's shape (its rough edge and the winding tunnels), shared by the world generator and the agents pass (agents spawn at the tunnels'… |
+| [collect.glsl](#collectglsl) | Collects debris inside the core collect radius… |
+| [common.glslinc](#commonglslinc) | Shared definitions for the pixel world compute shaders. |
+| [debris.glsl](#debrisglsl) | Flying debris: rubble and ore bits from kills and hits are thrown outward as particles (the agents pass spawns them). |
+| [deco.glslinc](#decoglslinc) | Floor decoration (surface world phase 2; DESIGN.md "Surface world, phase 2 as built"): looks only, never in the way. |
+| [element_effects.glslinc](#element_effectsglslinc) | What element enemies do to the world, shared by the agents and the pixel horde (horde.glsl, phase E)… |
+| [extract.glsl](#extractglsl) | Transmitters pick up what lies on the ground (user, 2026-12-18… |
+| [flow_cost.glsl](#flow_costglsl) | Builds the coarse cost map for the flow field: one cell per cell_px x cell_px world pixels. |
+| [flow_relax.glsl](#flow_relaxglsl) | One relaxation step of the distance-to-core field: every cell takes the cheapest neighbor plus its own cost. |
+| [fog_sight.glsl](#fog_sightglsl) | Fog of war: marks what the core and the turrets can see, into a visibility image that is being built (GpuWorld swaps it in once every viewer has had its turn). |
+| [hit.glslinc](#hitglslinc) | Hitting enemies: damage by resist, element statuses, pushes. |
+| [horde.glsl](#hordeglsl-1) | The pixel horde (docs/pixel_horde_plan.md, phases A-B): every world pixel holds a stack of 0..max_stack enemies of one kind and tier, like a rubble pile. |
+| [horde_common.glslinc](#horde_commonglslinc) | The pixel horde's shared definitions (docs/pixel_horde_plan.md): the cell layout, the kind table and the targeting bins. |
+| [horde_hit.glslinc](#horde_hitglslinc) | Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the turrets and bullets passes. |
+| [light.glsl](#lightglsl) | Lighting: lights the finished picture (terrain, enemies, buildings) with the sun or the moon. |
+| [light_map.glsl](#light_mapglsl) | Light map… |
+| [mark.glsl](#markglsl) | Marks stone and ore in a rectangle for digging (turrets only dig marked cells), or clears the marks in it. |
+| [masks.glsl](#masksglsl) | World masks for the CPU's game logic (2026-12-16)… |
+| [occupancy.glsl](#occupancyglsl) | Stamps every building's footprint (slot + 1) into the occupancy image, so the agents pass knows which building blocks a pixel and the flow field can route… |
+| [paint.glsl](#paintglsl) | Paints a filled circle of one material into the world (player brush). |
+| [pockets.glsl](#pocketsglsl) | Hidden things on the surface (phase 5; DESIGN.md "Phase 5 decisions"). |
+| [probe.glsl](#probeglsl) | The world probe (GpuWorld.probe_at / probe_follow): what is under the cursor, for the hover readouts and the enemy card. |
+| [rock.glslinc](#rockglslinc) | Wearing and breaking rock. |
+| [sight.glslinc](#sightglslinc) | High ground and line of sight, shared by the turrets pass and the render pass (placement preview). |
+| [turret_common.glslinc](#turret_commonglslinc) | Shared turret definitions. |
+| [turret_init.glsl](#turret_initglsl) | Places turrets on a sunflower spiral around the core (perf test layout) with mixed kinds and rules. |
+| [turrets.glsl](#turretsglsl) | Runs every turret: cooldown, targeting through the spatial grid, firing and drawing. |
+| [world_generate.glsl](#world_generateglsl) | Generates the world (and, on the surface, each pixel's biome)… |
+| [world_render.glsl](#world_renderglsl) | Turns world cells into colors for display. |
+| [world_step.glsl](#world_stepglsl) | One material-sim pass over 2x2 blocks (Margolus neighborhood). |
 
 ### Buffers and images
 
@@ -105,6 +148,8 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 
 ### agents.glsl
 
+Moves every enemy agent along the flow field, applies turret and terrain damage, lets diggers chew through stone and walls, files each agent into the spatial grid for turret targeting, and draws its pixels (fewer as it loses HP) over the world colors.
+
 - workgroup 256
 - includes `common.glslinc`, `cocoon.glslinc`, `turret_common.glslinc`, `element_effects.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -119,6 +164,8 @@ Biomes of the surface world (BiomeCatalog, which uploads the table: the numbers 
 
 ### bullets.glsl
 
+Bullets (prototype, 2026-12-21; DESIGN.md "Underground world, projectiles and erosion"): with GpuWorld.bullets on, guns put a bullet in a ring (turrets.glsl fire_bullet) instead of hitting at once. Each tick every bullet flies its step, stops at the first rock pixel on the way, and hits the first enemy its path passes close enough to (the enemy grid the agents pass filled, plus the boss list). A hit goes in the damage buffer like a turret's (the agents pass applies it next tick) and its XP to the turret that fired it. A bullet that reaches the end of its flight drops harmlessly. While paused bullets are only drawn. Misses chip rock (build order step 4; DESIGN.md "Erosion kept slow"): a bullet that stops at stone or ore wears that pixel by MISS_CHIP of its damage (rock.glslinc), so a chokepoint's walls wear down only slowly over a long fight and the broken pixel drops a pile like any dig. Bedrock, walls and buildings aren't chipped. Momentum (user, 2026-12-21): past its gun's reach a bullet slows and weakens (bullet_power in common.glslinc), so a stray that flies on hurts and chips less the farther it goes. The pixel horde (phase B): with horde on, a bullet also stops at the first pixel on its path holding a stack and hits that stack's top enemy (horde_hit.glslinc), if it comes before any agent it would hit.
+
 - workgroup 64
 - includes `common.glslinc`, `hit.glslinc`, `rock.glslinc`, `horde_common.glslinc`, `horde_hit.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md), [test_horde_cells](scripts/test_horde_cells.md)
@@ -126,6 +173,11 @@ Biomes of the surface world (BiomeCatalog, which uploads the table: the numbers 
 - push constants (48 bytes): `ivec2 world_size`, `uint bins`, `uint bin_px`, `uint bin_cap`, `uint frame`, `float dt`, `uint frozen`, `uint horde`, `uint pad0`, `uint pad1`, `uint pad2`
 
 ### canopy.glsl
+
+Tree crowns over the world (surface world phase 4; DESIGN.md "Phase 4 decisions"): looks only, never in the way. Three modes:
+- BUILD (new map, saved map, paint): each pixel finds the trunk pixel (M_WOOD) whose crown covers it and stores the offset to it, the crown's dome (1 over the trunk, 0 at the edge) and a tone per crown in the canopy image (r32ui; 0 = no crown).
+- REVEAL (each tick): a coarse grid (REVEAL_CELL px) marks cells where the color image holds an enemy or a building, so crowns can turn see-through round them cheaply.
+- DRAW (each tick, after enemies, turrets and bullets, before the lighting): draws the crowns. A crown shows only while its trunk pixel is still wood (chars while it burns, gone once felled or burnt) and turns see-through near enemies, buildings and the cursor, and thin everywhere while the player places a building.
 
 - workgroup 8×8
 - includes `common.glslinc`, `biome.glslinc`
@@ -141,6 +193,8 @@ Value noise and the cocoon's shape (its rough edge and the winding tunnels), sha
 
 ### collect.glsl
 
+Collects debris inside the core collect radius: each pile there disappears with a small chance per tick and counts as its units of rubble (or ore, or essence) for the player.
+
 - workgroup 8×8
 - includes `common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -154,6 +208,8 @@ Shared definitions for the pixel world compute shaders. Material ids must match 
 - included by `agents.glsl`, `bullets.glsl`, `canopy.glsl`, `collect.glsl`, `debris.glsl`, `extract.glsl`, `flow_cost.glsl`, `flow_relax.glsl`, `fog_sight.glsl`, `horde.glsl`, `light.glsl`, `light_map.glsl`, `mark.glsl`, `masks.glsl`, `occupancy.glsl`, `paint.glsl`, `pockets.glsl`, `probe.glsl`, `turret_init.glsl`, `turrets.glsl`, `world_generate.glsl`, `world_render.glsl`, `world_step.glsl`
 
 ### debris.glsl
+
+Flying debris: rubble and ore bits from kills and hits are thrown outward as particles (the agents pass spawns them). Each one slows down, stops at rock, and lands in the first open pixel near where it stopped, or merges into a pile of the same material there (up to PILE_MAX units per pixel; whatever finds no room nearby is lost). While paused they are only drawn.
 
 - workgroup 64
 - includes `common.glslinc`
@@ -175,6 +231,8 @@ What element enemies do to the world, shared by the agents and the pixel horde (
 
 ### extract.glsl
 
+Transmitters pick up what lies on the ground (user, 2026-12-18: turrets break the rock, the network gathers it; 2026-12-21: extractors are gone): one workgroup per building slot, each transmitter siphoning the debris piles in a circle of the link range at a steady rate (units per second, not pixels): rubble into the rubble store (the ammo field), ore bits into the ore store. A pile is drained a few units at a time and shrinks until it's gone. Essence shards are siphoned the same way but need no store: the units go straight to stats`STAT_ESSENCE`. A full store stops that work; the CPU empties stores by shipping packets to the core (negative ammo_add / ore_add).
+
 - workgroup 64
 - includes `common.glslinc`, `turret_common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -182,6 +240,8 @@ What element enemies do to the world, shared by the agents and the pixel horde (
 - push constants (32 bytes): `ivec2 size`, `uint turret_count`, `float rate`, `uint frame`, `float store_scale`, `float pickup_reach`, `uint pad0`
 
 ### flow_cost.glsl
+
+Builds the coarse cost map for the flow field: one cell per cell_px x cell_px world pixels. cost < 0 = goal (core), INF = blocked (solids or a cliff), otherwise >= 1 (hazards, water and slopes cost more).
 
 - workgroup 8×8
 - includes `common.glslinc`
@@ -191,6 +251,8 @@ What element enemies do to the world, shared by the agents and the pixel horde (
 
 ### flow_relax.glsl
 
+One relaxation step of the distance-to-core field: every cell takes the cheapest neighbor plus its own cost. Recomputing from neighbors (never keeping the old value) lets distances grow again when walls appear, so the field tracks terrain changes.
+
 - workgroup 8×8
 - includes `common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -198,6 +260,8 @@ What element enemies do to the world, shared by the agents and the pixel horde (
 - push constants (16 bytes): `ivec2 flow_size`, `uint route_seed`, `float route_warp`
 
 ### fog_sight.glsl
+
+Fog of war: marks what the core and the turrets can see, into a visibility image that is being built (GpuWorld swaps it in once every viewer has had its turn). One invocation per (viewer, ray). Each ray walks outward from the viewer's eye, keeping the steepest ground slope seen so far (the horizon): a pixel is visible when the line to it clears that horizon, so one walk gives correct line of sight for every pixel on the ray. Viewers take turns: this tick only handles viewers whose index % rounds == phase.
 
 - workgroup 64
 - includes `common.glslinc`, `turret_common.glslinc`, `sight.glslinc`
@@ -207,11 +271,15 @@ What element enemies do to the world, shared by the agents and the pixel horde (
 
 ### hit.glslinc
 
-Hitting enemies: damage by resist, element statuses, pushes. Shared by the turrets pass and the bullets pass (bullets.glsl), which both declare before including this: the Agents buffer (agents[], with .variant), Variants (variants[]), Damage (damage[]), AgentStatus (agent_status[]) and a push constant block p with dt. --- Status and elements (user, 2026-12-21; build order step 2) --------------------------- The element of the shot being applied now (a turret's record element field, or the one a bullet carries; 0 = plain shots). Each element's hit leaves a status (a refinery's aura gives Fire charges, step 3; the debug panel gives any element): fire burns a dry enemy, frost chills and freezes a wet one, acid corrodes, poison poisons; lightning hits a wet enemy LIGHTNING_WET times as hard.
+Hitting enemies: damage by resist, element statuses, pushes. Shared by the turrets pass and the bullets pass (bullets.glsl), which both declare before including this: the Agents buffer (agents[], with .variant), Variants (variants[]), Damage (damage[]), AgentStatus (agent_status[]) and a push constant block p with dt.
+
+--- Status and elements (user, 2026-12-21; build order step 2) --------------------------- The element of the shot being applied now (a turret's record element field, or the one a bullet carries; 0 = plain shots). Each element's hit leaves a status (a refinery's aura gives Fire charges, step 3; the debug panel gives any element): fire burns a dry enemy, frost chills and freezes a wet one, acid corrodes, poison poisons; lightning hits a wet enemy LIGHTNING_WET times as hard.
 
 - included by `bullets.glsl`, `turrets.glsl`
 
 ### horde.glsl
+
+The pixel horde (docs/pixel_horde_plan.md, phases A-B): every world pixel holds a stack of 0..max_stack enemies of one kind and tier, like a rubble pile. Stacks flow toward the core down the game's flow field, pile up where they are blocked, bite buildings in their way and hit the core. Moves are resolved in three passes so no enemy is lost or doubled when several pixels want the same target: PROPOSE (each stack picks a neighbor and an amount), ACCEPT (each pixel takes what fits, same kind and tier only), APPLY (both sides apply the accepted moves; the core takes what reaches it). SPAWN adds enemies in a disk before the moves; RENDER draws the stacks over the world colors. One shader, a pass per mode (HordeLayer). DAMAGE (phase B) runs first each tick: the hits turrets and bullets put in the damage buffer last tick, plus blast, fire and poison on the ground, become kills (the top enemy's wound carries over, so one big hit kills several); kills drop their rubble straight into the ground. APPLY also fills the targeting bins turrets aim with (horde_common.glslinc). Phase C: statuses and pushes live on the ground (horde_common.glslinc). DAMAGE ticks their timers down, wets stacks standing in water and deals burning and poison to every enemy on the pixel; PROPOSE holds frozen stacks still, slows chilled ones and moves pushed ones along the push (a Charge's shockwave: most of the stack, every tick; the Sprayer's water: a share). Phase E: element kinds (fire, frost, electric, acid walkers; kind = element id) with their own caps and colors from the kind table. A kill sets off its element's death effect by chance (element_effects.glslinc: fire ground, acid pool, EMP), more often from a fuller stack, so a dense element stream stays dangerous without covering the whole chokepoint; frost stacks chill the buildings round them while they live. Diggers (HK_DIGGER) follow their own field (dig_dist), where rock and buildings cost little more than open ground, so they head roughly straight for the core and dig through what is in their way: a stack wears the rock face ahead of it by DIG_DPS per digger (rock.glslinc, quiet), chews walls and bites buildings, so a fuller stack digs faster (user, 2026-12-21: slow, and diggers piling up speed it up). Flyers (HK_FLYER) live in the air layer: they follow the flyers' field (fly_dist, only rock blocks it), cross walls, buildings, water and cliffs, take no ground damage but blasts, and buzz like hornets: every tick, half the stack at once, a wide random wander and a pull toward fuller pixels so they clump into flocks (user, 2026-12-21). They never bite: they want the core. Layers (user, 2026-12-21; HL_* in horde_common.glslinc): the cells hold a ground, an air and an underground slice, so flyers pass over walkers. The simulation passes run once per layer (gl_GlobalInvocationID.z); stacks only meet stacks of their own layer. Diggers spawn underground and tunnel hidden down the diggers' field through anything but bedrock, out of every turret's reach; near a standing building or the core they SURFACE onto the ground (breaking the rock there quietly) and dig on as ground diggers. RENDER draws all layers in one go, the air on top, and shows a hidden stack only as a bulge in the seen ground over it (bulge_at).
 
 - workgroup 8×8
 - includes `common.glslinc`, `turret_common.glslinc`, `horde_common.glslinc`, `element_effects.glslinc`, `rock.glslinc`
@@ -234,6 +302,8 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 
 ### light.glsl
 
+Lighting: lights the finished picture (terrain, enemies, buildings) with the sun or the moon. Every pixel gets a surface height: the ground's height plus raised rock, walls, buildings, enemies and a little bump from each cell's shade byte. Normals come from that height field (a Sobel filter), shadows from a short march toward the light, and ambient occlusion from taller surfaces close by. The color image's alpha says what drew each pixel (TAG_* in common.glslinc). Writes a separate image, so neighbors can be read while others are written. With lighting off it only copies the picture (alpha back to 1).
+
 - workgroup 8×8
 - includes `common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -241,6 +311,8 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 - push constants (128 bytes): `ivec2 size`, `uint frame`, `uint enabled`, `vec4 light_dir`, `vec4 light_color`, `vec4 ambient`, `vec4 tune`, `vec4 glow`, `vec4 fire`, `vec4 core_glow`
 
 ### light_map.glsl
+
+Light map: the light that fire, acid, blasts, railgun beams and pulse rings give off, at a quarter of the world's resolution (one cell per CELL x CELL pixels), so the lighting pass can add it cheaply. Alpha holds the share of building pixels instead, blurred the same way: the lighting pass turns it into the buildings' soft glow at night. Three modes, run in order each frame: 0 gather: each cell averages the light of the glowing pixels in its block into map_a; 1 blur across: map_a -> map_b;  2 blur down: map_b -> map_a. The blurred map_a is what light.glsl reads.
 
 - workgroup 8×8
 - includes `common.glslinc`
@@ -250,6 +322,8 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 
 ### mark.glsl
 
+Marks stone and ore in a rectangle for digging (turrets only dig marked cells), or clears the marks in it. The mark is a bit in the cell (MARK_BIT), so it goes away by itself once the cell is mined or broken.
+
 - workgroup 8×8
 - includes `common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -257,6 +331,8 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 - push constants (32 bytes): `ivec2 size`, `ivec2 origin`, `ivec2 extent`, `uint on`, `uint pad0`
 
 ### masks.glsl
+
+World masks for the CPU's game logic (2026-12-16): one byte per world pixel, four packed into each uint of the masks buffer, read back about once a second (GpuWorld.masks_read, CPU side WorldMasks). Each bit answers one question for the pixel, already spread over a building's body, so the CPU checks a spot with one byte instead of many pixels: bit 0 MASK_BODY_ON_ROCK: a building centered here would stand on rock (stone, ore, walls, bedrock, the core, tree trunks), lava or off the map. bit 1 MASK_SOLID: the pixel itself is solid (rock, walls, the core): noise is damped here (NoiseMap.update_openness). Later bits go here (keep WorldMasks in step).
 
 - workgroup 8×8
 - includes `common.glslinc`
@@ -266,6 +342,8 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 
 ### occupancy.glsl
 
+Stamps every building's footprint (slot + 1) into the occupancy image, so the agents pass knows which building blocks a pixel and the flow field can route around bases. Runs only when buildings changed; the image is cleared first. One workgroup per building slot.
+
 - workgroup 64
 - includes `common.glslinc`, `turret_common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -273,6 +351,8 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 - push constants (16 bytes): `ivec2 world_size`, `uint turret_count`, `uint pad0`
 
 ### paint.glsl
+
+Paints a filled circle of one material into the world (player brush). Never overwrites the core, and bedrock only when the material carries PAINT_FORCE (the map builder).
 
 - workgroup 8×8
 - includes `common.glslinc`
@@ -282,6 +362,11 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 
 ### pockets.glsl
 
+Hidden things on the surface (phase 5; DESIGN.md "Phase 5 decisions"). Two modes:
+- BURST (every POCKET_TICKS ticks): a hazard pocket's pixels (DECO_POCKET_* in the deco image, stamped by world_generate.glsl) burst into their gas. A pixel in rock bursts once a neighbor is open to the air (dug, blasted, eaten by acid, chewed by a digger); a floor pixel bursts under a building, in or beside fire or a blast, under rubble, or by chance under the horde (more likely the bigger the stack). A pixel next to a burst one bursts too, so a whole pocket goes within a fraction of a second. A burst pixel becomes its gas and keeps a stain.
+- DEN (when a den is placed or wakes): stamps cracks round a den within the push's box, glowing while it sleeps, or turns the glow off.
+- STAMP (tests and debugging, GpuWorld.debug_stamp_pocket): every pixel within the radius becomes pocket kind `value`, whatever its material. Each pixel writes only itself; reading a neighbor another thread just changed only shifts a burst by one check.
+
 - workgroup 8×8
 - includes `common.glslinc`, `deco.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -289,6 +374,8 @@ Hitting the pixel horde (docs/pixel_horde_plan.md, phases B-C), shared by the tu
 - push constants (48 bytes): `ivec2 size`, `uint mode`, `uint frame`, `ivec2 origin`, `vec2 den_pos`, `float den_radius`, `uint value`, `uint horde`, `uint pad1`
 
 ### probe.glsl
+
+The world probe (GpuWorld.probe_at / probe_follow): what is under the cursor, for the hover readouts and the enemy card. Stage 0 runs over every agent and keeps the nearest living, visible enemy (not a nest or den) within reach of the probe point; stage 1 (one thread) copies the world cell there, its visibility bits, that enemy's record and the followed enemy's record into the result words the CPU reads back, then resets the search. Stage 1 also finds the nearest visible pixel horde stack within reach.
 
 - workgroup 256
 - includes `common.glslinc`
@@ -310,11 +397,13 @@ High ground and line of sight, shared by the turrets pass and the render pass (p
 
 ### turret_common.glslinc
 
-Shared turret definitions. Must match GpuWorld.TURRET_BYTES (80 bytes) and its offsets. Kind value of an empty slot (matches GpuWorld.TURRET_NONE).
+Shared turret definitions. Must match GpuWorld.TURRET_BYTES (96 bytes) and its offsets. Kind value of an empty slot (matches GpuWorld.TURRET_NONE).
 
 - included by `agents.glsl`, `extract.glsl`, `fog_sight.glsl`, `horde.glsl`, `occupancy.glsl`, `turret_init.glsl`, `turrets.glsl`
 
 ### turret_init.glsl
+
+Places turrets on a sunflower spiral around the core (perf test layout) with mixed kinds and rules.
 
 - workgroup 256
 - includes `common.glslinc`, `turret_common.glslinc`
@@ -324,6 +413,8 @@ Shared turret definitions. Must match GpuWorld.TURRET_BYTES (80 bytes) and its o
 
 ### turrets.glsl
 
+Runs every turret: cooldown, targeting through the spatial grid, firing and drawing. The pixel horde (docs/pixel_horde_plan.md, phase B; TF_HORDE): turrets also aim at the horde's bins (the front stack of each) and every kind hits stacks through horde_hit.glslinc. Damage goes into the per-agent damage buffer with atomics (many turrets may hit one agent); the agents pass applies it next tick. Mortars drop BLAST into the world, so the material sim handles their area damage and terrain destruction. High ground: shooting down a tier adds range and damage, shooting up takes it away. Guns and railguns need line of sight over the height map; mortars lob over hills; pulses hit everything close around them.
+
 - workgroup 64
 - includes `common.glslinc`, `turret_common.glslinc`, `hit.glslinc`, `rock.glslinc`, `horde_common.glslinc`, `horde_hit.glslinc`, `sight.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md), [test_horde_cells](scripts/test_horde_cells.md)
@@ -331,6 +422,8 @@ Shared turret definitions. Must match GpuWorld.TURRET_BYTES (80 bytes) and its o
 - push constants (112 bytes): `ivec2 world_size`, `uint bins`, `uint bin_px`, `uint bin_cap`, `uint turret_count`, `uint frame`, `float dt`, `uint use_sight`, `uint frozen`, `float hazard_scale`, `float magazine_scale`, `float damage_scale[5]`, `float rate_scale[5]`, `float range_scale[5]`, `uint flags`
 
 ### world_generate.glsl
+
+Generates the world (and, on the surface, each pixel's biome): a height map (rolling hills, terraced cliffs, canyons, a flat plateau for the core), then materials picked from height, slope and noise. Optionally a cocoon: a solid stone disc around the core's hollow, with winding enemy tunnels through it. Materials picked from height, slope and noise. Water fills the low basins and ore runs in veins through the stone; the settle passes that run afterwards move liquids and gases to rest.
 
 - workgroup 8×8
 - includes `common.glslinc`, `cocoon.glslinc`, `biome.glslinc`, `deco.glslinc`
@@ -340,6 +433,8 @@ Shared turret definitions. Must match GpuWorld.TURRET_BYTES (80 bytes) and its o
 
 ### world_render.glsl
 
+Turns world cells into colors for display. Agents draw on top afterwards.
+
 - workgroup 8×8
 - includes `common.glslinc`, `biome.glslinc`, `deco.glslinc`, `sight.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -348,6 +443,8 @@ Shared turret definitions. Must match GpuWorld.TURRET_BYTES (80 bytes) and its o
 
 ### world_step.glsl
 
+One material-sim pass over 2x2 blocks (Margolus neighborhood). Each thread owns one block, so it can update in place without races. Alternating the block offset between passes lets fire, explosions, gas and liquid spread across block borders. Mobile materials settle by density: the denser of two neighbors takes the lower ground, so liquids run downhill and rest in basins. Explosions dig the ground down (to a limit).
+
 - workgroup 8×8
 - includes `common.glslinc`, `deco.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
@@ -355,6 +452,10 @@ Shared turret definitions. Must match GpuWorld.TURRET_BYTES (80 bytes) and its o
 - push constants (32 bytes): `ivec2 size`, `ivec2 offset`, `uint frame`, `float dig_rate`, `uint pad1`, `uint pad2`
 
 ## prototype/pixel_horde/shaders/
+
+| Shader | What it is |
+|---|---|
+| [pixel_horde.glsl](#pixel_hordeglsl) | Pixel horde prototype: every pixel holds a stack of 0..max_stack enemies of one kind, like a rubble pile. |
 
 ### Buffers and images
 
@@ -377,6 +478,8 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 | `Stats` | buffer | pixel_horde 11 |
 
 ### pixel_horde.glsl
+
+Pixel horde prototype: every pixel holds a stack of 0..max_stack enemies of one kind, like a rubble pile. Enemies step one at a time toward the core down a distance field, with jitter; crowded stacks push out to emptier neighbors, so piles only build where the horde is blocked. Moves are resolved in three passes so no enemy is lost or doubled when several pixels want the same target: PROPOSE (each stack picks a neighbor), ACCEPT (each pixel takes what fits, same kind only), APPLY (both sides apply the accepted moves, then spawn, burn, eat at the core).
 
 - workgroup 8×8
 - loaded by [PixelHordeField](scripts/PixelHordeField.md)
