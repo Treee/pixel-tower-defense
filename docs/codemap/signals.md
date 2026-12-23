@@ -381,7 +381,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: RunState.add, RunState.spend
   - connected in: Main._ready → `_flow.record`, Main._ready → `_wave_log.observe_flow`
 - **core_hp_changed**
-  - emitted in: RunState.damage_core, RunState.heal_core, RunState.reset
+  - emitted in: RunState.damage_core, RunState.heal_core, RunState.repair_core, RunState.reset
   - connected in: Main._ready → `hud.set_core_hp`
 - **core_destroyed**
   - emitted in: RunState.damage_core

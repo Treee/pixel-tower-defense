@@ -687,7 +687,8 @@ func _on_spawn_requested(variant: EnemyVariant, level: int, where: int) -> void:
 	gpu_world.spawn_custom(variant, hp_scale, variant.count, SpawnTools.spawn_mode(where), Vector2.ZERO)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	run_state.repair_core(delta)
 	if not _point_spawns.is_empty():
 		var next: Array = _point_spawns.pop_front()
 		var variant: EnemyVariant = next[0]

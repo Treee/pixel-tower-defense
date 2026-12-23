@@ -1,7 +1,7 @@
 class_name UpgradeCatalog
 extends RefCounted
-## Global upgrades for the current run: economy tracks are bought with rubble, combat tracks and
-## unlocks with ore (see currency). Each track has levels; one purchase
+## Global upgrades for the current run: economy tracks are bought with rubble (Core repair with
+## essence), combat tracks and unlocks with ore (see currency). Each track has levels; one purchase
 ## raises the level by one and applies to every building it concerns. Costs grow per level.
 ## Economy tracks come first (most add +15% per level), then
 ## three combat tracks per turret kind (damage, fire rate, range), then one-level unlocks
@@ -21,27 +21,30 @@ const PICKUP_SPEED: int = 5
 const STORE_SIZE: int = 6
 # (Collect radius was removed on 2026-12-15: the core picks up the whole hollow.)
 const CORE_OUTPUT: int = 7
+## The core slowly repairs itself: STEPS HP a minute per level, bought with essence (user,
+## 2026-12-22: an upgrade of the rare resources, always slow).
+const CORE_REPAIR: int = 8
 ## Share of a kill's rubble that drops: BASE_DEBRIS_EFFICIENCY plus its steps.
-const DEBRIS_EFFICIENCY: int = 8
+const DEBRIS_EFFICIENCY: int = 9
 ## Shots per build power of ammo, for every turret.
-const AMMO_EFFICIENCY: int = 9
+const AMMO_EFFICIENCY: int = 10
 ## Shots every turret's magazine holds (user, 2026-12-15: mortars ran dry after a shot or two).
-const MAGAZINE_SIZE: int = 10
+const MAGAZINE_SIZE: int = 11
 ## Lowers how much each generator's price rises per generator owned (see generator_rise).
-const GENERATOR_DESIGN: int = 11
+const GENERATOR_DESIGN: int = 12
 ## How far buildings and the core see (fog of war; turrets only shoot what is seen).
-const SIGHT_RANGE: int = 12
+const SIGHT_RANGE: int = 13
 ## How high buildings and the core look out from, in levels (see over hills, not rock).
-const MAST_HEIGHT: int = 13
+const MAST_HEIGHT: int = 14
 ## Storage tracks: STORAGE_START + ResourceCatalog id (the core's cap for that resource).
-const STORAGE_START: int = 14
-const RUBBLE_STORAGE: int = 14
-const ORE_STORAGE: int = 15
-const POWER_STORAGE: int = 16
+const STORAGE_START: int = 15
+const RUBBLE_STORAGE: int = 15
+const ORE_STORAGE: int = 16
+const POWER_STORAGE: int = 17
 ## Combat tracks: COMBAT_START + turret kind * 3 + stat (see combat_track).
-const COMBAT_START: int = 17
+const COMBAT_START: int = 18
 ## Unlock tracks: UNLOCK_START + turret kind - 1 (railgun, mortar, pulse, flame; see unlock_track).
-const UNLOCK_START: int = 32
+const UNLOCK_START: int = 33
 
 ## Debris efficiency before upgrades: half of a kill's rubble drops.
 const BASE_DEBRIS_EFFICIENCY: float = 0.5
@@ -62,7 +65,7 @@ const UTILITY_GROUPS: Array[String] = ["Logistics", "Sight"]
 const NAMES: Array[String] = [
 	"Packet speed", "Packet size", "Packet rate", "Link range", "Link capacity",
 	"Pickup speed", "Store size",
-	"Core output",
+	"Core output", "Core repair",
 	"Debris efficiency", "Ammo efficiency", "Magazine size", "Generator design",
 	"Sight range", "Mast height",
 	"Rubble storage", "Ore storage", "Power storage",
@@ -77,7 +80,7 @@ const NAMES: Array[String] = [
 const GROUPS: Array[String] = [
 	"Logistics", "Logistics", "Logistics", "Logistics", "Logistics",
 	"Pickup", "Pickup",
-	"Core",
+	"Core", "Core",
 	"Drops", "Power", "Power", "Power",
 	"Sight", "Sight",
 	"Storage", "Storage", "Storage",
@@ -97,6 +100,7 @@ const DESCRIPTIONS: Array[String] = [
 	"Transmitters pick up loose rubble and ore faster",
 	"Transmitters hold more before they must ship",
 	"The core makes more build power and sends more packets per second",
+	"The core slowly repairs itself (never while destroyed)",
 	"More of each kill's rubble drops (starts at half)",
 	"Each build power of ammo gives turrets more shots",
 	"Turrets hold more shots, so they fire longer between deliveries",
@@ -128,7 +132,7 @@ const DESCRIPTIONS: Array[String] = [
 ]
 ## The first level's cost (in its currency); each further level costs COST_GROWTH times more.
 const BASE_COSTS: Array[int] = [
-	100, 120, 120, 150, 150, 120, 80, 150,
+	100, 120, 120, 150, 150, 120, 80, 150, 5,
 	80, 120, 120, 200,
 	120, 200,
 	150, 100, 100,
@@ -142,11 +146,11 @@ const BASE_COSTS: Array[int] = [
 const COST_GROWTH: float = 1.6
 ## How much each storage level multiplies the core's cap for that resource.
 const STORAGE_GROWTH: float = 2.0
-## What one level adds: a share for most tracks, nothing for unlocks.
+## What one level adds: a share for most tracks, HP a minute for Core repair, nothing for unlocks.
 ## Storage tracks multiply instead: each level multiplies the cap by STORAGE_GROWTH, which
 ## outgrows COST_GROWTH, so saving up for any upgrade never hits a wall.
 const STEPS: Array[float] = [
-	0.15, 0.15, 0.15, 0.15, 0.25, 0.15, 0.15, 0.15,
+	0.15, 0.15, 0.15, 0.15, 0.25, 0.15, 0.15, 0.15, 2.0,
 	0.10, 0.15, 0.25, 0.025,
 	0.15, 1.0,
 	0.0, 0.0, 0.0,
@@ -159,7 +163,7 @@ const STEPS: Array[float] = [
 ]
 ## Range is capped lower: it widens every turret's search, the costliest part of the GPU pass.
 const MAX_LEVELS: Array[int] = [
-	10, 10, 10, 10, 10, 10, 10, 10,
+	10, 10, 10, 10, 10, 10, 10, 10, 5,
 	5, 10, 10, 3,
 	5, 3,
 	10, 10, 10,
@@ -177,8 +181,10 @@ static func count() -> int:
 
 
 ## The resource (a ResourceCatalog id) [param track] is bought with: rubble for the economy
-## tracks (storage included), ore for combat tracks and unlocks.
+## tracks (storage included), essence for Core repair, ore for combat tracks and unlocks.
 static func currency(track: int) -> int:
+	if track == CORE_REPAIR:
+		return ResourceCatalog.ESSENCE
 	return ResourceCatalog.RUBBLE if track < COMBAT_START else ResourceCatalog.ORE
 
 
@@ -190,6 +196,11 @@ static func debris_efficiency(level: int) -> float:
 ## How much more each generator costs per generator owned at generator design [param level].
 static func generator_rise(level: int) -> float:
 	return maxf(BASE_GENERATOR_RISE - bonus(GENERATOR_DESIGN, level), 0.0)
+
+
+## HP the core repairs a minute at Core repair [param level] (0 = none).
+static func core_repair_per_minute(level: int) -> float:
+	return bonus(CORE_REPAIR, level)
 
 
 static func is_storage(track: int) -> bool:
@@ -272,6 +283,8 @@ static func effect_text(track: int, level: int) -> String:
 			return "%d%% of salvage drops" % roundi(debris_efficiency(level) * 100.0)
 		MAST_HEIGHT:
 			return "+%d levels" % roundi(bonus(track, level))
+		CORE_REPAIR:
+			return "%s HP a minute" % String.num(core_repair_per_minute(level), 1).trim_suffix(".0")
 		GENERATOR_DESIGN:
 			return "+%s%% per generator" % String.num(generator_rise(level) * 100.0, 1).trim_suffix(".0")
 	return "+%d%%" % roundi(bonus(track, level) * 100.0)

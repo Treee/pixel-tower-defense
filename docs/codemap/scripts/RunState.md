@@ -41,6 +41,7 @@ Also: `OTHER: String = "Other"`
 - `spend(cost: int, resource: int = ResourceCatalog.RUBBLE, source: String = OTHER) -> bool`: Spends *cost* of *resource* on *source* if there is enough; returns whether it did.
 - `add(resource: int, amount: int, source: String = OTHER) -> int`: Adds *amount* of *resource* from *source*, up to the cap; the rest is lost. Returns how much was kept.
 - `damage_core(amount: int) -> void`
+- `repair_core(delta: float) -> void`: Repairs the core for *delta* seconds at its Core repair level (bought with essence; slow on purpose). Partial HP carry over between calls. A destroyed core stays destroyed.
 - `heal_core() -> void`: Restores the core to full HP (debug cheat). A destroyed core stays destroyed.
 
 ## In scenes and resources

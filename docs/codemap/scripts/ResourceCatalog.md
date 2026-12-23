@@ -2,7 +2,7 @@
 
 `game/data/resource_catalog.gd` · extends `RefCounted`
 
-The materials the player collects and spends, in display order. Tiers from DESIGN.md: rubble (common debris) → ore (dug from veins by turrets) → crystal → essence (later). Build power is made from rubble at the core and by generators, stored in the core and sent out as packets (construction and ammo). Essence comes from destroyed nests (user, 2026-12-15); it has no use yet and only builds up over a run.
+The materials the player collects and spends, in display order. Tiers from DESIGN.md: rubble (common debris) → ore (dug from veins by turrets) → crystal → essence (later). Build power is made from rubble at the core and by generators, stored in the core and sent out as packets (construction and ammo). Essence comes from den bosses' shards (and destroyed nests); it buys Core repair (user, 2026-12-22), its only use so far.
 
 ## Constants
 

@@ -1379,13 +1379,16 @@ func _next_turret_kind() -> int:
 	return best
 
 
-# Upgrades (user, 2026-12-15: it stopped buying once its lists ran out). In order: ore tracks in
+# Upgrades (user, 2026-12-15: it stopped buying once its lists ran out). In order: Core repair
+# whenever essence allows, ore tracks in
 # ore_plan() order, then any other ore track, cheapest first; storage for rubble or ore near its
 # cap (income past the cap is lost; ore is spent first if it can be); rubble tracks (only when [param idle], nothing to
 # build, unless the profile puts upgrades first, and keeping the reserve) in RUBBLE_PLAN
 # order, then any other, cheapest first. The cheapest-first fallback covers every track in
 # UpgradeCatalog, so tracks added later get bought too. Returns what it bought.
 func _buy_upgrades(idle: bool) -> String:
+	if _run_state.can_buy_upgrade(UpgradeCatalog.CORE_REPAIR) and _actions.buy_upgrade(UpgradeCatalog.CORE_REPAIR):
+		return "Bought %s" % _upgrade_name(UpgradeCatalog.CORE_REPAIR) # Essence has no other use.
 	var ore_tracks: Array[int] = ore_plan()
 	ore_tracks.append(_cheapest_upgrade(ResourceCatalog.ORE, 0))
 	for track: int in ore_tracks:

@@ -49,3 +49,39 @@ func test_a_run_starts_with_a_full_power_pool() -> void:
 	assert_eq(state.amount_of(ResourceCatalog.POWER), state.capacity_of(ResourceCatalog.POWER))
 	assert_true(state.spend(10, ResourceCatalog.POWER, "Construction"))
 	assert_eq(state.room_for(ResourceCatalog.POWER), 10)
+
+
+func test_core_repair_is_bought_with_essence() -> void:
+	assert_eq(UpgradeCatalog.currency(UpgradeCatalog.CORE_REPAIR), ResourceCatalog.ESSENCE)
+	assert_false(state.can_buy_upgrade(UpgradeCatalog.CORE_REPAIR), "no essence yet")
+	state.add(ResourceCatalog.ESSENCE, 100)
+	assert_true(state.buy_upgrade(UpgradeCatalog.CORE_REPAIR))
+	assert_lt(state.amount_of(ResourceCatalog.ESSENCE), 100)
+
+
+func test_core_does_not_repair_without_the_upgrade() -> void:
+	state.damage_core(30)
+	state.repair_core(600.0)
+	assert_eq(state.core_hp, state.core_max_hp - 30)
+
+
+func test_core_repairs_slowly_with_the_upgrade() -> void:
+	state.add(ResourceCatalog.ESSENCE, 100)
+	state.buy_upgrade(UpgradeCatalog.CORE_REPAIR)
+	state.damage_core(30)
+	for i: int in 61 * 60: # A minute (and a second, for float rounding) at 60 ticks a second.
+		state.repair_core(1.0 / 60.0)
+	var per_minute: float = UpgradeCatalog.core_repair_per_minute(1)
+	assert_eq(state.core_hp, state.core_max_hp - 30 + floori(per_minute + 0.001))
+	assert_lt(per_minute, 5.0, "repair stays slow")
+
+
+func test_core_repair_stops_at_full_and_never_revives() -> void:
+	state.add(ResourceCatalog.ESSENCE, 100)
+	state.buy_upgrade(UpgradeCatalog.CORE_REPAIR)
+	state.damage_core(1)
+	state.repair_core(3600.0)
+	assert_eq(state.core_hp, state.core_max_hp)
+	state.damage_core(state.core_max_hp)
+	state.repair_core(3600.0)
+	assert_eq(state.core_hp, 0)

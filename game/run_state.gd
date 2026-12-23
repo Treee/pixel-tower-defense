@@ -28,6 +28,8 @@ var core_hp: int = 0
 var _amounts: Array[int] = []
 # Level per upgrade track, indexed by UpgradeCatalog id.
 var _levels: Array[int] = []
+# Core repair below one whole HP, kept for the next tick.
+var _repair_carry: float = 0.0
 
 
 ## Starts a fresh run and announces the starting values.
@@ -151,6 +153,22 @@ func damage_core(amount: int) -> void:
 	core_hp_changed.emit(core_hp, core_max_hp)
 	if core_hp == 0:
 		core_destroyed.emit()
+
+
+## Repairs the core for [param delta] seconds at its Core repair level (bought with essence;
+## slow on purpose). Partial HP carry over between calls. A destroyed core stays destroyed.
+func repair_core(delta: float) -> void:
+	var per_minute: float = UpgradeCatalog.core_repair_per_minute(upgrade_level(UpgradeCatalog.CORE_REPAIR))
+	if per_minute <= 0.0 or core_hp <= 0 or core_hp >= core_max_hp:
+		_repair_carry = 0.0
+		return
+	_repair_carry += per_minute * delta / 60.0
+	var whole: int = floori(_repair_carry)
+	if whole <= 0:
+		return
+	_repair_carry -= whole
+	core_hp = mini(core_hp + whole, core_max_hp)
+	core_hp_changed.emit(core_hp, core_max_hp)
 
 
 ## Restores the core to full HP (debug cheat). A destroyed core stays destroyed.
