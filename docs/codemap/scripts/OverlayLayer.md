@@ -27,4 +27,4 @@ One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how i
 
 ## Used by
 
-[BotLayer](BotLayer.md), [FirepowerLayer](FirepowerLayer.md), [Hud](Hud.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [OverlayDrawer](OverlayDrawer.md)
+[BotLayer](BotLayer.md), [FirepowerLayer](FirepowerLayer.md), [Hud](Hud.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [OverlayDrawer](OverlayDrawer.md), [PowerLayer](PowerLayer.md)

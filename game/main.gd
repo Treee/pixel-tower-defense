@@ -862,6 +862,7 @@ func _step_noise(seconds: float) -> void:
 # Map overlays (DESIGN.md "Overlays"): the layers, the drawer, and the layer a tool brings.
 func _setup_overlays() -> void:
 	map_overlays.add_layer(FirepowerLayer.new(buildings, gpu_world.world_size))
+	map_overlays.add_layer(PowerLayer.new(buildings, gpu_world.world_size))
 	map_overlays.add_layer(NoiseLayer.new(noise, noise_overlay_full))
 	map_overlays.add_layer(BotLayer.new(bot_player))
 	hud.setup_overlays(map_overlays.layers(dev_tools()), Preferences.overlay_follows_tool)
@@ -885,9 +886,15 @@ func _on_overlay_follow_tool_toggled(on: bool) -> void:
 	_show_tool_overlay(build_controller.tool)
 
 
-## The overlay a tool brings while it is picked (DESIGN.md "Overlays"): turrets bring Firepower.
+## The overlay a tool brings while it is picked (DESIGN.md "Overlays"): turrets bring
+## Firepower; every other building (transmitter, generator, ...) brings Power coverage, since
+## it may only go where a relay reaches.
 static func tool_overlay(tool: int) -> StringName:
-	return &"firepower" if BuildingCatalog.is_turret(tool) else &""
+	if BuildingCatalog.is_turret(tool):
+		return &"firepower"
+	if tool >= 0 and tool < BuildingCatalog.COSTS.size():
+		return &"power"
+	return &""
 
 
 func _show_tool_overlay(tool: int) -> void:

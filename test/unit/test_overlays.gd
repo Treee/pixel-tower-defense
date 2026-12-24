@@ -84,10 +84,32 @@ func test_developer_layers_only_with_dev_tools() -> void:
 	assert_eq(overlays.layers(true).size(), 2)
 
 
-func test_turret_tools_bring_firepower() -> void:
+func test_tools_bring_their_overlay() -> void:
 	assert_eq(Main.tool_overlay(BuildingCatalog.GUN), &"firepower")
-	assert_eq(Main.tool_overlay(BuildingCatalog.TRANSMITTER), &"")
+	assert_eq(Main.tool_overlay(BuildingCatalog.TRANSMITTER), &"power")
+	assert_eq(Main.tool_overlay(BuildingCatalog.GENERATOR), &"power")
+	assert_eq(Main.tool_overlay(BuildController.TOOL_WALL), &"")
 	assert_eq(Main.tool_overlay(BuildController.TOOL_NONE), &"")
+
+
+func test_power_coverage_marks_what_relays_reach() -> void:
+	# A working relay at (8, 8), a blueprint at (32, 8), 8 px reach, 4 px cells, 10x10 grid.
+	var relays: Array[Vector3] = [
+		Vector3(8, 8, PowerLayer.Cover.POWERED), Vector3(32, 8, PowerLayer.Cover.PLANNED)]
+	var grid: PackedByteArray = PowerLayer.coverage_grid(relays, 8.0, 10, 4.0)
+	assert_eq(grid[1 * 10 + 1], PowerLayer.Cover.POWERED, "next to the relay")
+	assert_eq(grid[1 * 10 + 8], PowerLayer.Cover.PLANNED, "next to the blueprint")
+	assert_eq(grid[9 * 10 + 9], PowerLayer.Cover.NONE, "far corner out of reach")
+
+
+func test_power_coverage_powered_wins_over_dark_and_planned() -> void:
+	var relays: Array[Vector3] = [
+		Vector3(8, 8, PowerLayer.Cover.PLANNED), Vector3(8, 8, PowerLayer.Cover.POWERED),
+		Vector3(8, 8, PowerLayer.Cover.DARK)]
+	var grid: PackedByteArray = PowerLayer.coverage_grid(relays, 8.0, 4, 4.0)
+	assert_eq(grid[1 * 4 + 1], PowerLayer.Cover.POWERED)
+	var image: Image = PowerLayer.to_image(grid, 4)
+	assert_eq(image.get_pixel(3, 3).a, 0.0, "no cover is clear")
 
 
 func test_overlay_choice_is_kept_between_runs() -> void:

@@ -19,7 +19,9 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 - `test_unknown_layer_counts_as_none() -> void`
 - `test_active_changed_reports_shown_and_chosen() -> void`
 - `test_developer_layers_only_with_dev_tools() -> void`
-- `test_turret_tools_bring_firepower() -> void`
+- `test_tools_bring_their_overlay() -> void`
+- `test_power_coverage_marks_what_relays_reach() -> void`
+- `test_power_coverage_powered_wins_over_dark_and_planned() -> void`
 - `test_overlay_choice_is_kept_between_runs() -> void`
 
 ## Private methods
@@ -28,4 +30,4 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 
 ## Uses
 
-[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [FirepowerLayer](FirepowerLayer.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [UiPreferences](UiPreferences.md)
+[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [FirepowerLayer](FirepowerLayer.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [PowerLayer](PowerLayer.md), [UiPreferences](UiPreferences.md)

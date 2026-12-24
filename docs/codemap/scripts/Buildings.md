@@ -124,7 +124,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Used by
 
-[AlertBoard](AlertBoard.md), [BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [CursorTooltip](CursorTooltip.md), [FirepowerLayer](FirepowerLayer.md), [Hud](Hud.md), [Inspector](Inspector.md), [Main](Main.md), [PlayerActions](PlayerActions.md), [StatisticsWindow](StatisticsWindow.md), [unit_scale](unit_scale.md)
+[AlertBoard](AlertBoard.md), [BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [CursorTooltip](CursorTooltip.md), [FirepowerLayer](FirepowerLayer.md), [Hud](Hud.md), [Inspector](Inspector.md), [Main](Main.md), [PlayerActions](PlayerActions.md), [PowerLayer](PowerLayer.md), [StatisticsWindow](StatisticsWindow.md), [unit_scale](unit_scale.md)
 
 ## Tested by
 

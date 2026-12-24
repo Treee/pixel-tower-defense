@@ -86,7 +86,7 @@ enum Link { NOW, LATER, NONE }
 @export var core_click_radius: float = 5.0
 
 var enabled: bool = true
-var tool: int = BuildingCatalog.GUN
+var tool: int = TOOL_NONE
 ## The tool each number key picks (see set_slot_tools).
 var slot_tools: Array[int] = TOOL_ORDER.duplicate()
 

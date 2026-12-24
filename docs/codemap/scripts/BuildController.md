@@ -21,7 +21,7 @@ Turns the player's mouse and tool input into buildings and walls. With a buildin
 - `@export wall_interval: float = 0.05`: Seconds between wall paint strokes while the button is held.
 - `@export core_click_radius: float = 5.0`: Clicking within this many world pixels of the core's center selects the core.
 - `enabled: bool = true`
-- `tool: int = BuildingCatalog.GUN`
+- `tool: int = TOOL_NONE`
 - `slot_tools: Array[int] = TOOL_ORDER.duplicate()`: The tool each number key picks (see set_slot_tools).
 
 ## Constants
@@ -72,7 +72,7 @@ Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SE
 
 ## Used by
 
-[Main](Main.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [UiContent](UiContent.md), [UiIcons](UiIcons.md), [unit_scale](unit_scale.md)
+[Hud](Hud.md), [Main](Main.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [UiContent](UiContent.md), [UiIcons](UiIcons.md), [unit_scale](unit_scale.md)
 
 ## Tested by
 

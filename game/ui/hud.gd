@@ -102,7 +102,7 @@ func _ready() -> void:
 	Preferences.hud_changed.connect(_apply_preferences)
 	get_viewport().size_changed.connect(_apply_ui_scale)
 	_apply_preferences()
-	select_tool(BuildingCatalog.GUN)
+	select_tool(BuildController.TOOL_NONE) # Nothing on the cursor at the start.
 
 
 func _input(event: InputEvent) -> void:

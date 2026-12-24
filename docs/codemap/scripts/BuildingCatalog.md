@@ -35,7 +35,7 @@ Also: `GUN: int = 0`, `RAIL: int = 1`, `MORTAR: int = 2`, `PULSE: int = 3`, `TRA
 
 ## Used by
 
-[AlertBoard](AlertBoard.md), [BotPlayer](BotPlayer.md), [BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [Buildings](Buildings.md), [FirepowerLayer](FirepowerLayer.md), [GpuWorld](GpuWorld.md), [Hud](Hud.md), [Inspector](Inspector.md), [InspectorText](InspectorText.md), [Main](Main.md), [Network](Network.md), [PlayerActions](PlayerActions.md), [Quickbar](Quickbar.md), [StatisticsText](StatisticsText.md), [UiContent](UiContent.md), [UiIcons](UiIcons.md), [unit_scale](unit_scale.md), [UpgradeCatalog](UpgradeCatalog.md), [UpgradeRow](UpgradeRow.md), [WaveLog](WaveLog.md)
+[AlertBoard](AlertBoard.md), [BotPlayer](BotPlayer.md), [BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [Buildings](Buildings.md), [FirepowerLayer](FirepowerLayer.md), [GpuWorld](GpuWorld.md), [Inspector](Inspector.md), [InspectorText](InspectorText.md), [Main](Main.md), [Network](Network.md), [PlayerActions](PlayerActions.md), [PowerLayer](PowerLayer.md), [Quickbar](Quickbar.md), [StatisticsText](StatisticsText.md), [UiContent](UiContent.md), [UiIcons](UiIcons.md), [unit_scale](unit_scale.md), [UpgradeCatalog](UpgradeCatalog.md), [UpgradeRow](UpgradeRow.md), [WaveLog](WaveLog.md)
 
 ## Tested by
 

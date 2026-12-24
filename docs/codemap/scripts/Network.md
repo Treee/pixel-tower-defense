@@ -46,7 +46,7 @@ Also: `NONE: int = -1`
 
 ## Used by
 
-[BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [Buildings](Buildings.md), [Hud](Hud.md)
+[BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [Buildings](Buildings.md), [Hud](Hud.md), [PowerLayer](PowerLayer.md)
 
 ## Tested by
 

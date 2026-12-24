@@ -9,17 +9,17 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [ActivityMap](scripts/ActivityMap.md) | RefCounted | 2 | Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. |
-| [BuildController](scripts/BuildController.md) | Node2D | 6 | Turns the player's mouse and tool input into buildings and walls. |
+| [BuildController](scripts/BuildController.md) | Node2D | 7 | Turns the player's mouse and tool input into buildings and walls. |
 | [BuildingInfo](scripts/BuildingInfo.md) | RefCounted | 9 | A snapshot of one building (or the core) for the UI: what it is, what state it is in and the capabilities it has, as plain fields. |
-| [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 11 | The player's buildings as numbered slots: position, kind and build progress per slot. |
-| [Buildings](scripts/Buildings.md) | Node2D | 11 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
+| [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 12 | The player's buildings as numbered slots: position, kind and build progress per slot. |
+| [Buildings](scripts/Buildings.md) | Node2D | 12 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
 | [CaveLayout](scripts/CaveLayout.md) | StructureSites | 1 | The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [DayCycle](scripts/DayCycle.md) | Node | 1 | Time of day and the light it gives. |
 | [DenDirector](scripts/DenDirector.md) | Node | 2 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
 | [Main](scripts/Main.md) | Node2D | 1 | The playable slice. |
 | [MapSetup](scripts/MapSetup.md) | RefCounted | 1 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
-| [Network](scripts/Network.md) | RefCounted | 4 | The power field (DESIGN.md "Power grid", user, 2026-12-23… |
+| [Network](scripts/Network.md) | RefCounted | 5 | The power field (DESIGN.md "Power grid", user, 2026-12-23… |
 | [NoiseMap](scripts/NoiseMap.md) | RefCounted | 4 | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player does makes noise (breaking rock and mining loud, shots quiet, construction). |
 | [PlayerActions](scripts/PlayerActions.md) | Node | 3 | Everything a player can change in a run, with the player's rules: build, sell, move, walls, stone marks, upgrades, overdrive and supply order. |
 | [ResourceFlow](scripts/ResourceFlow.md) | RefCounted | 1 | Measures how fast each resource comes in and goes out, per source (RunState's resource_flowed… |
@@ -65,7 +65,8 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [FirepowerLayer](scripts/FirepowerLayer.md) | OverlayLayer | 1 | Firepower (DESIGN.md "Overlays")… |
 | [MapOverlays](scripts/MapOverlays.md) | Node2D | 1 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
 | [NoiseLayer](scripts/NoiseLayer.md) | OverlayLayer | 1 | Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the land, which makes nests stream harder and wakes dens. |
-| [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 7 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
+| [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 8 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
+| [PowerLayer](scripts/PowerLayer.md) | OverlayLayer | 1 | Power coverage (DESIGN.md "Overlays", "Power grid"): where the relays reach. |
 
 ## game/tools/
 
