@@ -20,6 +20,10 @@ signal visibility_read(data: PackedByteArray)
 ## them for rock, so buildings may go into fog but not into stone (user, 2026-12-15), with one
 ## byte per spot instead of a building's 25 pixels.
 signal masks_read(data: PackedByteArray)
+## After request_flow_read(): the ground enemies' distance-to-core field (the true route, not the
+## alternates), one float per flow cell (flow_size()² of them, row by row; INF_DIST where no path
+## leads). Read without stalling, a tick or two after the request.
+signal flow_read(dist: PackedFloat32Array)
 const MASKS_READ_TICKS: int = 60
 ## The real fog picture, also while fog_of_war is off (then visibility_read says "all visible"
 ## but the bot still needs to see where rock stops sight to find the tunnel mouths). Only
@@ -565,6 +569,7 @@ var _den_of_group: Dictionary[int, int] = {}
 # What each horde kind holds, for the hover text: kind -> [EnemyVariant, hp_scale].
 var _horde_kind_variants: Dictionary[int, Array] = {}
 var _horde_grace: int = 0 # Ticks the horde passes run on after a spawn whatever alive says.
+var _flow_read_requested: bool = false
 ## Nests' and dens' positions by structure slot, as the GPU placed them.
 var structure_positions: Dictionary[int, Vector2] = {}
 var _world_load: Array[PackedByteArray] = []
@@ -713,6 +718,7 @@ class TickInput:
 	var spawn_budget: PackedInt32Array
 	var variant_uploads: Dictionary[int, PackedByteArray]
 	var flow_view: bool
+	var read_flow: bool # Read the distance field back this tick (flow_read).
 	var regenerate: bool
 	var preview: Vector4
 	var fog: bool
@@ -890,6 +896,8 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		tick.height_load = _height_load
 		_height_load = PackedByteArray()
 	tick.flow_view = show_flow
+	tick.read_flow = _flow_read_requested
+	_flow_read_requested = false
 	tick.routes = _route_count()
 	tick.route_seed = _route_seed
 	tick.regenerate = _regenerate_requested
@@ -1769,6 +1777,11 @@ func regenerate(new_seed: int) -> void:
 	_regenerate_requested = true
 
 
+## Asks for the distance field once: flow_read brings it a tick or two later (also while paused).
+func request_flow_read() -> void:
+	_flow_read_requested = true
+
+
 func flow_size() -> int:
 	return floori(world_size / float(cell_px))
 
@@ -2238,6 +2251,8 @@ func _gpu_frame(tick: TickInput) -> void:
 	if _masks_due:
 		_masks_due = false
 		_rd.buffer_get_data_async(_masks_buf, _on_masks_read)
+	if tick.read_flow:
+		_rd.texture_get_data_async(_dist_a, 0, _on_flow_read)
 	if tick.probe and tick.agents > 0:
 		_rd.buffer_get_data_async(_probe_buf, _on_probe_read.bind(tick.probe_at, tick.probe_follow))
 	if tick.view_only:
@@ -2347,6 +2362,10 @@ func _update_fog_textures(tick: TickInput) -> void:
 
 func _on_masks_read(data: PackedByteArray) -> void:
 	masks_read.emit.call_deferred(data)
+
+
+func _on_flow_read(data: PackedByteArray) -> void:
+	flow_read.emit.call_deferred(data.to_float32_array())
 
 
 func _on_probe_read(data: PackedByteArray, at: Vector2, follow: int) -> void:

@@ -156,6 +156,9 @@ Every signal a project script declares, with where it is emitted and who connect
 - **masks_read**
   - emitted in: GpuWorld._on_masks_read
   - connected in: Main._ready → `masks.update`
+- **flow_read**
+  - emitted in: GpuWorld._on_flow_read
+  - connected in: RoutesLayer._init → `_on_flow_read`
 - **sight_read**
   - emitted in: GpuWorld._on_sight_read, GpuWorld._on_visibility_read
   - connected in: Main._ready → `_tell_dens`, Main._ready → `bot_player.set_visibility`

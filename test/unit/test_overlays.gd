@@ -115,7 +115,7 @@ func test_tools_bring_their_overlay() -> void:
 	assert_eq(Main.tool_overlay(BuildingCatalog.GUN), &"firepower")
 	assert_eq(Main.tool_overlay(BuildingCatalog.TRANSMITTER), &"power")
 	assert_eq(Main.tool_overlay(BuildingCatalog.GENERATOR), &"power")
-	assert_eq(Main.tool_overlay(BuildController.TOOL_WALL), &"")
+	assert_eq(Main.tool_overlay(BuildController.TOOL_WALL), &"routes")
 	assert_eq(Main.tool_overlay(BuildController.TOOL_NONE), &"")
 
 
@@ -181,3 +181,53 @@ func test_noise_tooltip_reads_the_noise_map() -> void:
 	var layer: NoiseLayer = NoiseLayer.new(noise, 40.0)
 	assert_eq(layer.value_at(Vector2(30, 30)), "Noise: 7.0 (full at 40)")
 	assert_eq(layer.value_at(Vector2(2, 2)), "Noise: 0.0 (full at 40)")
+
+
+# A 5×5 distance field to a core in the middle-right (4, 2), with a wall at x = 2 except the top row.
+func _routes_field() -> PackedFloat32Array:
+	var inf: float = GpuWorld.INF_DIST
+	var dist: PackedFloat32Array = PackedFloat32Array()
+	dist.resize(25)
+	for y: int in 5:
+		for x: int in 5:
+			dist[y * 5 + x] = absf(4 - x) + absf(2 - y) + (0.0 if x > 2 else 2.0 * y)
+	for y: int in range(1, 5):
+		dist[y * 5 + 2] = inf
+	return dist
+
+
+func test_route_walks_down_the_field_to_the_core() -> void:
+	var path: PackedInt32Array = RoutesLayer.trace_route(_routes_field(), 5, Vector2i(0, 4))
+	assert_eq(path[0], 4 * 5 + 0, "starts at the burrow")
+	assert_eq(path[path.size() - 1], 2 * 5 + 4, "ends at the core")
+	for index: int in path:
+		assert_false(index % 5 == 2 and index >= 5, "never steps into the wall")
+
+
+func test_route_does_not_cut_a_corner_past_a_wall() -> void:
+	var path: PackedInt32Array = RoutesLayer.trace_route(_routes_field(), 5, Vector2i(1, 1))
+	assert_eq(path[1], 0 * 5 + 1, "goes up round the wall's end first")
+
+
+func test_route_from_a_burrow_in_rock_starts_next_to_it() -> void:
+	var path: PackedInt32Array = RoutesLayer.trace_route(_routes_field(), 5, Vector2i(2, 3))
+	assert_gt(path.size(), 1)
+	assert_ne(path[0], 3 * 5 + 2, "the blocked cell itself is not on the route")
+
+
+func test_route_off_the_grid_is_empty() -> void:
+	assert_eq(RoutesLayer.trace_route(_routes_field(), 5, Vector2i(-1, 0)).size(), 0)
+
+
+func test_route_picture_is_brighter_where_routes_meet() -> void:
+	var counts: PackedByteArray = PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 4])
+	var image: Image = RoutesLayer.to_image(counts, 3)
+	assert_eq(image.get_pixel(0, 0).to_rgba32(), RoutesLayer.LOW.to_rgba32(), "one route: the low color")
+	assert_eq(image.get_pixel(2, 2).to_rgba32(), RoutesLayer.HIGH.to_rgba32(), "four routes: the high color")
+	assert_gt(image.get_pixel(1, 1).a, 0.0, "a soft edge round the routes")
+	assert_lt(image.get_pixel(1, 1).a, RoutesLayer.LOW.a)
+
+
+func test_routes_tooltip_names_nests_and_dens() -> void:
+	assert_eq(RoutesLayer.route_text(Vector2i(1, 0)), "Enemy route from 1 nest")
+	assert_eq(RoutesLayer.route_text(Vector2i(2, 1)), "Enemy route from 2 nests and 1 den")

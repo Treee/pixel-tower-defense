@@ -28,10 +28,16 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 - `test_firepower_tooltip_reads_the_cell_under_the_cursor() -> void`
 - `test_power_tooltip_names_each_cover() -> void`
 - `test_noise_tooltip_reads_the_noise_map() -> void`
+- `test_route_walks_down_the_field_to_the_core() -> void`
+- `test_route_does_not_cut_a_corner_past_a_wall() -> void`
+- `test_route_from_a_burrow_in_rock_starts_next_to_it() -> void`
+- `test_route_off_the_grid_is_empty() -> void`
+- `test_route_picture_is_brighter_where_routes_meet() -> void`
+- `test_routes_tooltip_names_nests_and_dens() -> void`
 
 ## Private methods
 
-`_overlays`
+`_overlays`, `_routes_field`
 
 ## class StubField extends `OverlayLayer`
 
@@ -44,4 +50,4 @@ A layer whose field is always a fresh 4×4 picture.
 
 ## Uses
 
-[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [FirepowerLayer](FirepowerLayer.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [OverlayLayer](OverlayLayer.md), [PowerLayer](PowerLayer.md), [UiPreferences](UiPreferences.md)
+[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [FirepowerLayer](FirepowerLayer.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [OverlayLayer](OverlayLayer.md), [PowerLayer](PowerLayer.md), [RoutesLayer](RoutesLayer.md), [UiPreferences](UiPreferences.md)

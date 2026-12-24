@@ -12,6 +12,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: int, acid_ate: int)`: Emitted (on the main thread) with one tick's counters, read back from the GPU a frame or two later: core damage dealt, agents killed, rubble collected, agents alive.
 - `visibility_read(data: PackedByteArray)`: Emitted (on the main thread) with a copy of the fog picture each time a new one is swapped in: one 32-bit value per world pixel, bit 0 = ground visible, bit 1 = air visible. Empty when fog of war is off.
 - `masks_read(data: PackedByteArray)`: About once a second (MASKS_READ_TICKS), with or without fog: the world masks, one byte per pixel of bits worked out on the GPU (shaders/masks.glsl; see WorldMasks). Placement checks them for rock, so buildings may go into fog but not into stone (user, 2026-12-15), with one byte per spot instead of a building's 25 pixels.
+- `flow_read(dist: PackedFloat32Array)`: After request_flow_read(): the ground enemies' distance-to-core field (the true route, not the alternates), one float per flow cell (flow_size()² of them, row by row; INF_DIST where no path leads). Read without stalling, a tick or two after the request.
 - `sight_read(data: PackedByteArray)`: The real fog picture, also while fog_of_war is off (then visibility_read says "all visible" but the bot still needs to see where rock stops sight to find the tunnel mouths). Only computed with fog off while something listens.
 - `enemies_hit(heat: Dictionary[Vector2, float])`: Where enemies took damage in the last tick: cell center (world px) -> HP of damage, summed per HEAT_CELL cell (only cells that saw any). The activity map's heat.
 - `drops_seen(drops: Dictionary[Vector2, float])`: Every DROPS_EVERY ticks: units of loose rubble and ore bits lying outside the core's pickup, cell center -> units, per HEAT_CELL cell (only cells holding any). The bot's drops map.
@@ -218,13 +219,14 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 - `set_preview(at: Vector2, kind: int) -> void`: Shows what a turret of *kind* at *at* could hit: its range on each tier of ground, with spots hidden by hills darkened. A *kind* of -1 hides the preview.
 - `set_light(direction: Vector3, color: Color, ambient: Color, glow: Color, night: float) -> void`: Sets the light the lighting pass uses: *direction* toward the light (x east, y south, z up), *color* with its strength in alpha, the *ambient* sky light and the buildings' *glow* (strength in alpha) and how far into the night it is (*night*, 0 by day to 1 at night).
 - `regenerate(new_seed: int) -> void`
+- `request_flow_read() -> void`: Asks for the distance field once: flow_read brings it a tick or two later (also while paused).
 - `flow_size() -> int`
 - `bins_per_side() -> int`
 - `wave_boss_alive() -> bool`: Whether a wave's boss (a boss in the wave slots, not a den's) is alive at the last readback.
 
 ## Private methods
 
-`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_status_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
+`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_status_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
 
 ## class MarkOp
 
@@ -251,6 +253,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 - `spawn_budget: PackedInt32Array`
 - `variant_uploads: Dictionary[int, PackedByteArray]`
 - `flow_view: bool`
+- `read_flow: bool`
 - `regenerate: bool`
 - `preview: Vector4`
 - `fog: bool`
@@ -308,8 +311,8 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Used by
 
-[DenDirector](DenDirector.md), [Main](Main.md), [perf_prototype](perf_prototype.md), [SpawnTools](SpawnTools.md)
+[DenDirector](DenDirector.md), [Main](Main.md), [perf_prototype](perf_prototype.md), [RoutesLayer](RoutesLayer.md), [SpawnTools](SpawnTools.md)
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_building_damage](test_building_damage.md), [test_cave_layout](test_cave_layout.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)
+[ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_building_damage](test_building_damage.md), [test_cave_layout](test_cave_layout.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)

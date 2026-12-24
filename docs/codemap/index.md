@@ -65,8 +65,9 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [FirepowerLayer](scripts/FirepowerLayer.md) | OverlayLayer | 1 | Firepower (DESIGN.md "Overlays")… |
 | [MapOverlays](scripts/MapOverlays.md) | Node2D | 1 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
 | [NoiseLayer](scripts/NoiseLayer.md) | OverlayLayer | 1 | Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the land, which makes nests stream harder and wakes dens. |
-| [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 8 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
+| [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 9 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
 | [PowerLayer](scripts/PowerLayer.md) | OverlayLayer | 1 | Power coverage (DESIGN.md "Overlays", "Power grid"): where the relays reach. |
+| [RoutesLayer](scripts/RoutesLayer.md) | OverlayLayer | 1 | Enemy routes (DESIGN.md "Overlays")… |
 
 ## game/tools/
 
@@ -151,7 +152,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [DebugOverlay](scripts/DebugOverlay.md) | CanvasLayer | 2 | Shows performance numbers and controls for the perf prototype, and the max-FPS slider. |
-| [GpuWorld](scripts/GpuWorld.md) | Node | 4 | Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in compute shaders on the main RenderingDevice. |
+| [GpuWorld](scripts/GpuWorld.md) | Node | 5 | Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in compute shaders on the main RenderingDevice. |
 | [HordeLayer](scripts/HordeLayer.md) | RefCounted | 3 | The pixel horde inside GpuWorld (docs/pixel_horde_plan.md)… |
 | [perf_prototype](scripts/perf_prototype.md) | Node2D |  | Performance prototype: wires the GPU world, camera, brush painting and the stats overlay. |
 | [PixelMaterial](scripts/PixelMaterial.md) | RefCounted | 8 | Material ids of world cells. |
