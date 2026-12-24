@@ -231,3 +231,24 @@ func test_route_picture_is_brighter_where_routes_meet() -> void:
 func test_routes_tooltip_names_nests_and_dens() -> void:
 	assert_eq(RoutesLayer.route_text(Vector2i(1, 0)), "Enemy route from 1 nest")
 	assert_eq(RoutesLayer.route_text(Vector2i(2, 1)), "Enemy route from 2 nests and 1 den")
+
+
+func test_fighting_heat_shows_cool_to_hot_and_hides_the_faintest() -> void:
+	var heat: PackedFloat32Array = PackedFloat32Array([100.0, 25.0, 0.5, 0.0])
+	var image: Image = FightingLayer.to_image(heat, 2, 100.0)
+	assert_eq(image.get_pixel(0, 0).to_rgba32(), FightingLayer.HOT.to_rgba32(), "the hottest cell")
+	assert_gt(image.get_pixel(1, 0).a, FightingLayer.COOL.a, "a quarter of the hottest is well on the way")
+	assert_lt(image.get_pixel(1, 0).a, FightingLayer.HOT.a)
+	assert_eq(image.get_pixel(0, 1).a, 0.0, "under 1% of the hottest stays clear")
+	assert_eq(image.get_pixel(1, 1).a, 0.0)
+
+
+func test_fighting_heat_reads_the_activity_map() -> void:
+	var activity: ActivityMap = ActivityMap.new(64, 16.0)
+	activity.add(Vector2(40, 8), 50.0)
+	activity.add(Vector2(8, 8), 5.0)
+	var layer: FightingLayer = FightingLayer.new(activity)
+	assert_not_null(layer.field())
+	assert_eq(layer.value_at(Vector2(40, 8)), "Fighting heat: 50 (100% of the hottest)")
+	assert_eq(layer.value_at(Vector2(8, 8)), "Fighting heat: 5.0 (10% of the hottest)")
+	assert_eq(layer.value_at(Vector2(60, 60)), "Fighting: quiet")

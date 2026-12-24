@@ -1,8 +1,8 @@
 class_name ActivityMap
 extends RefCounted
-## Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. Damage turrets
-## deal, damage buildings take, ruins and hits on the core add heat where they happen; heat
-## fades with a half-life, so the map shows where the action is now and where it moved away
+## Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. The damage
+## enemies take adds heat where they stand when hit (Main feeds it from GpuWorld.enemies_hit);
+## heat fades with a half-life, so the map shows where the action is now and where it moved away
 ## from. The bot puts its fronts on the hot spots and its economy where it is cold.
 ## Pure data (no nodes), so it can be unit tested.
 
@@ -68,6 +68,16 @@ func warm_cells(min_heat: float) -> Dictionary[Rect2, float]:
 		if _heat[i] >= min_heat:
 			cells[Rect2(Vector2(i % _size, floori(i / float(_size))) * cell, Vector2(cell, cell))] = _heat[i]
 	return cells
+
+
+## Cells on a side.
+func size() -> int:
+	return _size
+
+
+## Every cell's heat, row by row from the top left (a copy).
+func values() -> PackedFloat32Array:
+	return _heat.duplicate()
 
 
 func max_heat() -> float:

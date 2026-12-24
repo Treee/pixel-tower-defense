@@ -8,7 +8,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
-| [ActivityMap](scripts/ActivityMap.md) | RefCounted | 2 | Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. |
+| [ActivityMap](scripts/ActivityMap.md) | RefCounted | 3 | Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. |
 | [BuildController](scripts/BuildController.md) | Node2D | 7 | Turns the player's mouse and tool input into buildings and walls. |
 | [BuildingInfo](scripts/BuildingInfo.md) | RefCounted | 9 | A snapshot of one building (or the core) for the UI: what it is, what state it is in and the capabilities it has, as plain fields. |
 | [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 12 | The player's buildings as numbered slots: position, kind and build progress per slot. |
@@ -62,10 +62,11 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [BotLayer](scripts/BotLayer.md) | OverlayLayer | 1 | The bot's view (developer layer)… |
+| [FightingLayer](scripts/FightingLayer.md) | OverlayLayer | 1 | Fighting heat (DESIGN.md "Overlays")… |
 | [FirepowerLayer](scripts/FirepowerLayer.md) | OverlayLayer | 1 | Firepower (DESIGN.md "Overlays")… |
 | [MapOverlays](scripts/MapOverlays.md) | Node2D | 1 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
 | [NoiseLayer](scripts/NoiseLayer.md) | OverlayLayer | 1 | Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the land, which makes nests stream harder and wakes dens. |
-| [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 9 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
+| [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 10 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
 | [PowerLayer](scripts/PowerLayer.md) | OverlayLayer | 1 | Power coverage (DESIGN.md "Overlays", "Power grid"): where the relays reach. |
 | [RoutesLayer](scripts/RoutesLayer.md) | OverlayLayer | 1 | Enemy routes (DESIGN.md "Overlays")… |
 

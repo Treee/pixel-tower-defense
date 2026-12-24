@@ -867,6 +867,7 @@ func _setup_overlays() -> void:
 	map_overlays.add_layer(FirepowerLayer.new(buildings, gpu_world.world_size))
 	map_overlays.add_layer(PowerLayer.new(buildings, gpu_world.world_size))
 	map_overlays.add_layer(RoutesLayer.new(gpu_world))
+	map_overlays.add_layer(FightingLayer.new(activity))
 	map_overlays.add_layer(NoiseLayer.new(noise, noise_overlay_full))
 	map_overlays.add_layer(BotLayer.new(bot_player))
 	hud.setup_overlays(map_overlays.layers(dev_tools()), Preferences.overlay_follows_tool)

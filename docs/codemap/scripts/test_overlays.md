@@ -34,6 +34,8 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 - `test_route_off_the_grid_is_empty() -> void`
 - `test_route_picture_is_brighter_where_routes_meet() -> void`
 - `test_routes_tooltip_names_nests_and_dens() -> void`
+- `test_fighting_heat_shows_cool_to_hot_and_hides_the_faintest() -> void`
+- `test_fighting_heat_reads_the_activity_map() -> void`
 
 ## Private methods
 
@@ -50,4 +52,4 @@ A layer whose field is always a fresh 4×4 picture.
 
 ## Uses
 
-[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [FirepowerLayer](FirepowerLayer.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [OverlayLayer](OverlayLayer.md), [PowerLayer](PowerLayer.md), [RoutesLayer](RoutesLayer.md), [UiPreferences](UiPreferences.md)
+[ActivityMap](ActivityMap.md), [BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [FightingLayer](FightingLayer.md), [FirepowerLayer](FirepowerLayer.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [OverlayLayer](OverlayLayer.md), [PowerLayer](PowerLayer.md), [RoutesLayer](RoutesLayer.md), [UiPreferences](UiPreferences.md)
