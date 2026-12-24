@@ -33,6 +33,7 @@ All of the player's buildings and the power grid between them (DESIGN.md "Power 
 - `@export transmitter_level_bonus: float = 0.2`: Build rate a transmitter gains per level, as a share of its base (RelayLevels).
 - `@export refill_rate: float = 2.0`: Build power per second one turret's magazine (a refinery's tank) can take from the pool.
 - `@export_range(0.02, 0.5, 0.01) supply_interval: float = 0.1`: Seconds between supply steps (refill, repair, construction, shipping stores): the grid doesn't need every frame, and each step hands out what the time since the last one allows.
+- `@export_range(0.1, 4.0, 0.1) problem_sweep_ms: float = 1.0`: Milliseconds per frame the problem sweep may take (see problems()): it checks buildings a slice at a time, so with 100k buildings a full pass takes a few seconds instead of one frame of a second or more (scale bench, 2026-12-23).
 - `@export element_reserve_power: float = 2.0`: Element charges a turret in a refinery's aura keeps on hand, in build power's worth of its shots; it is topped up once it falls below half of that.
 - `@export repair_per_power: float = 5.0`: HP of wear one build power repairs.
 - `@export link_range: float = 28.0`: Network link range in world pixels (relays to relays, relays to buildings, and how far a relay builds and repairs). 28 since 2026-12-23 (user: a little more range; was 24).
@@ -65,7 +66,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 ## Methods
 
 - `set_world_size(world_size: int) -> void`: Keeps the layout's spacing mask for a *world_size* map (see BuildingLayout.enable_mask).
-- `setup(run_state: RunState, core_at: Vector2, core_radius: float) -> void`: Hands down what the buildings need: the run's wallet and where the core is.
+- `setup(run_state: RunState, core_at: Vector2, core_radius: float, max_buildings: int = 0) -> void`: Hands down what the buildings need: the run's wallet and where the core is.
 - `apply_upgrade(track: int, level: int) -> void`: Applies an upgrade track (an UpgradeCatalog id) at *level*; tracks that aren't about buildings or the grid are ignored.
 - `magazine_of(kind: int) -> float`: Shots a turret of *kind* holds, with the Magazine size upgrade; a refinery's fuel tank (0 for other buildings).
 - `store_size() -> float`: Rubble or ore one transmitter holds at most (each).
@@ -91,7 +92,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `generator_count() -> int`: Built generators with power.
 - `has_power(slot: int) -> bool`: Whether *slot* gets build power now: it isn't dark itself and a relay in its reach isn't either (a built transmitter is in its own reach). Power field: nothing has to lead back to the core (user, 2026-12-23).
 - `network_stats(limit: int = 8) -> Dictionary`: The grid's measured state for the statistics window: built buildings per kind, blueprints, build power made per second, the grid's build rate and how much of it worked, the build power per second going into ammo, what is waiting ([repairs, empty turrets, blueprints]), the build power still missing and the *limit* links with the most flowing out along them ({from, to (names), rate (build power per second)}), busiest first.
-- `problems() -> Array[Dictionary]`: Every building in trouble, at most one problem each (the most urgent): [{slot, kind, at, problem}] with problem a `Problem`. For the exception markers and alerts; a scan of every building, so call it a few times a second at most.
+- `problems() -> Array[Dictionary]`: Every building in trouble, at most one problem each (the most urgent): [{slot, kind, at, problem}] with problem a `Problem`, lowest slot first. For the exception markers and alerts. The problems come from a sweep that checks buildings a slice at a time (problem_sweep_ms a frame, and once more here), so with many buildings a change shows up within a pass, not at once; a small base is checked whole on every call.
 - `problem_of(slot: int) -> int`: *slot*'s most urgent `Problem`, or -1.
 - `info(slot: int) -> BuildingInfo`: A snapshot of *slot* (or Network.CORE) for the UI, or null when there is no such building (sold). See BuildingInfo.
 - `infos(slots: Array[int]) -> Array[BuildingInfo]`: Snapshots of several buildings at once; sold slots are left out.
@@ -113,7 +114,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Private methods
 
-`_point_name`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_add_leg`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_network`, `_draw_flow_dots`, `_default_load_colors`, `_draw_bar`
+`_point_name`, `_sweep_problems`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_relay_changed`, `_forget_reach_near`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_add_leg`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_network`, `_draw_flow_dots`, `_default_load_colors`, `_draw_bar`
 
 ## In scenes and resources
 

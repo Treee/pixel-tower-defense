@@ -21,6 +21,9 @@
 - `test_spacing_and_lookups_follow_moves_and_removals() -> void`
 - `test_rock_mask_covers_the_whole_body() -> void`
 - `test_spacing_mask_agrees_with_the_slow_check() -> void`
+- `test_full_layout_refuses_new_buildings_until_a_slot_frees() -> void`
+- `test_no_limit_by_default() -> void`
+- `test_slots_in_rect_finds_the_same_as_a_scan_lowest_first() -> void`
 
 ## Uses
 

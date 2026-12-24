@@ -22,4 +22,4 @@ Collects per-frame costs (microseconds per part, as FrameCosts reports them) ove
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_frame_stats](test_frame_stats.md), [test_horde_scenarios](test_horde_scenarios.md), [test_perf_scenarios](test_perf_scenarios.md)
+[bench_scale_scenarios](bench_scale_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_frame_stats](test_frame_stats.md), [test_horde_scenarios](test_horde_scenarios.md), [test_perf_scenarios](test_perf_scenarios.md)

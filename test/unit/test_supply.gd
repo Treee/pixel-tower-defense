@@ -272,3 +272,12 @@ func test_grid_upgrades_raise_their_own_rates() -> void:
 	buildings.apply_upgrade(UpgradeCatalog.CORE_OUTPUT, 2)
 	assert_gt(buildings.power_rate(), power, "Core output raises the core's power")
 	assert_almost_eq(buildings.build_rate_of(Network.CORE), core_build * 1.3, 0.001, "but not its build rate")
+
+
+func test_buying_past_the_building_limit_charges_nothing() -> void:
+	buildings.layout.max_slots = 1
+	state.add(ResourceCatalog.RUBBLE, 1000)
+	assert_ne(buildings.buy(CORE_AT + Vector2(20, 0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING)
+	var rubble: int = state.amount_of(ResourceCatalog.RUBBLE)
+	assert_eq(buildings.buy(CORE_AT + Vector2(30, 0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING)
+	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), rubble, "no rubble taken for a refused building")

@@ -5,6 +5,11 @@ Decisions are dated. Items marked "Agreed" were proposed by Claude and accepted 
 ## Pitch (2026-12-12)
 The biggest-scale tower defense ever. Top-down, board-game/RTS-like view (not isometric) of a world made of pixels: destructible terrain and pixel enemies that get chipped apart. Falling sand and breakout games were examples of the feel, not models to follow closely. Art and sound are procedural.
 
+## Scale goal (user, 2026-12-23)
+- **100,000 turrets** in one run. The GPU side already holds it (131,072 building slots; the perf prototype ran 8,000 turrets against 640k agents in 2-4 ms a tick). The CPU side of buildings (alerts, drawing, supply, network) is what has to scale. Measure with the scale bench (`test_scale_scenarios.gd`), fix what it shows first.
+- At 6 px spacing a 1024² map holds ~29k buildings: 100k needs a map of 2048² or more (the long-session expanding map).
+- The economy (power pool, refill rates) must keep up with a base that size, not only the frame time.
+
 ## Sessions and map
 - **Short:** a single screen/section.
 - **Long:** a procedurally generated map that keeps expanding up to the limits of the player's hardware. Difficulty rises with distance from the center.

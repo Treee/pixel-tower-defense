@@ -19,7 +19,8 @@ layout(push_constant, std430) uniform Params {
 } p;
 
 void main() {
-	uint idx = gl_WorkGroupID.x;
+	// Slots come in rows of groups (GpuWorld._slot_groups): one dispatch axis holds at most 65535.
+	uint idx = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
 	uint i = gl_LocalInvocationID.x;
 	const int side = FOOTPRINT_HALF * 2 + 1;
 	if (idx >= p.turret_count || i >= uint(side * side)) {

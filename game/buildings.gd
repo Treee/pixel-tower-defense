@@ -76,6 +76,10 @@ signal element_changed(slot: int, element: int)
 ## Seconds between supply steps (refill, repair, construction, shipping stores): the grid
 ## doesn't need every frame, and each step hands out what the time since the last one allows.
 @export_range(0.02, 0.5, 0.01) var supply_interval: float = 0.1
+## Milliseconds per frame the problem sweep may take (see problems()): it checks buildings a
+## slice at a time, so with 100k buildings a full pass takes a few seconds instead of one frame
+## of a second or more (scale bench, 2026-12-23).
+@export_range(0.1, 4.0, 0.1) var problem_sweep_ms: float = 1.0
 ## Element charges a turret in a refinery's aura keeps on hand, in build power's worth of
 ## its shots; it is topped up once it falls below half of that.
 @export var element_reserve_power: float = 2.0
@@ -179,6 +183,10 @@ var _owed_build: float = 0.0
 var _grid_version: int = -1
 # Building slot -> the relays in its reach, as of _grid_version (network.version).
 var _reach: Dictionary[int, Array] = {}
+# Building slot -> its Problem, for the buildings in trouble as the sweep last saw them.
+var _problem: Dictionary[int, int] = {}
+# The slot the problem sweep looks at next.
+var _sweep_next: int = 0
 # Line (relay, the building it feeds) -> build power per second going along it, smoothed.
 var _flow: Dictionary[Vector4, float] = {}
 # Build power per second the last supply step put into ammo, and into repair and construction.
@@ -209,10 +217,11 @@ func set_world_size(world_size: int) -> void:
 
 
 ## Hands down what the buildings need: the run's wallet and where the core is.
-func setup(run_state: RunState, core_at: Vector2, core_radius: float) -> void:
+func setup(run_state: RunState, core_at: Vector2, core_radius: float, max_buildings: int = 0) -> void:
 	_run_state = run_state
 	layout = BuildingLayout.new(core_at, core_radius + BuildingLayout.BODY * 0.5 + 1.0)
 	layout.spacing = spacing
+	layout.max_slots = max_buildings
 	network = Network.new(core_at, link_range)
 	if link_load_colors == null:
 		link_load_colors = _default_load_colors()
@@ -289,6 +298,8 @@ func placement_cost(kind: int, extra: int = 0) -> int:
 ## Pays the placement cost in rubble and places the blueprint; returns its slot, or
 ## BuildingLayout.NO_BUILDING when the rubble isn't there.
 func buy(at: Vector2, kind: int) -> int:
+	if layout.is_full():
+		return BuildingLayout.NO_BUILDING
 	var cost: int = placement_cost(kind)
 	if not _run_state.spend(cost, ResourceCatalog.RUBBLE, "Buildings"):
 		return BuildingLayout.NO_BUILDING
@@ -301,9 +312,15 @@ func buy(at: Vector2, kind: int) -> int:
 ## its cost in build power has been put in.
 func place(at: Vector2, kind: int) -> int:
 	var slot: int = layout.add(at, kind, BuildingCatalog.COSTS[kind])
+	if slot == BuildingLayout.NO_BUILDING:
+		return slot # Every slot is taken (BuildingLayout.max_slots).
 	_build_since[slot] = _clock
 	var cost_start: int = Time.get_ticks_usec()
+	_refresh_grid()
 	network.add_building(layout, slot)
+	if network.is_relay(slot):
+		_forget_reach_near(at) # Placed built (no cost): it relays at once.
+	_grid_version = network.version # A blueprint is only a planned relay: no reach changed.
 	FrameCosts.add(&"network", cost_start)
 	return slot
 
@@ -333,11 +350,17 @@ func sell(slot: int) -> int:
 	if layout.is_built(slot):
 		building_removed.emit(slot)
 	var cost_start: int = Time.get_ticks_usec()
+	var at: Vector2 = layout.position_of(slot)
+	var relay: bool = network.is_relay(slot)
+	_refresh_grid()
 	network.remove_building(slot)
-	FrameCosts.add(&"network", cost_start)
 	layout.remove(slot)
+	if relay:
+		_forget_reach_near(at) # Only what it reached loses a relay.
+	_grid_version = network.version
+	FrameCosts.add(&"network", cost_start)
 	for record: Dictionary in [_build_since, _build_carry, _ammo, _ammo_since, _store, _xp, _paid, _wear,
-			_ruined, _unpaid, _element_shots, _aura_element, _refinery_element, _reach]:
+			_ruined, _unpaid, _element_shots, _aura_element, _refinery_element, _reach, _problem]:
 		record.erase(slot)
 	return refund
 
@@ -489,23 +512,48 @@ func _point_name(point: Vector2) -> String:
 
 
 ## Every building in trouble, at most one problem each (the most urgent): [{slot, kind, at,
-## problem}] with problem a [enum Problem]. For the exception markers and alerts; a scan of
-## every building, so call it a few times a second at most.
+## problem}] with problem a [enum Problem], lowest slot first. For the exception markers and
+## alerts. The problems come from a sweep that checks buildings a slice at a time
+## (problem_sweep_ms a frame, and once more here), so with many buildings a change shows up
+## within a pass, not at once; a small base is checked whole on every call.
 func problems() -> Array[Dictionary]:
+	_sweep_problems(roundi(problem_sweep_ms * 1000.0))
+	var slots: Array[int] = []
+	slots.assign(_problem.keys())
+	slots.sort()
 	var result: Array[Dictionary] = []
-	for slot: int in layout.slots():
-		var problem: int = problem_of(slot)
-		if problem >= 0:
-			result.append({"slot": slot, "kind": layout.kind_of(slot), "at": layout.position_of(slot), "problem": problem})
+	for slot: int in slots:
+		result.append({"slot": slot, "kind": layout.kind_of(slot), "at": layout.position_of(slot),
+			"problem": _problem[slot]})
 	return result
+
+
+# Checks buildings for problems from where the last sweep stopped, until every slot was seen
+# once or [param budget_usec] is used up; keeps what it finds in _problem.
+func _sweep_problems(budget_usec: int) -> void:
+	var end: int = layout.slot_end()
+	var start: int = Time.get_ticks_usec()
+	for visited: int in end:
+		if _sweep_next >= end:
+			_sweep_next = 0
+		var slot: int = _sweep_next
+		_sweep_next += 1
+		if layout.has(slot):
+			var problem: int = problem_of(slot)
+			if problem >= 0:
+				_problem[slot] = problem
+			else:
+				_problem.erase(slot)
+		if visited % 64 == 63 and Time.get_ticks_usec() - start >= budget_usec:
+			return
 
 
 ## [param slot]'s most urgent [enum Problem], or -1.
 func problem_of(slot: int) -> int:
 	if _unpaid.has(slot):
 		return Problem.RUIN
-	if not network.is_linked(slot):
-		return Problem.DISCONNECTED # A blueprint out of reach never gets built either.
+	if _reach_of(slot).is_empty():
+		return Problem.DISCONNECTED # No relay in reach (a blueprint out of reach never gets built either).
 	if is_dark(slot):
 		return Problem.DARK
 	if not has_power(slot):
@@ -821,7 +869,7 @@ func ruin(slot: int) -> void:
 	if not _run_state.spend(_paid.get(slot, 0), ResourceCatalog.RUBBLE, "Rebuilding"):
 		_unpaid[slot] = true
 	if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
-		_rebuild_network() # A wrecked transmitter stops relaying (others change nothing there).
+		_relay_changed(slot, false) # A wrecked transmitter stops relaying (others change nothing there).
 	building_ruined.emit(slot)
 
 
@@ -840,6 +888,9 @@ func _process(delta: float) -> void:
 		_supply(_supply_elapsed)
 		_supply_elapsed = 0.0
 		FrameCosts.add(&"buildings_supply", cost_start)
+	cost_start = Time.get_ticks_usec()
+	_sweep_problems(roundi(problem_sweep_ms * 1000.0))
+	FrameCosts.add(&"buildings_problems", cost_start)
 	queue_redraw()
 
 
@@ -1035,6 +1086,28 @@ func _ship_stores() -> void:
 		ammo_delivered.emit(slot, -taken.x, -taken.y)
 
 
+# The transmitter in [param slot] started ([param built]) or stopped relaying: only its own
+# cell of the network and the cached reaches of the buildings round it change.
+func _relay_changed(slot: int, built: bool) -> void:
+	var cost_start: int = Time.get_ticks_usec()
+	_refresh_grid() # Drops the whole cache first if something else changed the relays since.
+	if built:
+		network.relay_built(slot)
+	else:
+		network.relay_lost(slot)
+	_forget_reach_near(layout.position_of(slot))
+	_grid_version = network.version
+	FrameCosts.add(&"network", cost_start)
+
+
+# Forgets the cached reaches of the buildings within link range of [param at] (a relay there
+# came or went).
+func _forget_reach_near(at: Vector2) -> void:
+	var reach: float = network.link_range
+	for near: int in layout.slots_in_rect(Rect2(at - Vector2(reach, reach), Vector2(reach, reach) * 2.0).grow(1.0)):
+		_reach.erase(near)
+
+
 # Forgets the cached reaches when the relays changed.
 func _refresh_grid() -> void:
 	if _grid_version != network.version:
@@ -1126,7 +1199,7 @@ func _add_progress(slot: int, amount: int) -> void:
 			_store[slot] = Vector2.ZERO
 		_emit_built(slot)
 		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
-			_rebuild_network() # A finished transmitter extends the network; nothing else does.
+			_relay_changed(slot, true) # A finished transmitter extends the network; nothing else does.
 
 
 # Hands a built building to the GPU world with what it holds.

@@ -152,3 +152,15 @@ func test_a_dark_generator_stops_sending() -> void:
 	assert_eq(_buildings.generator_count(), 1)
 	_buildings.set_dark(_dark(slot, 2.0))
 	assert_eq(_buildings.generator_count(), 0, "a dark generator neither makes nor sends power")
+
+
+func test_a_wrecked_transmitter_cuts_off_what_only_it_reached_and_its_rebuild_restores_it() -> void:
+	var slot: int = _built(Vector2(84, 64), BuildingCatalog.TRANSMITTER)
+	var gun: int = _built(Vector2(104, 64), BuildingCatalog.GUN) # Only the transmitter reaches it.
+	assert_true(_buildings.has_power(gun))
+	_buildings.ruin(slot)
+	assert_false(_buildings.has_power(gun), "the ruin relays nothing")
+	assert_eq(_buildings.problem_of(gun), Buildings.Problem.DISCONNECTED)
+	_buildings.debug_complete(slot)
+	assert_true(_buildings.has_power(gun), "rebuilt, it relays again")
+	assert_eq(_buildings.problem_of(gun), -1)

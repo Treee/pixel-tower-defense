@@ -68,6 +68,8 @@ func can_move(slots: Array[int], offset: Vector2) -> bool:
 ## [param ignore] (the ones being moved). Agrees with can_place and can_move.
 func refusal(at: Vector2, ignore: Array[int] = []) -> String:
 	var layout: BuildingLayout = _buildings.layout
+	if ignore.is_empty() and layout.is_full():
+		return "Building limit reached (%d)" % layout.max_slots
 	if at.distance_to(layout.center) < layout.core_clearance:
 		return "Too close to the core"
 	if not layout.can_place(at, ignore):

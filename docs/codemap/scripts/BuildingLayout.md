@@ -10,6 +10,7 @@ The player's buildings as numbered slots: position, kind and build progress per 
 - `center: Vector2 = Vector2.ZERO`
 - `core_clearance: float = 0.0`: Buildings must stay at least this far from the center (keeps the core clear).
 - `freed: int = 0`: Counts removes and moves: whenever it changes, ground may have come free (the bot forgets the spots it found no room in).
+- `max_slots: int = 0`: Most slots there can be (the GPU world's building buffer size); 0 = no limit. Once every slot is taken, `add()` refuses and `can_place()` says no.
 
 ## Constants
 
@@ -21,7 +22,8 @@ Also: `NO_BUILDING: int = -1`
 ## Methods
 
 - `_init(layout_center: Vector2 = Vector2.ZERO, clearance: float = 0.0) -> void`
-- `add(at: Vector2, kind: int, cost: int = 0) -> int`: Adds a blueprint that needs *cost* build power and returns its slot (a freed slot if there is one). A cost of 0 makes it built at once.
+- `add(at: Vector2, kind: int, cost: int = 0) -> int`: Adds a blueprint that needs *cost* build power and returns its slot (a freed slot if there is one). A cost of 0 makes it built at once. Returns `NO_BUILDING` when every slot is taken (see `max_slots`).
+- `is_full() -> bool`: True when every slot up to `max_slots` is in use, so no new building fits anywhere.
 - `remove(slot: int) -> void`
 - `move(slot: int, at: Vector2) -> void`
 - `enable_mask(world_size: int) -> void`: Keeps a spacing mask for a *world_size* map (see _crowd), stamped from the buildings already standing.
@@ -35,9 +37,10 @@ Also: `NO_BUILDING: int = -1`
 - `add_progress(slot: int, amount: int) -> bool`: Delivers *amount* build power; returns true when this finished the building.
 - `ruin(slot: int) -> void`: Turns a built building back into a blueprint with no progress (destroyed: a ruin that is rebuilt like any blueprint). Keeps its slot, position and kind.
 - `slots() -> Array[int]`: All slots in use, lowest first.
+- `slot_end() -> int`: One past the highest slot ever used: every slot lies below it (freed ones included, see has), for walking all slots without building a list.
 - `slot_at(at: Vector2) -> int`: The slot whose body covers *at*, or NO_BUILDING.
-- `slots_in_rect(rect: Rect2) -> Array[int]`
-- `can_place(at: Vector2, ignore: Array[int] = []) -> bool`: Whether a building fits at *at*: clear of the core and `spacing` away from every building except those in *ignore* (the ones moving).
+- `slots_in_rect(rect: Rect2) -> Array[int]`: The slots whose centers lie in *rect*, lowest first. Looks only at the buckets the rect covers (a scan of every slot when the rect spans more buckets than there are buildings).
+- `can_place(at: Vector2, ignore: Array[int] = []) -> bool`: Whether a building fits at *at*: clear of the core and `spacing` away from every building except those in *ignore* (the ones moving), with a slot free for a new one (moving needs none).
 - `can_move(group: Array[int], offset: Vector2) -> bool`: Whether every slot in *group* can move by *offset* (they may not land on each other either, but they keep their spacing since they move together).
 
 ## Private methods
@@ -50,4 +53,4 @@ Also: `NO_BUILDING: int = -1`
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_bot](test_bot.md), [test_building_layout](test_building_layout.md), [test_building_scenarios](test_building_scenarios.md), [test_canopy_scenarios](test_canopy_scenarios.md), [test_chip_scenarios](test_chip_scenarios.md), [test_combat_scenarios](test_combat_scenarios.md), [test_dig_scenarios](test_dig_scenarios.md), [test_hardness_scenarios](test_hardness_scenarios.md), [test_horde_digger_scenarios](test_horde_digger_scenarios.md), [test_horde_element_scenarios](test_horde_element_scenarios.md), [test_horde_flyer_scenarios](test_horde_flyer_scenarios.md), [test_horde_scenarios](test_horde_scenarios.md), [test_material_scenarios](test_material_scenarios.md), [test_network](test_network.md), [test_perf_scenarios](test_perf_scenarios.md), [test_pickup_scenarios](test_pickup_scenarios.md), [test_refinery](test_refinery.md), [test_refinery_scenarios](test_refinery_scenarios.md), [test_status_scenarios](test_status_scenarios.md), [test_supply](test_supply.md), [test_target_scenarios](test_target_scenarios.md), [test_terrain_scenarios](test_terrain_scenarios.md)
+[bench_scale_scenarios](bench_scale_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_bot](test_bot.md), [test_building_layout](test_building_layout.md), [test_building_scenarios](test_building_scenarios.md), [test_canopy_scenarios](test_canopy_scenarios.md), [test_chip_scenarios](test_chip_scenarios.md), [test_combat_scenarios](test_combat_scenarios.md), [test_dig_scenarios](test_dig_scenarios.md), [test_hardness_scenarios](test_hardness_scenarios.md), [test_horde_digger_scenarios](test_horde_digger_scenarios.md), [test_horde_element_scenarios](test_horde_element_scenarios.md), [test_horde_flyer_scenarios](test_horde_flyer_scenarios.md), [test_horde_scenarios](test_horde_scenarios.md), [test_material_scenarios](test_material_scenarios.md), [test_network](test_network.md), [test_perf_scenarios](test_perf_scenarios.md), [test_pickup_scenarios](test_pickup_scenarios.md), [test_refinery](test_refinery.md), [test_refinery_scenarios](test_refinery_scenarios.md), [test_status_scenarios](test_status_scenarios.md), [test_supply](test_supply.md), [test_target_scenarios](test_target_scenarios.md), [test_terrain_scenarios](test_terrain_scenarios.md)

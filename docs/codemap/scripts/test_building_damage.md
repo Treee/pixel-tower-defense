@@ -20,6 +20,7 @@ Enemies wearing buildings down: repairs by build power, wrecked buildings becomi
 - `test_the_gpu_variant_carries_its_element_and_waves_scale_hazards() -> void`
 - `test_an_emp_turns_off_a_transmitters_reach_until_it_wears_off() -> void`
 - `test_a_dark_generator_stops_sending() -> void`
+- `test_a_wrecked_transmitter_cuts_off_what_only_it_reached_and_its_rebuild_restores_it() -> void`
 
 ## Private methods
 

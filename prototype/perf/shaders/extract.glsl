@@ -53,7 +53,8 @@ bool claim(ivec2 g, uint seen, uint want) {
 }
 
 void main() {
-	uint idx = gl_WorkGroupID.x;
+	// Slots come in rows of groups (GpuWorld._slot_groups): one dispatch axis holds at most 65535.
+	uint idx = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
 	if (idx >= p.turret_count) {
 		return;
 	}

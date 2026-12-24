@@ -4,7 +4,7 @@
 
 The power field (DESIGN.md "Power grid", user, 2026-12-23: power field, no connection rule): the core and every built transmitter are relays, and each powers whatever stands within its link range, wherever it stands. Nothing has to lead back to the core: a building has power when a working relay is in reach. The only rule about distance is placement: a new building goes where a planned relay (the core, or a transmitter built or blueprint) reaches, so a base still creeps outward one transmitter at a time.
 
-Pure data over a BuildingLayout, so it can be tested. Relays are bucketed by link_range cells so "the relays in reach" looks at the 3x3 cells round a point. rebuild() sorts them again (a transmitter finished, wrecked or moved, a new link range); add_building / remove_building change only what one placed or sold building touches.
+Pure data over a BuildingLayout, so it can be tested. Relays are bucketed by link_range cells so "the relays in reach" looks at the 3x3 cells round a point. rebuild() sorts them again (a building moved, a new link range); add_building / remove_building / relay_built / relay_lost change only what one placed, sold, finished or wrecked building touches.
 
 ## Properties
 
@@ -23,6 +23,8 @@ Also: `NONE: int = -1`
 - `_init(core_at: Vector2 = Vector2.ZERO, reach: float = 24.0) -> void`
 - `rebuild(layout: BuildingLayout) -> void`: Sorts every relay of *layout* into its buckets again.
 - `add_building(layout: BuildingLayout, slot: int) -> void`: Adds *slot*, just placed in *layout*: a transmitter becomes a planned relay (and a relay, if built); anything else changes nothing here.
+- `relay_built(slot: int) -> void`: The transmitter in *slot* finished: it relays from now on. Touches only its own cell, so finishing thousands of transmitters stays cheap (a rebuild scans every building).
+- `relay_lost(slot: int) -> void`: The transmitter in *slot* was wrecked: it stays planned (a ruin is a blueprint) but no longer relays.
 - `remove_building(slot: int) -> void`: Takes out *slot*. Call it before the layout forgets where the slot stood.
 - `planned_anchor_at(at: Vector2) -> int`: The planned relay a new building at *at* would hang off: the nearest one in reach, or NONE (then nothing may be placed there).
 - `nearest_planned_relay(at: Vector2) -> int`: The nearest planned relay at any distance (to show how far off a building out of reach is).

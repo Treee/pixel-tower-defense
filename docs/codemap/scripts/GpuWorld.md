@@ -38,7 +38,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `@export routes_from_alive: int = 300`: Alternate routes (user, 2026-12-15): with this many enemies alive, ROUTE_FIELDS more fields to the core are relaxed from the same cost map warped by seeded noise (a new seed each wave), and ground enemies split between them and the true field, so big waves take several routes. They switch off again below 70% of it. 0 = never.
 - `@export_range(0.0, 4.0, 0.1) route_warp: float = 1.5`: How strongly the noise bends the alternate routes (a cell costs up to 1 + this times more).
 - `@export world_seed: int = 1`
-- `@export max_turrets: int = 65536`
+- `@export max_turrets: int = 131072`: Building slots the GPU holds (turrets and every other building share them): the cap on buildings in a run (Buildings refuses past it). 131072 leaves room for the 100k-turret goal (2026-12-23); each slot costs about 112 bytes of GPU memory.
 - `@export bin_px: int = 16`: Spatial grid bin size in world pixels (each side), for turret targeting.
 - `@export bin_cap: int = 16`: Agents stored per bin; extra agents in a crowded bin are skipped for targeting that tick.
 - `@export noise_scale: float = 64.0`: World pixels per noise feature (bigger = larger rock and pond patches).
@@ -149,6 +149,8 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `HORDE_NEST_RING: float = 5.0`: How wide the ring round a nest or den is that its horde enemies pour out into (NEST_RING in agents.glsl), in px.
 - `AMMO_READ_TICKS: int = 6`: Sim ticks between ammo readbacks.
 - `MAX_TICKS_PER_FRAME: int = 4`: Most sim ticks one physics frame may run (3x game speed needs 3).
+- `MAX_GROUPS: int = 65535`: Most workgroups one dispatch may have along an axis that every Vulkan device supports.
+- `SLOT_GROUP_ROW: int = 4096`: Groups per row for passes that run one workgroup per building slot (see _slot_groups).
 - `TURRET_NONE: int = 255`: Turret kind value that marks an empty slot (matches T_NONE in turret_common.glslinc).
 - `STATS_COUNT: int = 15 + STRUCTURE_SLOTS * 2 + STAT_BOSS_END_MAX * 2`: Per-tick counters (see Stats in agents.glsl): 7 plain ones, nests destroyed and placed, a position per nest slot, structures hit, structures open (STAT_STRUCTURES_* in common.glslinc), essence picked up (STAT_ESSENCE), the living bosses' slots (STAT_BOSS_ALIVE) and the bosses that ended this tick (STAT_BOSS_ENDS).
 - `STAT_OPEN_WRITTEN: int = 1 << 31`: Set in the open word when the sim wrote it (not on paused frames).
@@ -226,7 +228,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Private methods
 
-`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_status_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
+`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_status_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_slot_groups`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
 
 ## class MarkOp
 

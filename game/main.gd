@@ -134,7 +134,7 @@ func _ready() -> void:
 	wave_director.stream_site_chosen.connect(_on_stream_site_chosen)
 	den_director.den_stirring.connect(_on_den_stirring)
 	gpu_world.enemies_hit.connect(_on_enemies_hit)
-	buildings.setup(run_state, core_at, gpu_world.core_radius)
+	buildings.setup(run_state, core_at, gpu_world.core_radius, gpu_world.max_turrets)
 	player_actions.setup(run_state, buildings, gpu_world.world_size)
 	build_controller.setup(run_state, buildings, player_actions, gpu_world.world_size)
 	bot_player.setup(run_state, buildings, player_actions, core_at, gpu_world.world_size, gpu_world.clear_radius)

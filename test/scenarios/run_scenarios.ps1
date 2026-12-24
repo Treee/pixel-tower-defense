@@ -5,12 +5,14 @@
 #   .\test\scenarios\run_scenarios.ps1                      # every scenario
 #   .\test\scenarios\run_scenarios.ps1 -Select perf         # files with "perf" in the name
 #   .\test\scenarios\run_scenarios.ps1 -Test frost          # tests with "frost" in the name
+#   .\test\scenarios\run_scenarios.ps1 -Bench -Test 10k     # benches (bench_*.gd, minutes each), not tests
 #
 # Don't run it while a game started from the editor is open (MCP playtests): the test run takes
 # the MCP runtime's port and rotates godot.log.
 param(
 	[string]$Select = "",
-	[string]$Test = ""
+	[string]$Test = "",
+	[switch]$Bench
 )
 
 $godot = "y:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe"
@@ -18,6 +20,7 @@ $project = Resolve-Path "$PSScriptRoot\..\.."
 $gutArgs = @("-gconfig=", "-gdir=res://test/scenarios", "-gexit", "-glog=1", "-gcompact_mode")
 if ($Select -ne "") { $gutArgs += "-gselect=$Select" }
 if ($Test -ne "") { $gutArgs += "-gunit_test_name=$Test" }
+if ($Bench) { $gutArgs += "-gprefix=bench_" }
 
 # Godot here is a windowed program: PowerShell doesn't wait for it or see its output, so wait
 # for it explicitly and print its log (the per-test results and GUT's summary) afterwards.

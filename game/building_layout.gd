@@ -36,6 +36,9 @@ var _mask_size: int = 0
 ## Counts removes and moves: whenever it changes, ground may have come free (the bot forgets
 ## the spots it found no room in).
 var freed: int = 0
+## Most slots there can be (the GPU world's building buffer size); 0 = no limit. Once every
+## slot is taken, [method add] refuses and [method can_place] says no.
+var max_slots: int = 0
 
 
 func _init(layout_center: Vector2 = Vector2.ZERO, clearance: float = 0.0) -> void:
@@ -44,8 +47,11 @@ func _init(layout_center: Vector2 = Vector2.ZERO, clearance: float = 0.0) -> voi
 
 
 ## Adds a blueprint that needs [param cost] build power and returns its slot (a freed slot
-## if there is one). A cost of 0 makes it built at once.
+## if there is one). A cost of 0 makes it built at once. Returns [constant NO_BUILDING] when
+## every slot is taken (see [member max_slots]).
 func add(at: Vector2, kind: int, cost: int = 0) -> int:
+	if is_full():
+		return NO_BUILDING
 	var slot: int
 	if _free.is_empty():
 		slot = _positions.size()
@@ -63,6 +69,11 @@ func add(at: Vector2, kind: int, cost: int = 0) -> int:
 	_bucket_add(slot)
 	_stamp(slot, 1)
 	return slot
+
+
+## True when every slot up to [member max_slots] is in use, so no new building fits anywhere.
+func is_full() -> bool:
+	return max_slots > 0 and _free.is_empty() and _positions.size() >= max_slots
 
 
 func remove(slot: int) -> void:
@@ -201,6 +212,12 @@ func slots() -> Array[int]:
 	return result
 
 
+## One past the highest slot ever used: every slot lies below it (freed ones included, see
+## has), for walking all slots without building a list.
+func slot_end() -> int:
+	return _kinds.size()
+
+
 ## The slot whose body covers [param at], or NO_BUILDING.
 func slot_at(at: Vector2) -> int:
 	for slot: int in _near(at, BODY * 0.5):
@@ -210,18 +227,33 @@ func slot_at(at: Vector2) -> int:
 	return NO_BUILDING
 
 
+## The slots whose centers lie in [param rect], lowest first. Looks only at the buckets the rect
+## covers (a scan of every slot when the rect spans more buckets than there are buildings).
 func slots_in_rect(rect: Rect2) -> Array[int]:
 	var result: Array[int] = []
 	var area: Rect2 = rect.abs()
-	for slot: int in slots():
-		if area.has_point(_positions[slot]):
-			result.append(slot)
+	var low: Vector2i = _bucket_of(area.position)
+	var high: Vector2i = _bucket_of(area.end)
+	if (high.x - low.x + 1) * (high.y - low.y + 1) > _kinds.size():
+		for slot: int in slots():
+			if area.has_point(_positions[slot]):
+				result.append(slot)
+		return result
+	for y: int in range(low.y, high.y + 1):
+		for x: int in range(low.x, high.x + 1):
+			for slot: int in _buckets.get(Vector2i(x, y), PackedInt32Array()):
+				if area.has_point(_positions[slot]):
+					result.append(slot)
+	result.sort()
 	return result
 
 
 ## Whether a building fits at [param at]: clear of the core and [member spacing] away from
-## every building except those in [param ignore] (the ones moving).
+## every building except those in [param ignore] (the ones moving), with a slot free for a new
+## one (moving needs none).
 func can_place(at: Vector2, ignore: Array[int] = []) -> bool:
+	if ignore.is_empty() and is_full():
+		return false
 	if at.distance_to(center) < core_clearance:
 		return false
 	if _mask_size > 0 and ignore.is_empty() and at.x - floorf(at.x) == 0.5 and at.y - floorf(at.y) == 0.5 \

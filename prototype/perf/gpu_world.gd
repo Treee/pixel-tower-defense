@@ -191,6 +191,10 @@ const HORDE_NEST_RING: float = 5.0
 const AMMO_READ_TICKS: int = 6
 ## Most sim ticks one physics frame may run (3x game speed needs 3).
 const MAX_TICKS_PER_FRAME: int = 4
+## Most workgroups one dispatch may have along an axis that every Vulkan device supports.
+const MAX_GROUPS: int = 65535
+## Groups per row for passes that run one workgroup per building slot (see _slot_groups).
+const SLOT_GROUP_ROW: int = 4096
 ## Turret kind value that marks an empty slot (matches T_NONE in turret_common.glslinc).
 const TURRET_NONE: int = 255
 const INF_DIST: float = 1.0e9
@@ -248,7 +252,10 @@ const VIS_ALL: int = 3
 ## How strongly the noise bends the alternate routes (a cell costs up to 1 + this times more).
 @export_range(0.0, 4.0, 0.1) var route_warp: float = 1.5
 @export var world_seed: int = 1
-@export var max_turrets: int = 65536
+## Building slots the GPU holds (turrets and every other building share them): the cap on
+## buildings in a run (Buildings refuses past it). 131072 leaves room for the 100k-turret goal
+## (2026-12-23); each slot costs about 112 bytes of GPU memory.
+@export var max_turrets: int = 131072
 ## Spatial grid bin size in world pixels (each side), for turret targeting.
 @export var bin_px: int = 16
 ## Agents stored per bin; extra agents in a crowded bin are skipped for targeting that tick.
@@ -1710,11 +1717,15 @@ func debug_set_status(agent: int, status: int, seconds: float) -> void:
 ## Adds [param shots] to the turret in [param slot] on the next tick (an ammo delivery), and
 ## [param ore] to a transmitter's ore store. Negative amounts take from the stores (shipments).
 func add_ammo(slot: int, shots: float, ore: float = 0.0) -> void:
+	if slot < 0 or slot >= max_turrets:
+		return
 	_ammo_adds[slot] = _ammo_adds.get(slot, Vector2.ZERO) + Vector2(shots, ore)
 
 
 ## Takes [param hp] of wear off the building in [param slot] on the next tick (a repair).
 func add_repair(slot: int, hp: float) -> void:
+	if slot < 0 or slot >= max_turrets:
+		return
 	_repairs[slot] = _repairs.get(slot, 0.0) + hp
 
 
@@ -2151,7 +2162,8 @@ func _gpu_frame(tick: TickInput) -> void:
 		_dispatch(list, _p_pockets, _set_pockets, _push([ws, ws, POCKETS_STAMP, _frame, floori(stamp.x) - reach,
 			floori(stamp.y) - reach, stamp.x, stamp.y, stamp.z, int(stamp.w), 0, 0]), groups, groups)
 	if tick.occupancy_dirty and tick.turrets > 0:
-		_dispatch(list, _p_occupancy, _set_occupancy, _push([ws, ws, tick.turrets, 0]), tick.turrets, 1)
+		_dispatch(list, _p_occupancy, _set_occupancy, _push([ws, ws, tick.turrets, 0]),
+			_slot_groups(tick.turrets).x, _slot_groups(tick.turrets).y)
 	_dispatch_sim(list, tick)
 	# Colors, then agents (which also fill the spatial grid), then turrets on top. While
 	# paused (view only) agents and turrets are only drawn.
@@ -2234,7 +2246,7 @@ func _gpu_frame(tick: TickInput) -> void:
 		# spiral has none).
 		if not use_turret_spiral and tick.turrets > 0:
 			_dispatch(list, _p_extract, _set_extract, _push([ws, ws, tick.turrets, siphon_rate * pickup_speed_scale / Engine.physics_ticks_per_second, _frame,
-				store_scale, link_range, 0]), tick.turrets, 1)
+				store_scale, link_range, 0]), _slot_groups(tick.turrets).x, _slot_groups(tick.turrets).y)
 		if collect_radius > 0.0:
 			_dispatch(list, _p_collect, _set_collect, _push([ws, ws, collect_radius, collect_rate, _frame]),
 				world_groups, world_groups)
@@ -2308,7 +2320,8 @@ func _dispatch_sim(list: int, tick: TickInput) -> void:
 	# Fog: this tick's share of the viewers casts its rays into the visibility being built.
 	# On a new map every viewer goes at once, so the first picture shows on the next tick.
 	if tick.sight:
-		var rounds: int = 1 if tick.regenerate else fog_rounds
+		# A new map casts every viewer at once, as many rounds as the dispatch's row limit needs.
+		var rounds: int = ceili((tick.turrets + 1) / float(MAX_GROUPS)) if tick.regenerate else fog_rounds
 		var phase: int = 0 if tick.regenerate else _fog_phase
 		var viewer_rows: int = ceili((tick.turrets + 1 - phase) / float(rounds))
 		var rays: int = mini(1024, ceili(TAU * maxf(core_sight, MAX_TURRET_SIGHT) * sight_scale * 1.4))
@@ -2663,6 +2676,13 @@ func _joined(first: Array[RDUniform], second: Array[RDUniform]) -> Array[RDUnifo
 
 func _make_set(shader: RID, uniforms: Array[RDUniform]) -> RID:
 	return _rd.uniform_set_create(uniforms, shader, 0)
+
+
+# Workgroups for a pass that runs one group per building slot ([param slots] of them): rows of
+# SLOT_GROUP_ROW groups, since a dispatch may have at most MAX_GROUPS groups each way. The
+# shader takes its slot as gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x.
+func _slot_groups(slots: int) -> Vector2i:
+	return Vector2i(mini(slots, SLOT_GROUP_ROW), ceili(slots / float(SLOT_GROUP_ROW)))
 
 
 func _dispatch(list: int, pipeline: RID, uniform_set: RID, push: PackedByteArray, groups_x: int, groups_y: int) -> void:

@@ -143,3 +143,33 @@ func test_spacing_mask_agrees_with_the_slow_check() -> void:
 	assert_false(masked.can_place(Vector2(15.5, 50.5)), "5 px from the moved one")
 	assert_true(masked.can_place(Vector2(16.5, 50.5)), "6 px is enough")
 	assert_true(masked.can_place(Vector2(40.5, 41.5)), "free where the removed one stood")
+
+
+func test_full_layout_refuses_new_buildings_until_a_slot_frees() -> void:
+	layout.max_slots = 2
+	layout.add(Vector2(80, 64), 0)
+	layout.add(Vector2(90, 64), 0)
+	assert_true(layout.is_full())
+	assert_false(layout.can_place(Vector2(100, 64)), "no slot left")
+	assert_eq(layout.add(Vector2(100, 64), 0), BuildingLayout.NO_BUILDING)
+	assert_true(layout.can_place(Vector2(100, 64), [0] as Array[int]), "moving needs no new slot")
+	layout.remove(0)
+	assert_false(layout.is_full())
+	assert_eq(layout.add(Vector2(100, 64), 0), 0, "the freed slot is reused")
+
+
+func test_no_limit_by_default() -> void:
+	for i: int in 50:
+		layout.add(Vector2(200 + i * 10, 64), 0)
+	assert_false(layout.is_full())
+
+
+func test_slots_in_rect_finds_the_same_as_a_scan_lowest_first() -> void:
+	for i: int in 60:
+		layout.add(Vector2(10 + (i * 37) % 200, 10 + (i * 53) % 200) + Vector2(0.5, 0.5), 0)
+	for rect: Rect2 in [Rect2(0, 0, 60, 60), Rect2(100, 30, 25, 140), Rect2(200, 200, -80, -50), Rect2(-500, -500, 2000, 2000)]:
+		var expected: Array[int] = []
+		for slot: int in layout.slots():
+			if rect.abs().has_point(layout.position_of(slot)):
+				expected.append(slot)
+		assert_eq(layout.slots_in_rect(rect), expected, "rect %s" % rect)

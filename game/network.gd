@@ -9,8 +9,8 @@ extends RefCounted
 ##
 ## Pure data over a BuildingLayout, so it can be tested. Relays are bucketed by link_range cells
 ## so "the relays in reach" looks at the 3x3 cells round a point. rebuild() sorts them again (a
-## transmitter finished, wrecked or moved, a new link range); add_building / remove_building
-## change only what one placed or sold building touches.
+## building moved, a new link range); add_building / remove_building / relay_built / relay_lost
+## change only what one placed, sold, finished or wrecked building touches.
 
 ## Relay id of the core (building slots are 0 and up).
 const CORE: int = -2
@@ -58,6 +58,20 @@ func add_building(layout: BuildingLayout, slot: int) -> void:
 		_insert(_planned_grid, slot)
 		if layout.is_built(slot):
 			_insert(_built_grid, slot)
+		version += 1
+
+
+## The transmitter in [param slot] finished: it relays from now on. Touches only its own cell,
+## so finishing thousands of transmitters stays cheap (a rebuild scans every building).
+func relay_built(slot: int) -> void:
+	_insert(_built_grid, slot)
+	version += 1
+
+
+## The transmitter in [param slot] was wrecked: it stays planned (a ruin is a blueprint) but no
+## longer relays.
+func relay_lost(slot: int) -> void:
+	if _erase(_built_grid, slot):
 		version += 1
 
 
