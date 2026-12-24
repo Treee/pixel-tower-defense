@@ -24,6 +24,10 @@ signal locate_requested(at: Vector2)
 signal quickbar_changed(tools: Array[int])
 ## The player closed the enemy card (X or Esc): stop following that enemy.
 signal enemy_card_closed
+## The player picked a map overlay in the drawer ("" for none).
+signal overlay_picked(id: StringName)
+## The player switched "tools show their overlay" on or off.
+signal overlay_follow_tool_toggled(on: bool)
 
 ## A warning shows in the hint line for this long (show_alert).
 @export var alert_seconds: float = 6.0
@@ -58,6 +62,7 @@ var _core_at: Vector2 = Vector2.ZERO
 @onready var cursor_tooltip: CursorTooltip = floating.cursor_tooltip
 @onready var upgrade_drawer: UpgradeDrawer = floating.upgrade_drawer
 @onready var resource_drawer: ResourceDrawer = floating.resource_drawer
+@onready var overlay_drawer: OverlayDrawer = floating.overlay_drawer
 @onready var wave_carousel: WaveCarousel = floating.wave_carousel
 @onready var alert_strip: AlertStrip = floating.alert_strip
 @onready var exception_overlay: ExceptionOverlay = floating.exception_overlay
@@ -77,6 +82,10 @@ func _ready() -> void:
 	grid.upgrades_pressed.connect(toggle_upgrades)
 	grid.resources_pressed.connect(toggle_resources)
 	grid.statistics_pressed.connect(toggle_statistics)
+	grid.overlays_pressed.connect(toggle_overlays)
+	overlay_drawer.visibility_changed.connect(_show_open)
+	overlay_drawer.layer_picked.connect(overlay_picked.emit)
+	overlay_drawer.follow_tool_toggled.connect(overlay_follow_tool_toggled.emit)
 	statistics_window.visibility_changed.connect(_show_open)
 	minimap.navigate_requested.connect(locate_requested.emit)
 	quickbar.layout_changed.connect(quickbar_changed.emit)
@@ -110,6 +119,8 @@ func _input(event: InputEvent) -> void:
 		upgrade_drawer.close()
 	elif resource_drawer.visible:
 		resource_drawer.close()
+	elif overlay_drawer.visible:
+		overlay_drawer.close()
 	elif enemy_card.visible:
 		enemy_card.close()
 	elif alert_strip.close_list():
@@ -163,21 +174,23 @@ func set_core_position(at: Vector2) -> void:
 	_core_at = at
 
 
-## Opens or closes the upgrades drawer (U or the grid button); closes the resources drawer.
+## Opens or closes the upgrades drawer (U or the grid button); closes the other drawers.
 func toggle_upgrades() -> void:
 	if upgrade_drawer.visible:
 		upgrade_drawer.close()
 	else:
 		resource_drawer.close()
+		overlay_drawer.close()
 		upgrade_drawer.open()
 
 
-## Opens or closes the resources drawer (O or the grid button); closes the upgrades drawer.
+## Opens or closes the resources drawer (O or the grid button); closes the other drawers.
 func toggle_resources() -> void:
 	if resource_drawer.visible:
 		resource_drawer.close()
 	else:
 		upgrade_drawer.close()
+		overlay_drawer.close()
 		resource_drawer.open()
 		# The drawer is fed only while open, so it starts from the latest values.
 		for resource: int in _last_resources:
@@ -189,6 +202,26 @@ func _show_in_drawer(resource: int) -> void:
 	var sources: Dictionary = last[2]
 	resource_drawer.show_resource(resource, last[0], last[1], CoreResources.is_losing(sources), last[3],
 		CoreResources.tooltip_for(resource, last[0], last[1], sources, last[3], last[4], last[5]))
+
+
+## Opens or closes the overlays drawer (M or the grid button); closes the other drawers.
+func toggle_overlays() -> void:
+	if overlay_drawer.visible:
+		overlay_drawer.close()
+	else:
+		upgrade_drawer.close()
+		resource_drawer.close()
+		overlay_drawer.open()
+
+
+## The map overlays the drawer offers (MapOverlays.layers) and whether tools bring theirs.
+func setup_overlays(layers: Array[OverlayLayer], follow_tool: bool) -> void:
+	overlay_drawer.setup(layers, follow_tool)
+
+
+## The overlay shown now ("" for none) and the one picked by hand, for the drawer.
+func show_overlay(id: StringName, chosen: StringName) -> void:
+	overlay_drawer.show_active(id, chosen)
 
 
 ## Opens or closes the statistics window (I or the grid button).
@@ -222,7 +255,7 @@ func toggle_settings() -> void:
 
 func _show_open() -> void:
 	floating.management_grid.show_open(build_catalog.visible, upgrade_drawer.visible, resource_drawer.visible,
-		statistics_window.visible)
+		statistics_window.visible, overlay_drawer.visible)
 
 
 ## Shows whether the game is paused and at what speed it runs.

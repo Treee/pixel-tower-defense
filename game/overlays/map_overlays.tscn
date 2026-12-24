@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/overlays/map_overlays.gd" id="1_script"]
+
+[node name="MapOverlays" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="Field" type="Sprite2D" parent="."]
+texture_filter = 2
+centered = false

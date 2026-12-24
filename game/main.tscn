@@ -5,6 +5,7 @@
 [ext_resource type="Resource" uid="uid://50wt4irncej7" path="res://game/data/surface_terrain.tres" id="3_017dk"]
 [ext_resource type="Script" uid="uid://chmrvpuk1yqen" path="res://game/run_state.gd" id="3_run"]
 [ext_resource type="Script" uid="uid://b3a6ypw6wlhv2" path="res://game/buildings.gd" id="3_xkbyp"]
+[ext_resource type="PackedScene" path="res://game/overlays/map_overlays.tscn" id="4_8ymx4"]
 [ext_resource type="Script" uid="uid://corsib4kpay05" path="res://game/wave_director.gd" id="4_waves"]
 [ext_resource type="Script" uid="uid://bjx4ahpxqo5wo" path="res://game/tools/spawn_points.gd" id="5_017dk"]
 [ext_resource type="Script" uid="uid://dpil4u48dwwgk" path="res://game/build_controller.gd" id="5_build"]
@@ -55,11 +56,7 @@ lighting = true
 texture_filter = 1
 centered = false
 
-[node name="NoiseOverlay" type="Sprite2D" parent="." unique_id=131980259]
-visible = false
-modulate = Color(0.75, 0.55, 1, 0.55)
-texture_filter = 2
-centered = false
+[node name="MapOverlays" parent="." unique_id=1022276744 instance=ExtResource("4_8ymx4")]
 
 [node name="Buildings" type="Node2D" parent="." unique_id=1423732211]
 script = ExtResource("3_xkbyp")

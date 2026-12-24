@@ -1,0 +1,44 @@
+# MapOverlays
+
+`game/overlays/map_overlays.gd` · extends `Node2D`
+
+The map overlays (DESIGN.md "Overlays", user 2026-12-23): holds every OverlayLayer and shows one at a time over the world, its field stretched over the map by the Field sprite and its marks drawn by this node. Which one shows: the layer the picked tool brings (a turret tool brings Firepower) while there is one, else the layer chosen by hand. Refreshes in real time, so a paused game still shows what it holds. Main adds the layers and wires the drawer.
+
+## Signals
+
+- `active_changed(id: StringName, chosen: StringName)`: The shown layer changed: *id* ("" for none); *chosen* is the one picked by hand.
+
+## Properties
+
+- `@onready field_sprite: Sprite2D = $Field`
+
+## Methods
+
+- `add_layer(overlay: OverlayLayer) -> void`
+- `layers(dev: bool) -> Array[OverlayLayer]`: The layers for the drawer: player layers, and developer ones too with *dev*.
+- `layer(id: StringName) -> OverlayLayer`
+- `active_layer() -> OverlayLayer`: The layer shown now, or null.
+- `chosen() -> StringName`
+- `set_chosen(id: StringName) -> void`: The layer picked by hand ("" for none); unknown ids count as none.
+- `set_tool_layer(id: StringName) -> void`: The layer the picked tool brings ("" when it brings none); it shows over the chosen one.
+- `refresh() -> void`: Reads the active layer's field again and redraws its marks now.
+
+## Private methods
+
+`_ready`, `_apply`, `_process`, `_draw`
+
+## In scenes and resources
+
+- `game/overlays/map_overlays.tscn` node `.` (Node2D)
+
+## Uses
+
+[FrameCosts](FrameCosts.md), [OverlayLayer](OverlayLayer.md)
+
+## Used by
+
+[Main](Main.md)
+
+## Tested by
+
+[test_overlays](test_overlays.md)

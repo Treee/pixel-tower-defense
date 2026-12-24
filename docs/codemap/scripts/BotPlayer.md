@@ -8,7 +8,7 @@ Where it fights: the activity map (user, 2026-12-15; it replaced looking for ope
 
 Goals added after its first long run (lost in W10: no ore, flyers over the rock; user, 2026-12-15): **ore miners**, turrets against the hollow's rim away from the fronts digging a square of rock the bot marks ahead of them (2026-12-21: extractors are gone, turrets are the only miners), each moving out along its ray as the rock opens; **air defense**, a ring of guns (and pulses) round the core on the side the nests are, since flyers come straight over the rock; and **expeditions**: once home holds, a transmitter chain grows from the relay nearest the closest nest toward it (out through the tunnel; along the cocoon when the tunnel leads away), guarded by a gun or two at each relay outside the hollow, and a strike group is built in range of the nest to destroy it.
 
-While on, it draws its fronts in the world and says what it last did (status label).
+While on, it says what it last did (status label); its fronts show in the "Bot fronts" map overlay (BotLayer, draw_marks).
 
 ## Signals
 
@@ -81,8 +81,9 @@ While on, it draws its fronts in the world and says what it last did (status lab
 - `DEFAULT_PROFILE: int = 2`: Which of PROFILES plays; kept across restarts like stay_on. Greedy economy by default (user, 2026-12-15).
 - `RUBBLE_PLAN: Array[int]`: Rubble upgrades, bought once the turrets wanted are placed and the reserve stays.
 - `HEAT_COOL: Color = Color(1.0, 0.75, 0.35)`: The heat overlay's colors: a few hits, and the hottest front.
+- `FRONT_COLOR: Color = Color(0.5, 0.9, 1.0, 0.5)`: The fronts, the piles it goes for and the expedition, in its overlay (BotLayer).
 
-Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `SPOT_STEP: float = 2.0`, `SPOT_REACH: float = 100.0`
+Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `DROP_COLOR: Color = Color(0.85, 0.62, 0.3)`, `EXPEDITION_COLOR: Color = Color(1.0, 0.6, 0.9, 0.5)`, `SPOT_STEP: float = 2.0`, `SPOT_REACH: float = 100.0`
 
 ## Methods
 
@@ -101,10 +102,11 @@ Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `SPOT_STEP: float = 2.0`, `SPO
 - `think() -> String`: One decision: refresh the fronts, buy upgrades it can, then take the most urgent building action. Returns what it did ("" for nothing).
 - `set_masks(masks: WorldMasks) -> void`: Hands down the world masks (main keeps them current from GpuWorld.masks_read).
 - `static ore_plan() -> Array[int]`: Ore upgrades in the order the bot wants them: the railgun, mortar, pulse and flame unlocks, then damage and fire rate for each, then range (each bought as soon as it is affordable).
+- `draw_marks(canvas: CanvasItem) -> void`: Draws what the bot sees onto *canvas* (its overlay, BotLayer; world pixels): the activity map's warm cells, the piles it goes for, its fronts (a line from the core to each hot spot and the area its turrets fill), its expedition and a ring where it last built. Nothing while it is off.
 
 ## Private methods
 
-`_ready`, `_physics_process`, `_opening_ring`, `_build`, `_extend_chain`, `_chain_along`, `_mine`, `_mine_rock`, `_rock_spot`, `_rock_in`, `_mark_rock`, `_mark_ahead`, `_dig_kind`, `_miners`, `_diggers_home`, `_sealed`, `_reach_out`, `_dig_to`, `_is_digger`, `_walk_digger`, `_pick_dig_target`, `_mark_corridor`, `_relay_behind`, `_air_defense`, `_air_turrets`, `_away_turrets`, `_target_nest`, `_in_pocket`, `_expedition_tip`, `_mouth_toward`, `_expedition`, `_next_relay_spot`, `_front_toward`, `_count_turrets_near`, `_count_near`, `_open_ground`, `_wakes_den`, `_seen_area`, `_place_turret`, `_place_near`, `_find_spot`, `_spot_fits`, `_make_offsets`, `_generator_spot`, `_generators_near`, `_move_generator_out`, `_move_to`, `_can_move`, `_spare_relay`, `_drop_targets`, `_nearest_front`, `_in_lane`, `_can_place`, `_neediest_front`, `_next_turret_kind`, `_buy_upgrades`, `_cheapest_upgrade`, `_upgrade_name`, `_seen_in`, `_seen`, `_front_dir`, `_front_point`, `_front_name`, `_count`, `_count_turrets`, `_slots_of`, `_census`, `_changed`, `_say`, `_draw`
+`_ready`, `_physics_process`, `_opening_ring`, `_build`, `_extend_chain`, `_chain_along`, `_mine`, `_mine_rock`, `_rock_spot`, `_rock_in`, `_mark_rock`, `_mark_ahead`, `_dig_kind`, `_miners`, `_diggers_home`, `_sealed`, `_reach_out`, `_dig_to`, `_is_digger`, `_walk_digger`, `_pick_dig_target`, `_mark_corridor`, `_relay_behind`, `_air_defense`, `_air_turrets`, `_away_turrets`, `_target_nest`, `_in_pocket`, `_expedition_tip`, `_mouth_toward`, `_expedition`, `_next_relay_spot`, `_front_toward`, `_count_turrets_near`, `_count_near`, `_open_ground`, `_wakes_den`, `_seen_area`, `_place_turret`, `_place_near`, `_find_spot`, `_spot_fits`, `_make_offsets`, `_generator_spot`, `_generators_near`, `_move_generator_out`, `_move_to`, `_can_move`, `_spare_relay`, `_drop_targets`, `_nearest_front`, `_in_lane`, `_can_place`, `_neediest_front`, `_next_turret_kind`, `_buy_upgrades`, `_cheapest_upgrade`, `_upgrade_name`, `_seen_in`, `_seen`, `_front_dir`, `_front_point`, `_front_name`, `_count`, `_count_turrets`, `_slots_of`, `_census`, `_changed`, `_say`
 
 ## In scenes and resources
 
@@ -116,7 +118,7 @@ Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `SPOT_STEP: float = 2.0`, `SPO
 
 ## Used by
 
-[DebugPanel](DebugPanel.md), [Main](Main.md)
+[BotLayer](BotLayer.md), [DebugPanel](DebugPanel.md), [Main](Main.md)
 
 ## Tested by
 

@@ -1,0 +1,34 @@
+# FirepowerLayer
+
+`game/overlays/firepower_layer.gd` · extends [OverlayLayer](OverlayLayer.md)
+
+Firepower (DESIGN.md "Overlays"): raw damage per second that can reach each cell, every built turret's rough DPS (Buildings.turret_dps) added over its range, not split by element. Blue where one weak gun reaches, through yellow to red where the most guns overlap. Read again only when the turrets change (count, DPS or place), so a quiet base costs nothing.
+
+## Properties
+
+- `grid: PackedFloat32Array = PackedFloat32Array()`: The last grid (DPS per cell, row by row) and its highest cell, for the legend.
+- `highest: float = 0.0`
+
+## Constants
+
+- `CELL: float = 4.0`: World pixels per field pixel. 4: a 23 px gun covers ~110 cells.
+
+## Methods
+
+- `_init(buildings: Buildings = null, world_size: int = 0) -> void`
+- `shown(on: bool) -> void`
+- `field() -> Image`
+- `static firepower_grid(turrets: Array[Vector4], size: int, cell_px: float) -> PackedFloat32Array`: DPS per cell on a *size*² grid of *cell_px* cells: each turret (x, y, range, dps in world pixels) adds its dps to every cell whose middle lies within its range.
+- `static to_image(values: PackedFloat32Array, size: int, top: float, colors: Gradient) -> Image`: The grid as a picture: empty cells clear, the rest colored along *colors* by the square root of their share of *top* (so a lone gun still shows next to a kill zone).
+
+## Uses
+
+[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [OverlayLayer](OverlayLayer.md)
+
+## Used by
+
+[Main](Main.md)
+
+## Tested by
+
+[test_overlays](test_overlays.md)

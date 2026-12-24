@@ -1,0 +1,29 @@
+class_name NoiseLayer
+extends OverlayLayer
+## Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the
+## land, which makes nests stream harder and wakes dens. A developer layer: the player hears
+## about it through the burrows, not a map.
+
+var _noise: NoiseMap
+var _full: float = 40.0
+
+
+## [param full]: noise at which the cloud is fully opaque.
+func _init(noise: NoiseMap = null, full: float = 40.0) -> void:
+	id = &"noise"
+	title = "Noise"
+	hint = "What the base sends out into the land: nests it reaches stream harder, dens wake."
+	dev = true
+	_noise = noise
+	_full = full
+	cell = noise.cell if noise != null else 16.0
+	tint = Color(0.75, 0.55, 1.0, 0.55)
+	ramp = Gradient.new()
+	ramp.set_color(0, Color(tint, 0.0))
+	ramp.set_color(1, tint)
+	legend_low = "quiet"
+	legend_high = "%d" % roundi(full)
+
+
+func field() -> Image:
+	return _noise.to_image(_full) if _noise != null else null

@@ -12,6 +12,7 @@ Instanced in: `game/main.tscn`
 
 - `.` (Node2D): [Main](scripts/Main.md)
 - `GpuWorld` (Node): [GpuWorld](scripts/GpuWorld.md)
+- `MapOverlays`: instance of `game/overlays/map_overlays.tscn`
 - `Buildings` (Node2D): [Buildings](scripts/Buildings.md)
 - `SpawnPoints` (Node2D): [SpawnPoints](scripts/SpawnPoints.md)
 - `BuildController` (Node2D): [BuildController](scripts/BuildController.md)
@@ -28,6 +29,14 @@ Instanced in: `game/main.tscn`
 - `PlayerActions` (Node): [PlayerActions](scripts/PlayerActions.md)
 
 Loaded by: [ScenarioTest](scripts/ScenarioTest.md), [unit_scale](scripts/unit_scale.md)
+
+## game/overlays/map_overlays.tscn
+
+- `.` (Node2D): [MapOverlays](scripts/MapOverlays.md)
+
+Instanced in: `game/main.tscn`
+
+Loaded by: [test_overlays](scripts/test_overlays.md)
 
 ## game/tools/unit_scale.tscn
 
@@ -106,6 +115,7 @@ Instanced in: `game/ui/hud/floating_hud.tscn`
 - `RightColumn/Inspector`: instance of `game/ui/hud/inspector.tscn`
 - `RightColumn/UpgradeDrawer`: instance of `game/ui/hud/upgrade_drawer.tscn`
 - `RightColumn/ResourceDrawer`: instance of `game/ui/hud/resource_drawer.tscn`
+- `RightColumn/OverlayDrawer`: instance of `game/ui/hud/overlay_drawer.tscn`
 - `RightColumn/ManagementGrid`: instance of `game/ui/hud/management_grid.tscn`
 - `CursorTooltip`: instance of `game/ui/hud/cursor_tooltip.tscn`
 
@@ -139,6 +149,12 @@ Loaded by: [Inspector](scripts/Inspector.md)
 Instanced in: `game/ui/hud/floating_hud.tscn`
 
 Loaded by: [test_phase5](scripts/test_phase5.md)
+
+## game/ui/hud/overlay_drawer.tscn
+
+- `.` (PanelContainer): [OverlayDrawer](scripts/OverlayDrawer.md)
+
+Instanced in: `game/ui/hud/floating_hud.tscn`
 
 ## game/ui/hud/quickbar.tscn
 

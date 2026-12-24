@@ -26,7 +26,8 @@ extends Node2D
 ## the tunnel leads away), guarded by a gun or two at each relay outside the hollow, and a
 ## strike group is built in range of the nest to destroy it.
 ##
-## While on, it draws its fronts in the world and says what it last did (status label).
+## While on, it says what it last did (status label); its fronts show in the "Bot fronts" map
+## overlay (BotLayer, draw_marks).
 
 ## What the bot just did or is waiting for (the status label shows it).
 signal status_changed(text: String)
@@ -181,6 +182,10 @@ var activity: ActivityMap
 ## The heat overlay's colors: a few hits, and the hottest front.
 const HEAT_COOL: Color = Color(1.0, 0.75, 0.35)
 const HEAT_HOT: Color = Color(0.55, 0.0, 0.02)
+## The fronts, the piles it goes for and the expedition, in its overlay (BotLayer).
+const FRONT_COLOR: Color = Color(0.5, 0.9, 1.0, 0.5)
+const DROP_COLOR: Color = Color(0.85, 0.62, 0.3)
+const EXPEDITION_COLOR: Color = Color(1.0, 0.6, 0.9, 0.5)
 ## Rubble and ore bits lying out past the core's pickup, units per cell (main refreshes it
 ## from GpuWorld.drops_seen); transmitters are placed to reach it.
 var drops: ActivityMap
@@ -356,13 +361,11 @@ func set_active(on: bool) -> void:
 	stay_on = on
 	_think_left = 0.0
 	_say("Bot on" if on else "")
-	queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash = maxf(_flash - delta, 0.0)
-		queue_redraw()
 	if not active or delta <= 0.0:
 		return
 	_clock += delta
@@ -384,7 +387,6 @@ func think() -> String:
 		return ""
 	fronts = activity.hot_spots(max_fronts, front_min_heat, front_heat_share, front_spacing) if activity != null \
 		else ([] as Array[Vector2])
-	queue_redraw()
 	var did: String = _dig_to(true) if _sealed() else ""
 	# Before any fighting in the cave world the corridor's mouth is where it will come from.
 	if fronts.is_empty() and _dig_target != Vector2.INF:
@@ -1529,9 +1531,11 @@ func _say(text: String) -> void:
 	status_changed.emit(line)
 
 
-# The activity map's warm cells, its fronts (a line from the core to each hot spot and the
-# area its turrets fill) and a ring where it last built.
-func _draw() -> void:
+## Draws what the bot sees onto [param canvas] (its overlay, BotLayer; world pixels): the
+## activity map's warm cells, the piles it goes for, its fronts (a line from the core to each
+## hot spot and the area its turrets fill), its expedition and a ring where it last built.
+## Nothing while it is off.
+func draw_marks(canvas: CanvasItem) -> void:
 	if not active:
 		return
 	# The activity map as it sees it: from a faint pale orange where a few enemies were hit to a
@@ -1542,23 +1546,23 @@ func _draw() -> void:
 		var cells: Dictionary[Rect2, float] = activity.warm_cells(front_min_heat * 0.2)
 		for rect: Rect2 in cells:
 			var t: float = minf(cells[rect] / hottest, 1.0)
-			draw_rect(rect, Color(HEAT_COOL.lerp(HEAT_HOT, t), lerpf(0.06, 0.8, t)))
+			canvas.draw_rect(rect, Color(HEAT_COOL.lerp(HEAT_HOT, t), lerpf(0.06, 0.8, t)))
 	# The drops map: piles out past the core's pickup, outlined in rubble brown.
 	if drops != null:
 		var richest: float = maxf(drops.max_heat(), 1.0)
 		var piles: Dictionary[Rect2, float] = drops.warm_cells(drop_min_units)
 		for rect: Rect2 in piles:
-			draw_rect(rect.grow(-1.0), Color(0.85, 0.62, 0.3, 0.3 + 0.5 * minf(piles[rect] / richest, 1.0)), false, -1.0)
-	var color: Color = Color(0.5, 0.9, 1.0, 0.5)
+			canvas.draw_rect(rect.grow(-1.0), Color(DROP_COLOR, 0.3 + 0.5 * minf(piles[rect] / richest, 1.0)), false, -1.0)
+	var color: Color = FRONT_COLOR
 	for index: int in fronts.size():
 		var point: Vector2 = _front_point(index)
-		draw_dashed_line(_center, point, color, -1.0, 2.0)
-		draw_arc(point, front_radius, 0.0, TAU, 48, Color(color, 0.25), -1.0)
-		draw_circle(point, 1.0, color)
+		canvas.draw_dashed_line(_center, point, color, -1.0, 2.0)
+		canvas.draw_arc(point, front_radius, 0.0, TAU, 48, Color(color, 0.25), -1.0)
+		canvas.draw_circle(point, 1.0, color)
 	var target: Vector2 = _target_nest()
 	if target != Vector2.INF and wave >= profile.expedition_from_wave:
 		var tip: Vector2 = _expedition_tip(target)
-		draw_dashed_line(tip, target, Color(1.0, 0.6, 0.9, 0.5), -1.0, 3.0)
-		draw_arc(target, strike_distance, 0.0, TAU, 48, Color(1.0, 0.6, 0.9, 0.3), -1.0)
+		canvas.draw_dashed_line(tip, target, EXPEDITION_COLOR, -1.0, 3.0)
+		canvas.draw_arc(target, strike_distance, 0.0, TAU, 48, Color(EXPEDITION_COLOR, 0.3), -1.0)
 	if _flash > 0.0 and _last_placed != Vector2.INF:
-		draw_arc(_last_placed, 3.0 + (1.0 - _flash) * 4.0, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, _flash), -1.0)
+		canvas.draw_arc(_last_placed, 3.0 + (1.0 - _flash) * 4.0, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, _flash), -1.0)

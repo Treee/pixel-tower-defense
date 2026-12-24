@@ -37,7 +37,7 @@ const CLOUD_SHADOWS: float = 0.3
 @export var noise_spread: float = 2.0
 ## How much noise solid rock still carries (0..1 of open ground; NoiseMap.rock_carry).
 @export var noise_rock_carry: float = 0.05
-## Noise at which the overlay's cloud is fully opaque.
+## Noise at which the Noise overlay's cloud is fully opaque (NoiseLayer).
 @export var noise_overlay_full: float = 40.0
 @export_group("")
 
@@ -59,7 +59,7 @@ const CLOUD_SHADOWS: float = 0.3
 @onready var nest_director: NestDirector = $NestDirector
 @onready var den_director: DenDirector = $DenDirector
 @onready var bot_player: BotPlayer = $BotPlayer
-@onready var noise_overlay: Sprite2D = $NoiseOverlay
+@onready var map_overlays: MapOverlays = $MapOverlays
 
 var _paused: bool = true
 var _speed_index: int = 1
@@ -128,8 +128,6 @@ func _ready() -> void:
 	noise = NoiseMap.new(gpu_world.world_size, 16.0, noise_half_life, noise_spread)
 	noise.rock_carry = noise_rock_carry
 	gpu_world.rock_broken.connect(_on_rock_broken)
-	noise_overlay.scale = Vector2.ONE * noise.cell
-	noise_overlay.visible = false
 	buildings.ammo_delivered.connect(_on_ammo_delivered)
 	buildings.building_built.connect(_on_building_built_noise)
 	nest_director.rates_changed.connect(wave_director.set_nest_rates)
@@ -215,6 +213,7 @@ func _ready() -> void:
 	player_actions.stone_marked.connect(gpu_world.mark)
 	build_controller.tool_changed.connect(hud.select_tool)
 	hud.tool_selected.connect(build_controller.select_tool)
+	_setup_overlays()
 	run_state.resource_flowed.connect(_flow.record)
 	var inspector: Inspector = hud.inspector
 	inspector.overdrive_toggled.connect(player_actions.toggle_overdrive)
@@ -477,6 +476,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toggle_build_catalog()
 	elif event.is_action_pressed("toggle_resources"):
 		hud.toggle_resources()
+	elif event.is_action_pressed("toggle_overlays"):
+		hud.toggle_overlays()
 	elif event.is_action_pressed("toggle_statistics"):
 		hud.toggle_statistics()
 	elif event.is_action_pressed("next_wave"):
@@ -489,13 +490,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return # Player builds stop here: the keys below are developer tools.
 	elif event.is_action_pressed("toggle_bot"):
 		bot_player.set_active(not bot_player.active)
+		if bot_player.active and map_overlays.chosen().is_empty():
+			_on_overlay_picked(&"bot") # Its fronts show, as they did before the overlays.
 	elif event.is_action_pressed("toggle_lighting"):
 		gpu_world.lighting = not gpu_world.lighting
 	elif event.is_action_pressed("toggle_post_fx"):
 		post_fx.visible = not post_fx.visible
-	elif event.is_action_pressed("toggle_noise"):
-		noise_overlay.visible = not noise_overlay.visible
-		_draw_noise()
 	elif event.is_action_pressed("toggle_debug_panel"):
 		debug_panel.show_settings(_debug_settings())
 		debug_panel.map_tools.show_map(gpu_world.terrain, gpu_world.world_seed, gpu_world.clear_radius)
@@ -849,26 +849,49 @@ func _on_surge_warned(seconds: float, count: int, angle: float) -> void:
 
 
 # Noise (DESIGN.md "Stream, surges and noise"): spreads and fades in game time; nests and dens
-# listen to it; the overlay redraws while shown.
+# listen to it; the Noise overlay (NoiseLayer) reads it while shown.
 func _step_noise(seconds: float) -> void:
 	var cost_start: int = Time.get_ticks_usec()
 	noise.update_openness(masks, ceili(noise.size() / 16.0)) # The whole grid every ~8 s (~1 ms a call).
 	noise.step(seconds)
 	nest_director.listen(noise, seconds)
 	den_director.listen(noise, seconds)
-	_draw_noise()
 	FrameCosts.add(&"noise", cost_start)
 
 
-func _draw_noise() -> void:
-	if not noise_overlay.visible:
-		return
-	var image: Image = noise.to_image(noise_overlay_full)
-	var texture: ImageTexture = noise_overlay.texture as ImageTexture
-	if texture == null or texture.get_size() != Vector2(image.get_size()):
-		noise_overlay.texture = ImageTexture.create_from_image(image)
-	else:
-		texture.update(image)
+# Map overlays (DESIGN.md "Overlays"): the layers, the drawer, and the layer a tool brings.
+func _setup_overlays() -> void:
+	map_overlays.add_layer(FirepowerLayer.new(buildings, gpu_world.world_size))
+	map_overlays.add_layer(NoiseLayer.new(noise, noise_overlay_full))
+	map_overlays.add_layer(BotLayer.new(bot_player))
+	hud.setup_overlays(map_overlays.layers(dev_tools()), Preferences.overlay_follows_tool)
+	map_overlays.active_changed.connect(hud.show_overlay)
+	hud.overlay_picked.connect(_on_overlay_picked)
+	hud.overlay_follow_tool_toggled.connect(_on_overlay_follow_tool_toggled)
+	build_controller.tool_changed.connect(_show_tool_overlay)
+	var kept: OverlayLayer = map_overlays.layer(StringName(Preferences.overlay))
+	if kept != null and (dev_tools() or not kept.dev):
+		map_overlays.set_chosen(kept.id)
+	_show_tool_overlay(build_controller.tool)
+
+
+func _on_overlay_picked(id: StringName) -> void:
+	map_overlays.set_chosen(id)
+	Preferences.set_overlay(String(id))
+
+
+func _on_overlay_follow_tool_toggled(on: bool) -> void:
+	Preferences.set_overlay_follows_tool(on)
+	_show_tool_overlay(build_controller.tool)
+
+
+## The overlay a tool brings while it is picked (DESIGN.md "Overlays"): turrets bring Firepower.
+static func tool_overlay(tool: int) -> StringName:
+	return &"firepower" if BuildingCatalog.is_turret(tool) else &""
+
+
+func _show_tool_overlay(tool: int) -> void:
+	map_overlays.set_tool_layer(tool_overlay(tool) if Preferences.overlay_follows_tool else &"")
 
 
 # A turret loaded with shots makes noise for the shots it will fire (it is refilled as it

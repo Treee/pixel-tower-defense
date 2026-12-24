@@ -1,48 +1,48 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://btsry8rlmcnd5"]
 
-[ext_resource type="Script" path="res://game/ui/hud/management_grid.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://ci7npia0ravnj" path="res://game/ui/hud/management_grid.gd" id="1_script"]
 
-[node name="ManagementGrid" type="PanelContainer"]
+[node name="ManagementGrid" type="PanelContainer" unique_id=609707703]
 size_flags_horizontal = 8
 script = ExtResource("1_script")
 
-[node name="Grid" type="GridContainer" parent="."]
+[node name="Grid" type="GridContainer" parent="." unique_id=20315772]
 layout_mode = 2
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
 columns = 3
 
-[node name="BuildButton" type="Button" parent="Grid"]
+[node name="BuildButton" type="Button" parent="Grid" unique_id=1998711098]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(104, 30)
 layout_mode = 2
-focus_mode = 0
 tooltip_text = "Every building and tool, searchable (C)"
+focus_mode = 0
 toggle_mode = true
 text = "Build"
 alignment = 0
 
-[node name="BlueprintsButton" type="Button" parent="Grid"]
+[node name="BlueprintsButton" type="Button" parent="Grid" unique_id=337767372]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(104, 30)
 layout_mode = 2
-focus_mode = 0
 tooltip_text = "Blueprints: saved layouts to place again. Not built yet."
+focus_mode = 0
 disabled = true
 text = "Blueprints"
 alignment = 0
 
-[node name="UpgradesButton" type="Button" parent="Grid"]
+[node name="UpgradesButton" type="Button" parent="Grid" unique_id=972271364]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(104, 30)
 layout_mode = 2
-focus_mode = 0
 tooltip_text = "Global upgrades for this run (U)"
+focus_mode = 0
 toggle_mode = true
 text = "Upgrades"
 alignment = 0
 
-[node name="UpgradesBadge" type="Label" parent="Grid/UpgradesButton"]
+[node name="UpgradesBadge" type="Label" parent="Grid/UpgradesButton" unique_id=955595407]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 1
@@ -53,32 +53,31 @@ offset_top = -7.0
 offset_right = 5.0
 offset_bottom = 7.0
 grow_horizontal = 0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 10
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="StatisticsButton" type="Button" parent="Grid"]
+[node name="StatisticsButton" type="Button" parent="Grid" unique_id=967243769]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(104, 30)
 layout_mode = 2
-focus_mode = 0
 tooltip_text = "Statistics: waves, income and uses, the network (I)"
+focus_mode = 0
 toggle_mode = true
 text = "Statistics"
 alignment = 0
 
-[node name="ResourcesButton" type="Button" parent="Grid"]
+[node name="ResourcesButton" type="Button" parent="Grid" unique_id=1762517897]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(104, 30)
 layout_mode = 2
-focus_mode = 0
 tooltip_text = "All resources, and which show in the HUD (O)"
+focus_mode = 0
 toggle_mode = true
 text = "Resources"
 alignment = 0
 
-[node name="ResourcesDot" type="ColorRect" parent="Grid/ResourcesButton"]
+[node name="ResourcesDot" type="ColorRect" parent="Grid/ResourcesButton" unique_id=114499937]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 1
@@ -91,12 +90,12 @@ offset_bottom = 10.0
 grow_horizontal = 0
 mouse_filter = 2
 
-[node name="OverlaysButton" type="Button" parent="Grid"]
+[node name="OverlaysButton" type="Button" parent="Grid" unique_id=1380999751]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(104, 30)
 layout_mode = 2
+tooltip_text = "Map overlays: firepower and more (M)"
 focus_mode = 0
-tooltip_text = "Map overlays. Not built yet."
-disabled = true
+toggle_mode = true
 text = "Overlays"
 alignment = 0

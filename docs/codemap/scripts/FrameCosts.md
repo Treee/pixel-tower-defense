@@ -16,7 +16,7 @@ CPU time per part of the game, summed over one frame, for finding lag spikes (20
 
 ## Used by
 
-[BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [Buildings](Buildings.md), [DenDirector](DenDirector.md), [GpuWorld](GpuWorld.md), [Hud](Hud.md), [Main](Main.md), [WaveDirector](WaveDirector.md)
+[BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [Buildings](Buildings.md), [DenDirector](DenDirector.md), [GpuWorld](GpuWorld.md), [Hud](Hud.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [WaveDirector](WaveDirector.md)
 
 ## Tested by
 

@@ -39,7 +39,7 @@ Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player 
 
 ## Used by
 
-[DenDirector](DenDirector.md), [Main](Main.md), [NestDirector](NestDirector.md)
+[DenDirector](DenDirector.md), [Main](Main.md), [NestDirector](NestDirector.md), [NoiseLayer](NoiseLayer.md)
 
 ## Tested by
 

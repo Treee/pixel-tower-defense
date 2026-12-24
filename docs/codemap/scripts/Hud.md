@@ -13,6 +13,8 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `locate_requested(at: Vector2)`: The player asked to look at *at* (a world position): an alert's Locate or an arrow.
 - `quickbar_changed(tools: Array[int])`: The quickbar's active row changed (or its tools): *tools* per slot, for the number keys.
 - `enemy_card_closed`: The player closed the enemy card (X or Esc): stop following that enemy.
+- `overlay_picked(id: StringName)`: The player picked a map overlay in the drawer ("" for none).
+- `overlay_follow_tool_toggled(on: bool)`: The player switched "tools show their overlay" on or off.
 
 ## Properties
 
@@ -32,6 +34,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `@onready cursor_tooltip: CursorTooltip = floating.cursor_tooltip`
 - `@onready upgrade_drawer: UpgradeDrawer = floating.upgrade_drawer`
 - `@onready resource_drawer: ResourceDrawer = floating.resource_drawer`
+- `@onready overlay_drawer: OverlayDrawer = floating.overlay_drawer`
 - `@onready wave_carousel: WaveCarousel = floating.wave_carousel`
 - `@onready alert_strip: AlertStrip = floating.alert_strip`
 - `@onready exception_overlay: ExceptionOverlay = floating.exception_overlay`
@@ -40,8 +43,11 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 
 - `raise_alert(id: StringName, symbol: StringName, severity: BuildingInfo.Severity, title: String, text: String, at: Variant, seconds: float, arrow: bool = false) -> void`: An event for the alert strip (see AlertBoard.raise): *at* is a world position for Locate (or null); *arrow* points an edge arrow at it while it is off screen.
 - `set_core_position(at: Vector2) -> void`: Where the core stands (world position), for its alert.
-- `toggle_upgrades() -> void`: Opens or closes the upgrades drawer (U or the grid button); closes the resources drawer.
-- `toggle_resources() -> void`: Opens or closes the resources drawer (O or the grid button); closes the upgrades drawer.
+- `toggle_upgrades() -> void`: Opens or closes the upgrades drawer (U or the grid button); closes the other drawers.
+- `toggle_resources() -> void`: Opens or closes the resources drawer (O or the grid button); closes the other drawers.
+- `toggle_overlays() -> void`: Opens or closes the overlays drawer (M or the grid button); closes the other drawers.
+- `setup_overlays(layers: Array[OverlayLayer], follow_tool: bool) -> void`: The map overlays the drawer offers (MapOverlays.layers) and whether tools bring theirs.
+- `show_overlay(id: StringName, chosen: StringName) -> void`: The overlay shown now ("" for none) and the one picked by hand, for the drawer.
 - `toggle_statistics() -> void`: Opens or closes the statistics window (I or the grid button).
 - `quickbar_tools() -> Array[int]`: The quickbar's active row: the tool each number key picks.
 - `set_world(texture: Texture2D, world_size: int) -> void`: Hands the minimap the world's picture and size (world pixels on a side).
@@ -78,7 +84,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 
 ## Uses
 
-[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [FloatingHud](FloatingHud.md), [FrameCosts](FrameCosts.md), [Inspector](Inspector.md), [ManagementGrid](ManagementGrid.md), [Minimap](Minimap.md), [Network](Network.md), [Quickbar](Quickbar.md), [ResourceCatalog](ResourceCatalog.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [UiContent](UiContent.md), [UiPreferences](UiPreferences.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
+[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [FloatingHud](FloatingHud.md), [FrameCosts](FrameCosts.md), [Inspector](Inspector.md), [ManagementGrid](ManagementGrid.md), [Minimap](Minimap.md), [Network](Network.md), [OverlayDrawer](OverlayDrawer.md), [OverlayLayer](OverlayLayer.md), [Quickbar](Quickbar.md), [ResourceCatalog](ResourceCatalog.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [UiContent](UiContent.md), [UiPreferences](UiPreferences.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
 
 ## Used by
 

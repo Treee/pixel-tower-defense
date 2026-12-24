@@ -4,12 +4,13 @@ extends PanelContainer
 ## Blueprints, Upgrades / Statistics, Resources, Overlays. A button stays pressed while its
 ## window is open. Small badges give live status without changing a button's size: how many
 ## upgrades can be bought now, and a dot when a store is nearly full (amber) or losing income
-## (red). Blueprints and Overlays are placeholders until they are built.
+## (red). Blueprints is a placeholder until it is built.
 
 signal build_pressed
 signal upgrades_pressed
 signal resources_pressed
 signal statistics_pressed
+signal overlays_pressed
 
 @onready var build_button: Button = %BuildButton
 @onready var blueprints_button: Button = %BlueprintsButton
@@ -32,6 +33,7 @@ func _ready() -> void:
 	upgrades_button.pressed.connect(upgrades_pressed.emit)
 	resources_button.pressed.connect(resources_pressed.emit)
 	statistics_button.pressed.connect(statistics_pressed.emit)
+	overlays_button.pressed.connect(overlays_pressed.emit)
 	# A small amber pill on the button's corner, dark text, so it reads over the label.
 	var pill: StyleBoxFlat = StyleBoxFlat.new()
 	pill.bg_color = get_theme_color(&"selection", &"UiTokens")
@@ -45,7 +47,8 @@ func _ready() -> void:
 
 
 ## Keeps each button pressed while its window is open.
-func show_open(build: bool, upgrades: bool, resources: bool, statistics: bool = false) -> void:
+func show_open(build: bool, upgrades: bool, resources: bool, statistics: bool = false, overlays: bool = false) -> void:
+	overlays_button.set_pressed_no_signal(overlays)
 	build_button.set_pressed_no_signal(build)
 	statistics_button.set_pressed_no_signal(statistics)
 	upgrades_button.set_pressed_no_signal(upgrades)

@@ -11,8 +11,8 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [ActivityMap](scripts/ActivityMap.md) | RefCounted | 2 | Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. |
 | [BuildController](scripts/BuildController.md) | Node2D | 6 | Turns the player's mouse and tool input into buildings and walls. |
 | [BuildingInfo](scripts/BuildingInfo.md) | RefCounted | 9 | A snapshot of one building (or the core) for the UI: what it is, what state it is in and the capabilities it has, as plain fields. |
-| [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 10 | The player's buildings as numbered slots: position, kind and build progress per slot. |
-| [Buildings](scripts/Buildings.md) | Node2D | 10 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
+| [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 11 | The player's buildings as numbered slots: position, kind and build progress per slot. |
+| [Buildings](scripts/Buildings.md) | Node2D | 11 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
 | [CaveLayout](scripts/CaveLayout.md) | StructureSites | 1 | The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [DayCycle](scripts/DayCycle.md) | Node | 1 | Time of day and the light it gives. |
 | [DenDirector](scripts/DenDirector.md) | Node | 2 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
@@ -20,7 +20,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [MapSetup](scripts/MapSetup.md) | RefCounted | 1 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
 | [Network](scripts/Network.md) | RefCounted | 4 | The power field (DESIGN.md "Power grid", user, 2026-12-23… |
-| [NoiseMap](scripts/NoiseMap.md) | RefCounted | 3 | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player does makes noise (breaking rock and mining loud, shots quiet, construction). |
+| [NoiseMap](scripts/NoiseMap.md) | RefCounted | 4 | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player does makes noise (breaking rock and mining loud, shots quiet, construction). |
 | [PlayerActions](scripts/PlayerActions.md) | Node | 3 | Everything a player can change in a run, with the player's rules: build, sell, move, walls, stone marks, upgrades, overdrive and supply order. |
 | [ResourceFlow](scripts/ResourceFlow.md) | RefCounted | 1 | Measures how fast each resource comes in and goes out, per source (RunState's resource_flowed… |
 | [RunState](scripts/RunState.md) | Node | 7 | The current run's progress: the resources the player holds (see ResourceCatalog, each up to a storage cap), upgrade levels and core health. |
@@ -36,7 +36,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
-| [BotPlayer](scripts/BotPlayer.md) | Node2D | 2 | A simple bot that plays the run (user, 2026-12-15): switch it on in a normal game and watch. |
+| [BotPlayer](scripts/BotPlayer.md) | Node2D | 3 | A simple bot that plays the run (user, 2026-12-15): switch it on in a normal game and watch. |
 | [BotProfile](scripts/BotProfile.md) | Resource | 1 | How a BotPlayer plays (user, 2026-12-15): the tuning that makes one bot behave differently from another, so test runs can compare play styles. |
 
 ## game/data/
@@ -44,7 +44,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [BiomeCatalog](scripts/BiomeCatalog.md) | RefCounted | 2 | Biomes of the surface world (user, 2026-12-21; DESIGN.md "Surface world and biomes")… |
-| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 20 | Building kinds for the playable slice. |
+| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 21 | Building kinds for the playable slice. |
 | [DecoCatalog](scripts/DecoCatalog.md) | RefCounted | 1 | Floor decoration of the surface world (phase 2; DESIGN.md "Surface world, phase 2 as built"): looks only. |
 | [ElementCatalog](scripts/ElementCatalog.md) | RefCounted | 11 | Elemental affinities an enemy variant can roll (shown by its color). |
 | [EnemyCatalog](scripts/EnemyCatalog.md) | RefCounted | 9 | Enemy kinds (base bodies) and their base numbers. |
@@ -57,11 +57,21 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [TurretLevels](scripts/TurretLevels.md) | RefCounted | 1 | Turret levels earned from XP: the damage a turret has dealt, capped at what each target had left (so overkill earns nothing). |
 | [UpgradeCatalog](scripts/UpgradeCatalog.md) | RefCounted | 7 | Global upgrades for the current run: economy tracks are bought with rubble (Core repair with essence), combat tracks and unlocks with ore (see currency). |
 
+## game/overlays/
+
+| Script | Extends | Used by | What it is |
+|---|---|---|---|
+| [BotLayer](scripts/BotLayer.md) | OverlayLayer | 1 | The bot's view (developer layer)… |
+| [FirepowerLayer](scripts/FirepowerLayer.md) | OverlayLayer | 1 | Firepower (DESIGN.md "Overlays")… |
+| [MapOverlays](scripts/MapOverlays.md) | Node2D | 1 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
+| [NoiseLayer](scripts/NoiseLayer.md) | OverlayLayer | 1 | Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the land, which makes nests stream harder and wakes dens. |
+| [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 7 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
+
 ## game/tools/
 
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
-| [FrameCosts](scripts/FrameCosts.md) | RefCounted | 8 | CPU time per part of the game, summed over one frame, for finding lag spikes (2026-12-15). |
+| [FrameCosts](scripts/FrameCosts.md) | RefCounted | 9 | CPU time per part of the game, summed over one frame, for finding lag spikes (2026-12-15). |
 | [FrameStats](scripts/FrameStats.md) | RefCounted |  | Collects per-frame costs (microseconds per part, as FrameCosts reports them) over many frames and summarizes each part: median, 95th percentile, worst, mean. |
 | [MapFile](scripts/MapFile.md) | RefCounted | 3 | Saved maps (debug map builder)… |
 | [progression_sim_cli](scripts/progression_sim_cli.md) | SceneTree |  | Runs ProgressionSim headless with knobs from the command line, for trying presets fast: godot --headless --path . |
@@ -87,7 +97,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [StatisticsText](scripts/StatisticsText.md) | RefCounted | 1 | The statistics window's tables as text rows: only measured numbers (the wave log, the resource flows, the network), nothing estimated. |
 | [StatisticsWindow](scripts/StatisticsWindow.md) | Control | 1 | The centered statistics window (I): measured numbers only, in three tabs. |
 | [UiContent](scripts/UiContent.md) | RefCounted | 12 | The UI's view of the game's content: resource and build-tool names, colors, icons and the rules the HUD shows them by. |
-| [UiIcons](scripts/UiIcons.md) | RefCounted | 16 | Pixel icons for the UI, made in code (the project has no art files). |
+| [UiIcons](scripts/UiIcons.md) | RefCounted | 17 | Pixel icons for the UI, made in code (the project has no art files). |
 | [UiPreferences](scripts/UiPreferences.md) | Node | 5 | The player's own settings, kept between runs and apart from run state (autoload `Preferences`)… |
 | [UpdatePanel](scripts/UpdatePanel.md) | VBoxContainer |  | The settings window's update row: this build's version, what the Updater found, and one button that checks, updates or retries. |
 | [WorldText](scripts/WorldText.md) | RefCounted | 1 | The words for things in the world that aren't the player's buildings… |
@@ -107,6 +117,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [ManagementGrid](scripts/ManagementGrid.md) | PanelContainer | 2 | The bottom-right 3×2 grid of buttons that open the management windows: Build (catalog), Blueprints, Upgrades / Statistics, Resources, Overlays. |
 | [MeterRow](scripts/MeterRow.md) | HBoxContainer | 2 | One labelled bar in the inspector: health, ammo, build progress, a store, XP. |
 | [Minimap](scripts/Minimap.md) | PanelContainer | 2 | The bottom-left minimap… |
+| [OverlayDrawer](scripts/OverlayDrawer.md) | PanelContainer | 2 | The overlays drawer (M or the grid's Overlays button), opening upward above the management grid like the other drawers… |
 | [Quickbar](scripts/Quickbar.md) | PanelContainer | 2 | The bottom-center tool bar… |
 | [QuickbarSlot](scripts/QuickbarSlot.md) | Button | 2 | One quickbar slot: a tool's icon with its key in the corner and its rubble price below, or empty. |
 | [ResourceDrawer](scripts/ResourceDrawer.md) | PanelContainer | 2 | The resources drawer, opening upward above the management grid… |
@@ -201,6 +212,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_nests](scripts/test_nests.md) | GutTest |  | Nests (user, 2026-12-15): NestDirector's list, growth and rewards; waves streaming out of nests (WaveDirector.pick_nests) and the forecast naming them. |
 | [test_network](scripts/test_network.md) | GutTest |  | Network, the power field… |
 | [test_noise](scripts/test_noise.md) | GutTest |  | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
+| [test_overlays](scripts/test_overlays.md) | GutTest |  | Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (chosen by hand or brought by a tool), and the choice kept in the preferences. |
 | [test_phase5](scripts/test_phase5.md) | GutTest |  | Phase 5 of the UI: the quickbar's rows and layout, number keys by slot, the pipette, the minimap's mapping, and the statistics tables. |
 | [test_progression_sim](scripts/test_progression_sim.md) | GutTest |  | ProgressionSim: the model that paces the road to a billion kills. |
 | [test_refinery](scripts/test_refinery.md) | GutTest |  | Fire refinery auras (user, 2026-12-21; roster step 3)… |

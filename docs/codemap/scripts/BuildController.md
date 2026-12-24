@@ -76,4 +76,4 @@ Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SE
 
 ## Tested by
 
-[test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_mark_tool](test_mark_tool.md), [test_phase5](test_phase5.md), [test_ui_foundation](test_ui_foundation.md), [test_upgrades](test_upgrades.md)
+[test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_mark_tool](test_mark_tool.md), [test_overlays](test_overlays.md), [test_phase5](test_phase5.md), [test_ui_foundation](test_ui_foundation.md), [test_upgrades](test_upgrades.md)

@@ -46,7 +46,7 @@ Also: `NO_BUILDING: int = -1`
 
 ## Used by
 
-[BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CursorTooltip](CursorTooltip.md), [ExceptionOverlay](ExceptionOverlay.md), [Network](Network.md), [PlayerActions](PlayerActions.md), [unit_scale](unit_scale.md), [WorldMasks](WorldMasks.md)
+[BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CursorTooltip](CursorTooltip.md), [ExceptionOverlay](ExceptionOverlay.md), [FirepowerLayer](FirepowerLayer.md), [Network](Network.md), [PlayerActions](PlayerActions.md), [unit_scale](unit_scale.md), [WorldMasks](WorldMasks.md)
 
 ## Tested by
 

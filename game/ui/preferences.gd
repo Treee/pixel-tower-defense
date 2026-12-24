@@ -5,7 +5,7 @@ extends Node
 ## HUD shows (pins, by resource name so they survive id changes). Saved as a ConfigFile in
 ## user://. Anything missing or unknown in the file falls back to the default, so a file from an
 ## older or newer build never breaks the game. Also the core's color (user, 2026-12-21: the player
-## picks it).
+## picks it) and the map overlay (which one, and whether tools bring theirs).
 
 ## The display changed (the window was resized or switched mode).
 signal display_changed
@@ -42,6 +42,10 @@ var pins: PackedStringArray = DEFAULT_PINS.duplicate()
 var quickbar: Array = []
 ## The core's color (opaque).
 var core_color: Color = DEFAULT_CORE_COLOR
+## The map overlay picked by hand (OverlayLayer.id; "" for none).
+var overlay: String = ""
+## Picking a tool shows the overlay it brings (a turret: Firepower) while it is picked.
+var overlay_follows_tool: bool = true
 var _path: String = PATH
 
 
@@ -68,6 +72,10 @@ func load_from(path: String) -> void:
 	quickbar = bar if bar is Array else []
 	var core: Variant = file.get_value(DISPLAY, "core_color", DEFAULT_CORE_COLOR)
 	core_color = opaque(core) if core is Color else DEFAULT_CORE_COLOR
+	var shown: Variant = file.get_value(HUD, "overlay", "")
+	overlay = shown if shown is String else ""
+	var follows: Variant = file.get_value(HUD, "overlay_follows_tool", true)
+	overlay_follows_tool = follows if follows is bool else true
 
 
 ## Writes the settings to the file they were loaded from.
@@ -80,6 +88,8 @@ func save() -> void:
 	file.set_value(HUD, "pins", pins)
 	file.set_value(HUD, "quickbar", quickbar)
 	file.set_value(DISPLAY, "core_color", core_color)
+	file.set_value(HUD, "overlay", overlay)
+	file.set_value(HUD, "overlay_follows_tool", overlay_follows_tool)
 	file.save(_path)
 
 
@@ -136,6 +146,18 @@ static func opaque(color: Color) -> Color:
 ## Keeps the quickbar's layout ([method QuickbarLayout.to_names]) and saves.
 func set_quickbar(names: Array) -> void:
 	quickbar = names.duplicate(true)
+	save()
+
+
+## Keeps the map overlay picked by hand (an OverlayLayer.id, "" for none) and saves.
+func set_overlay(id: String) -> void:
+	overlay = id
+	save()
+
+
+## Whether picking a tool shows the overlay it brings; saves.
+func set_overlay_follows_tool(on: bool) -> void:
+	overlay_follows_tool = on
 	save()
 
 

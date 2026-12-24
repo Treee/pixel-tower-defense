@@ -23,7 +23,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **tool_changed**
   - emitted in: BuildController.select_tool
-  - connected in: Main._ready → `hud.select_tool`
+  - connected in: Main._ready → `hud.select_tool`, Main._setup_overlays → `_show_tool_overlay`
 - **selection_changed**
   - emitted in: BuildController._begin_drag, BuildController._set_selection
   - connected in: Main._ready → `hud.show_selection`
@@ -122,7 +122,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **pressed**
   - emitted in: EdgeArrow._gui_input, test_management.test_picking_a_tile_selects_the_tool_and_closes
-  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
+  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `overlays_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, OverlayDrawer._ready → `close`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
 
 ## [EnemyCard](scripts/EnemyCard.md)
 
@@ -236,6 +236,12 @@ Every signal a project script declares, with where it is emitted and who connect
 - **enemy_card_closed**
   - emitted in: Hud._ready
   - connected in: Main._ready → `_stop_following`
+- **overlay_picked**
+  - emitted in: Hud._ready
+  - connected in: Main._setup_overlays → `_on_overlay_picked`
+- **overlay_follow_tool_toggled**
+  - emitted in: Hud._ready
+  - connected in: Main._setup_overlays → `_on_overlay_follow_tool_toggled`
 
 ## [Inspector](scripts/Inspector.md)
 
@@ -272,6 +278,15 @@ Every signal a project script declares, with where it is emitted and who connect
 - **statistics_pressed**
   - emitted in: ManagementGrid._ready
   - connected in: Hud._ready → `toggle_statistics`
+- **overlays_pressed**
+  - emitted in: ManagementGrid._ready
+  - connected in: Hud._ready → `toggle_overlays`
+
+## [MapOverlays](scripts/MapOverlays.md)
+
+- **active_changed**
+  - emitted in: MapOverlays._apply
+  - connected in: Main._setup_overlays → `hud.show_overlay`
 
 ## [MapTools](scripts/MapTools.md)
 
@@ -311,6 +326,15 @@ Every signal a project script declares, with where it is emitted and who connect
 - **rates_changed**
   - emitted in: NestDirector.listen
   - connected in: Main._ready → `wave_director.set_nest_rates`
+
+## [OverlayDrawer](scripts/OverlayDrawer.md)
+
+- **layer_picked**
+  - emitted in: OverlayDrawer._on_toggled
+  - connected in: Hud._ready → `overlay_picked.emit`
+- **follow_tool_toggled**
+  - emitted in: OverlayDrawer._ready
+  - connected in: Hud._ready → `overlay_follow_tool_toggled.emit`
 
 ## [PixelHordeField](scripts/PixelHordeField.md)
 

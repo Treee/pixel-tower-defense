@@ -1,0 +1,101 @@
+extends GutTest
+## Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (chosen by hand
+## or brought by a tool), and the choice kept in the preferences.
+
+const MAP_OVERLAYS: PackedScene = preload("res://game/overlays/map_overlays.tscn")
+const TEST_PATH: String = "user://test_overlay_preferences.cfg"
+
+
+func after_each() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
+
+
+func _overlays() -> MapOverlays:
+	var overlays: MapOverlays = add_child_autofree(MAP_OVERLAYS.instantiate())
+	overlays.add_layer(FirepowerLayer.new())
+	overlays.add_layer(NoiseLayer.new())
+	return overlays
+
+
+func test_firepower_adds_dps_where_ranges_overlap() -> void:
+	# Two guns 8 px apart, 10 px range, on a 4 px grid of 10×10 cells.
+	var turrets: Array[Vector4] = [Vector4(16, 16, 10, 5), Vector4(24, 16, 10, 3)]
+	var grid: PackedFloat32Array = FirepowerLayer.firepower_grid(turrets, 10, 4.0)
+	assert_eq(grid[4 * 10 + 5], 8.0, "between the guns both reach")
+	assert_eq(grid[4 * 10 + 2], 5.0, "left of the first only it reaches")
+	assert_eq(grid[4 * 10 + 7], 3.0, "right of the second only it reaches")
+	assert_eq(grid[9 * 10 + 9], 0.0, "far corner out of range")
+
+
+func test_firepower_stays_inside_the_grid() -> void:
+	var turrets: Array[Vector4] = [Vector4(0, 0, 12, 2)]
+	var grid: PackedFloat32Array = FirepowerLayer.firepower_grid(turrets, 4, 4.0)
+	assert_eq(grid.size(), 16)
+	assert_eq(grid[0], 2.0, "a gun on the edge still covers the cells it reaches")
+
+
+func test_firepower_picture_is_clear_where_nothing_reaches() -> void:
+	var values: PackedFloat32Array = PackedFloat32Array([0.0, 4.0, 1.0, 0.0])
+	var ramp: Gradient = FirepowerLayer.new().ramp
+	var image: Image = FirepowerLayer.to_image(values, 2, 4.0, ramp)
+	assert_eq(image.get_pixel(0, 0).a, 0.0)
+	assert_gt(image.get_pixel(1, 0).a, image.get_pixel(0, 1).a, "the strongest cell is the most opaque")
+
+
+func test_one_layer_shows_at_a_time() -> void:
+	var overlays: MapOverlays = _overlays()
+	assert_null(overlays.active_layer(), "none at the start")
+	overlays.set_chosen(&"noise")
+	assert_eq(overlays.active_layer().id, &"noise")
+	overlays.set_chosen(&"firepower")
+	assert_eq(overlays.active_layer().id, &"firepower")
+	overlays.set_chosen(&"")
+	assert_null(overlays.active_layer())
+
+
+func test_a_tool_layer_covers_the_chosen_one_until_put_down() -> void:
+	var overlays: MapOverlays = _overlays()
+	overlays.set_chosen(&"noise")
+	overlays.set_tool_layer(&"firepower")
+	assert_eq(overlays.active_layer().id, &"firepower")
+	assert_eq(overlays.chosen(), &"noise", "the hand choice is kept")
+	overlays.set_tool_layer(&"")
+	assert_eq(overlays.active_layer().id, &"noise", "putting the tool down restores it")
+
+
+func test_unknown_layer_counts_as_none() -> void:
+	var overlays: MapOverlays = _overlays()
+	overlays.set_chosen(&"no_such_layer")
+	assert_null(overlays.active_layer())
+
+
+func test_active_changed_reports_shown_and_chosen() -> void:
+	var overlays: MapOverlays = _overlays()
+	watch_signals(overlays)
+	overlays.set_chosen(&"noise")
+	assert_signal_emitted_with_parameters(overlays, "active_changed", [&"noise", &"noise"])
+	overlays.set_tool_layer(&"firepower")
+	assert_signal_emitted_with_parameters(overlays, "active_changed", [&"firepower", &"noise"])
+
+
+func test_developer_layers_only_with_dev_tools() -> void:
+	var overlays: MapOverlays = _overlays()
+	assert_eq(overlays.layers(false).size(), 1, "noise is a developer layer")
+	assert_eq(overlays.layers(true).size(), 2)
+
+
+func test_turret_tools_bring_firepower() -> void:
+	assert_eq(Main.tool_overlay(BuildingCatalog.GUN), &"firepower")
+	assert_eq(Main.tool_overlay(BuildingCatalog.TRANSMITTER), &"")
+	assert_eq(Main.tool_overlay(BuildController.TOOL_NONE), &"")
+
+
+func test_overlay_choice_is_kept_between_runs() -> void:
+	var saved: UiPreferences = autofree(UiPreferences.new())
+	saved.load_from(TEST_PATH)
+	saved.set_overlay("firepower")
+	saved.set_overlay_follows_tool(false)
+	var loaded: UiPreferences = autofree(UiPreferences.new())
+	loaded.load_from(TEST_PATH)
+	assert_eq(loaded.overlay, "firepower")
+	assert_false(loaded.overlay_follows_tool)
