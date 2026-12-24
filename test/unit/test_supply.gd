@@ -252,3 +252,23 @@ func test_overdrive_doubles_output_and_build_rates_and_costs_rubble() -> void:
 	var rubble: int = state.amount_of(ResourceCatalog.RUBBLE)
 	_run(2.0) # 2 s at twice the core's rate, 1 rubble per point.
 	assert_almost_eq(state.amount_of(ResourceCatalog.RUBBLE), rubble - roundi(normal * 4.0), 1)
+
+
+# Step 3 of the power grid (2026-12-23): the packet tracks' slots got the grid's jobs.
+func test_grid_upgrades_raise_their_own_rates() -> void:
+	var relay: int = _built(Vector2(20, 0), BuildingCatalog.TRANSMITTER)
+	var core_build: float = buildings.build_rate_of(Network.CORE)
+	var relay_build: float = buildings.build_rate_of(relay)
+	var refill: float = buildings.turret_refill_rate()
+	var power: float = buildings.power_rate()
+	buildings.apply_upgrade(UpgradeCatalog.TRANSMITTER_BUILD_RATE, 2)
+	assert_almost_eq(buildings.build_rate_of(relay), relay_build * 1.3, 0.001, "+15% a level")
+	assert_almost_eq(buildings.build_rate_of(Network.CORE), core_build, 0.001, "not the core")
+	buildings.apply_upgrade(UpgradeCatalog.CORE_BUILD_RATE, 2)
+	assert_almost_eq(buildings.build_rate_of(Network.CORE), core_build * 1.3, 0.001)
+	assert_almost_eq(buildings.power_rate(), power, 0.001, "building faster makes no more power")
+	buildings.apply_upgrade(UpgradeCatalog.REFILL_RATE, 2)
+	assert_almost_eq(buildings.turret_refill_rate(), refill * 1.3, 0.001)
+	buildings.apply_upgrade(UpgradeCatalog.CORE_OUTPUT, 2)
+	assert_gt(buildings.power_rate(), power, "Core output raises the core's power")
+	assert_almost_eq(buildings.build_rate_of(Network.CORE), core_build * 1.3, 0.001, "but not its build rate")

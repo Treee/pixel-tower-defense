@@ -7,12 +7,16 @@ extends RefCounted
 ## three combat tracks per turret kind (damage, fire rate, range), then one-level unlocks
 ## for the turrets a run doesn't start with.
 
-const PACKET_SPEED: int = 0
-const PACKET_SIZE: int = 1
-const PACKET_RATE: int = 2
+## The power grid's tracks (2026-12-23, DESIGN.md "Power grid"; these slots were the packet
+## tracks): how fast transmitters build and repair in their reach,
+const TRANSMITTER_BUILD_RATE: int = 0
+## how fast each turret refills its magazine from the pool,
+const REFILL_RATE: int = 1
+## how much build power each generator makes,
+const GENERATOR_OUTPUT: int = 2
 const LINK_RANGE: int = 3
-## Packets per second each link lets through, per direction.
-const LINK_CAPACITY: int = 4
+## and how fast the core builds and repairs in its reach (Core output raises its power).
+const CORE_BUILD_RATE: int = 4
 ## How fast transmitters siphon the piles in their reach (was Grind speed, for extractors).
 ## Extractor reach and Ore yield went with the extractors (user, 2026-12-21): a transmitter's
 ## reach is its link range, and broken stone yields no ore.
@@ -63,7 +67,7 @@ const TAB_NAMES: Array[String] = ["Combat", "Economy", "Utility"]
 const UTILITY_GROUPS: Array[String] = ["Logistics", "Sight"]
 
 const NAMES: Array[String] = [
-	"Packet speed", "Packet size", "Packet rate", "Link range", "Link capacity",
+	"Transmitter build rate", "Refill rate", "Generator output", "Link range", "Core build rate",
 	"Pickup speed", "Store size",
 	"Core output", "Core repair",
 	"Debris efficiency", "Ammo efficiency", "Magazine size", "Generator design",
@@ -78,7 +82,7 @@ const NAMES: Array[String] = [
 ]
 ## Economy tracks: the heading they're listed under. Combat tracks: the turret's name.
 const GROUPS: Array[String] = [
-	"Logistics", "Logistics", "Logistics", "Logistics", "Logistics",
+	"Logistics", "Logistics", "Power", "Logistics", "Logistics",
 	"Pickup", "Pickup",
 	"Core", "Core",
 	"Drops", "Power", "Power", "Power",
@@ -92,18 +96,18 @@ const GROUPS: Array[String] = [
 	"Drill", "Charge", "Emitter", "Sprayer",
 ]
 const DESCRIPTIONS: Array[String] = [
-	"Packets travel faster along links",
-	"Each packet carries more (build power, ammo, shipments); helps through full links",
-	"Generators and transmitters send packets more often (links still carry only their capacity)",
-	"Transmitters and the core link farther",
-	"Every link carries more packets per second (backbones jam last)",
+	"Transmitters build and repair faster in their reach",
+	"Turrets refill their magazines faster from the build power pool",
+	"Every generator makes more build power",
+	"Transmitters and the core reach farther",
+	"The core builds and repairs faster in its reach",
 	"Transmitters pick up loose rubble and ore faster",
 	"Transmitters hold more before they must ship",
-	"The core makes more build power and sends more packets per second",
+	"The core makes more build power",
 	"The core slowly repairs itself (never while destroyed)",
 	"More of each kill's rubble drops (starts at half)",
 	"Each build power of ammo gives turrets more shots",
-	"Turrets hold more shots, so they fire longer between deliveries",
+	"Turrets hold more shots, so they fire longer when the pool runs dry or power is cut",
 	"Each new generator's price rises less per generator you own",
 	"Buildings and the core see farther (turrets only shoot what is seen)",
 	"Buildings and the core look out from higher up and see over more hills (rock still blocks sight)",
@@ -150,7 +154,7 @@ const STORAGE_GROWTH: float = 2.0
 ## Storage tracks multiply instead: each level multiplies the cap by STORAGE_GROWTH, which
 ## outgrows COST_GROWTH, so saving up for any upgrade never hits a wall.
 const STEPS: Array[float] = [
-	0.15, 0.15, 0.15, 0.15, 0.25, 0.15, 0.15, 0.15, 2.0,
+	0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 2.0,
 	0.10, 0.15, 0.25, 0.025,
 	0.15, 1.0,
 	0.0, 0.0, 0.0,

@@ -792,7 +792,7 @@ func _on_buy_pressed(track: int) -> void:
 	player_actions.buy_upgrade(track)
 
 
-# Hands an upgrade's new level to whoever it concerns: Buildings (packets, links, stores),
+# Hands an upgrade's new level to whoever it concerns: Buildings (power, build rates, refill, links, stores),
 # the GPU world (pickup pace and stores, turret damage, fire
 # rate and range) and the HUD (locked turret buttons).
 func _on_upgrade_changed(track: int, level: int) -> void:

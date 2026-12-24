@@ -187,9 +187,11 @@ var _work_rate: float = 0.0
 # True once the core has fallen: nothing is made, refilled, built or shipped any more.
 var _shut_down: bool = false
 # Upgrade multipliers (see apply_upgrade).
-var _speed_scale: float = 1.0
-var _rate_scale: float = 1.0
+var _generator_scale: float = 1.0
 var _core_scale: float = 1.0
+var _core_build_scale: float = 1.0
+var _transmitter_build_scale: float = 1.0
+var _refill_scale: float = 1.0
 var _store_scale: float = 1.0
 var _ammo_scale: float = 1.0
 var _magazine_scale: float = 1.0
@@ -218,15 +220,17 @@ func setup(run_state: RunState, core_at: Vector2, core_radius: float) -> void:
 
 ## Applies an upgrade track (an UpgradeCatalog id) at [param level]; tracks that aren't about
 ## buildings or the grid are ignored.
-## Packet size and Link capacity do nothing since the power grid (2026-12-23); they get new jobs
-## in the next step (DESIGN.md "Power grid").
 func apply_upgrade(track: int, level: int) -> void:
 	var value: float = UpgradeCatalog.scale(track, level)
 	match track:
-		UpgradeCatalog.PACKET_SPEED:
-			_speed_scale = value
-		UpgradeCatalog.PACKET_RATE:
-			_rate_scale = value
+		UpgradeCatalog.TRANSMITTER_BUILD_RATE:
+			_transmitter_build_scale = value
+		UpgradeCatalog.REFILL_RATE:
+			_refill_scale = value
+		UpgradeCatalog.GENERATOR_OUTPUT:
+			_generator_scale = value
+		UpgradeCatalog.CORE_BUILD_RATE:
+			_core_build_scale = value
 		UpgradeCatalog.CORE_OUTPUT:
 			_core_scale = value
 		UpgradeCatalog.STORE_SIZE:
@@ -344,7 +348,7 @@ func toggle_overdrive() -> void:
 
 ## Build power per second the core and generators with power make now (overdrive included).
 func power_rate() -> float:
-	return (core_power_rate * _core_scale + _generators().size() * generator_power_rate * _rate_scale) * _boost()
+	return (core_power_rate * _core_scale + _generators().size() * generator_power_rate * _generator_scale) * _boost()
 
 
 ## Rubble burned per point of build power now: none, unless overdrive is on.
@@ -357,10 +361,11 @@ func rubble_cost_per_power() -> int:
 ## asking whether it has power (see has_power).
 func build_rate_of(relay: int) -> float:
 	if relay == Network.CORE:
-		return core_build_rate * _core_scale * _boost()
+		return core_build_rate * _core_build_scale * _boost()
 	if not layout.has(relay) or layout.kind_of(relay) != BuildingCatalog.TRANSMITTER:
 		return 0.0
-	return transmitter_build_rate * RelayLevels.build_scale(level_of(relay), transmitter_level_bonus) * _boost()
+	return transmitter_build_rate * _transmitter_build_scale \
+			* RelayLevels.build_scale(level_of(relay), transmitter_level_bonus) * _boost()
 
 
 ## The whole grid's build rate now: build_rate_of every relay with power.
@@ -374,7 +379,7 @@ func build_rate() -> float:
 
 ## Build power per second one turret can refill now (overdrive included).
 func turret_refill_rate() -> float:
-	return refill_rate * _boost()
+	return refill_rate * _refill_scale * _boost()
 
 
 ## Share of the whole grid's build rate the last supply step put to work (repair and
@@ -411,6 +416,19 @@ func ammo_waiting(seconds: float) -> int:
 ## Blueprints (and paid ruins) waiting for build power.
 func build_waiting() -> int:
 	return _build_since.size() - _unpaid.size()
+
+
+## The paid blueprint (or ruin) that has waited longest for build power, if it has waited at
+## least [param seconds]; BuildingLayout.NO_BUILDING when none has. The bot puts a transmitter
+## by it when the pool has power but the build rate there falls short.
+func longest_waiting(seconds: float) -> int:
+	var oldest: int = BuildingLayout.NO_BUILDING
+	var since: float = _clock - seconds
+	for slot: int in _build_since:
+		if not _unpaid.has(slot) and _build_since[slot] <= since:
+			oldest = slot
+			since = _build_since[slot]
+	return oldest
 
 
 ## Built generators with power.
@@ -558,7 +576,7 @@ func info(slot: int) -> BuildingInfo:
 				(RelayLevels.build_scale(result.level, transmitter_level_bonus) - 1.0) * 100.0)
 	elif kind == BuildingCatalog.GENERATOR:
 		result.has_output = true
-		result.power_rate = generator_power_rate * _rate_scale * _boost() \
+		result.power_rate = generator_power_rate * _generator_scale * _boost() \
 			if result.is_built() and has_power(slot) else 0.0
 	if network.is_relay(slot):
 		_relay_info(slot, result)
@@ -1199,7 +1217,7 @@ func _draw_network() -> void:
 # Dots moving outward along each link with flow, one per 1 / flow_dots_per_power build power:
 # as far apart as a dot travels between two of them (at least 1.5 px).
 func _draw_flow_dots(links: Array[PackedVector2Array], rates: PackedFloat32Array, loads: PackedFloat32Array) -> void:
-	var speed: float = flow_dot_speed * _speed_scale
+	var speed: float = flow_dot_speed
 	for i: int in links.size():
 		if rates[i] <= 0.0 or loads[i] < 0.0:
 			continue

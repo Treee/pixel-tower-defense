@@ -11,15 +11,15 @@ func before_each() -> void:
 
 
 func test_cost_grows_per_level() -> void:
-	var track: int = UpgradeCatalog.PACKET_SPEED
+	var track: int = UpgradeCatalog.TRANSMITTER_BUILD_RATE
 	assert_eq(UpgradeCatalog.cost(track, 0), UpgradeCatalog.BASE_COSTS[track])
 	assert_gt(UpgradeCatalog.cost(track, 1), UpgradeCatalog.cost(track, 0))
 	assert_eq(UpgradeCatalog.cost(track, 2), roundi(UpgradeCatalog.BASE_COSTS[track] * 1.6 * 1.6))
 
 
 func test_scale_adds_a_step_per_level() -> void:
-	assert_eq(UpgradeCatalog.scale(UpgradeCatalog.PACKET_SIZE, 0), 1.0)
-	assert_almost_eq(UpgradeCatalog.scale(UpgradeCatalog.PACKET_SIZE, 3), 1.45, 0.0001)
+	assert_eq(UpgradeCatalog.scale(UpgradeCatalog.REFILL_RATE, 0), 1.0)
+	assert_almost_eq(UpgradeCatalog.scale(UpgradeCatalog.REFILL_RATE, 3), 1.45, 0.0001)
 
 
 func test_a_run_starts_at_level_zero() -> void:
@@ -58,9 +58,9 @@ func test_buying_stops_at_the_max_level() -> void:
 
 
 func test_reset_clears_levels() -> void:
-	assert_true(state.buy_upgrade(UpgradeCatalog.PACKET_SPEED))
+	assert_true(state.buy_upgrade(UpgradeCatalog.TRANSMITTER_BUILD_RATE))
 	state.reset()
-	assert_eq(state.upgrade_level(UpgradeCatalog.PACKET_SPEED), 0)
+	assert_eq(state.upgrade_level(UpgradeCatalog.TRANSMITTER_BUILD_RATE), 0)
 
 
 func test_combat_and_unlock_tracks_map_to_turret_kinds() -> void:
@@ -94,14 +94,14 @@ func test_locked_turret_tracks_wait_for_the_unlock() -> void:
 
 
 func test_economy_costs_rubble_and_combat_costs_ore() -> void:
-	assert_eq(UpgradeCatalog.currency(UpgradeCatalog.PACKET_SPEED), ResourceCatalog.RUBBLE)
+	assert_eq(UpgradeCatalog.currency(UpgradeCatalog.TRANSMITTER_BUILD_RATE), ResourceCatalog.RUBBLE)
 	assert_eq(UpgradeCatalog.currency(UpgradeCatalog.DEBRIS_EFFICIENCY), ResourceCatalog.RUBBLE)
 	assert_eq(UpgradeCatalog.currency(UpgradeCatalog.combat_track(BuildingCatalog.GUN, UpgradeCatalog.Stat.DAMAGE)),
 		ResourceCatalog.ORE)
 	assert_eq(UpgradeCatalog.currency(UpgradeCatalog.unlock_track(BuildingCatalog.RAIL)), ResourceCatalog.ORE)
 	var rubble: int = state.amount_of(ResourceCatalog.RUBBLE)
-	assert_true(state.buy_upgrade(UpgradeCatalog.PACKET_SPEED))
-	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), rubble - UpgradeCatalog.BASE_COSTS[UpgradeCatalog.PACKET_SPEED])
+	assert_true(state.buy_upgrade(UpgradeCatalog.TRANSMITTER_BUILD_RATE))
+	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), rubble - UpgradeCatalog.BASE_COSTS[UpgradeCatalog.TRANSMITTER_BUILD_RATE])
 
 
 func test_debris_efficiency_and_generator_rise_levels() -> void:
@@ -155,7 +155,7 @@ func test_a_level_above_the_cap_needs_storage_first() -> void:
 
 
 func test_every_track_is_on_one_of_three_tabs() -> void:
-	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.LINK_CAPACITY), UpgradeCatalog.Tab.UTILITY, "the network")
+	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.CORE_BUILD_RATE), UpgradeCatalog.Tab.UTILITY, "the network")
 	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.PICKUP_SPEED), UpgradeCatalog.Tab.ECONOMY, "income")
 	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.RUBBLE_STORAGE), UpgradeCatalog.Tab.ECONOMY, "storage")
 	assert_eq(UpgradeCatalog.tab_of(UpgradeCatalog.unlock_track(BuildingCatalog.FLAME)), UpgradeCatalog.Tab.COMBAT)

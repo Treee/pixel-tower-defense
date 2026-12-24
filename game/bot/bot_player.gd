@@ -62,11 +62,15 @@ signal status_changed(text: String)
 ## No new buildings while the blueprints still need more build power than the network makes
 ## in this many seconds (only generators, which make more of it).
 @export var backlog_seconds: float = 20.0
-## Generators kept by the core (air ring, miners); the rest stand at the fronts, so their
-## packets reach the turrets without all squeezing down the core's trunk link.
-@export var home_generators: int = 3
-## A front this far from the core or more gets its own generators.
-@export var generator_front_distance: float = 40.0
+## The pool counts as full from this share up: then turrets starved or blueprints piling up
+## are held by refill or build rate, not by power, and another generator wouldn't help (power
+## grid, 2026-12-23: every generator feeds the one pool, wherever it stands).
+@export_range(0.0, 1.0, 0.05) var power_full_share: float = 0.5
+## A blueprint waiting this long while the pool is full gets a transmitter by it (its relays'
+## build rate is what holds it up).
+@export var build_wait_seconds: float = 10.0
+## No more build-rate transmitters round a waiting blueprint once this many stand in its reach.
+@export var build_relays_max: int = 4
 ## Turrets waiting starved_seconds or more for ammo, as a share of all turrets, that count as
 ## build power running short (surface run 2026-12-22: the pool sat full at 96/100 while 33 of
 ## 51 turrets were empty, so the bot never built a generator).
@@ -161,10 +165,10 @@ const DEFAULT_PROFILE: int = 2
 static var chosen_profile: int = DEFAULT_PROFILE
 
 ## Rubble upgrades, bought once the turrets wanted are placed and the reserve stays.
-const RUBBLE_PLAN: Array[int] = [UpgradeCatalog.DEBRIS_EFFICIENCY, UpgradeCatalog.LINK_CAPACITY,
-	UpgradeCatalog.AMMO_EFFICIENCY, UpgradeCatalog.MAGAZINE_SIZE, UpgradeCatalog.PACKET_RATE, UpgradeCatalog.PACKET_SIZE,
-	UpgradeCatalog.GENERATOR_DESIGN, UpgradeCatalog.PACKET_SPEED, UpgradeCatalog.LINK_RANGE,
-	UpgradeCatalog.CORE_OUTPUT]
+const RUBBLE_PLAN: Array[int] = [UpgradeCatalog.DEBRIS_EFFICIENCY, UpgradeCatalog.GENERATOR_OUTPUT,
+	UpgradeCatalog.AMMO_EFFICIENCY, UpgradeCatalog.MAGAZINE_SIZE, UpgradeCatalog.REFILL_RATE,
+	UpgradeCatalog.TRANSMITTER_BUILD_RATE, UpgradeCatalog.GENERATOR_DESIGN, UpgradeCatalog.CORE_BUILD_RATE,
+	UpgradeCatalog.LINK_RANGE, UpgradeCatalog.CORE_OUTPUT]
 
 ## Shows the status (in the scene; absent when the bot is made in code, e.g. tests).
 @onready var status_label: Label = get_node_or_null("Overlay/Status")
@@ -425,24 +429,22 @@ func _build() -> String:
 	_saving = false
 	var power_share: float = float(_run_state.amount_of(ResourceCatalog.POWER)) / maxf(_run_state.capacity_of(ResourceCatalog.POWER), 1.0)
 	var backlog: int = _buildings.backlog()
+	var pool_full: bool = power_share >= power_full_share
 	var swamped: bool = backlog > _buildings.power_rate() * backlog_seconds
-	var starved: bool = (turrets > 0 and _buildings.ammo_waiting(starved_seconds) > turrets * starved_share) \
+	var starved: bool = (not pool_full and turrets > 0 and _buildings.ammo_waiting(starved_seconds) > turrets * starved_share) \
 		or _buildings.power_rate() + (_count(BuildingCatalog.GENERATOR) - _buildings.generator_count()) \
 			* _buildings.generator_power_rate < turrets * power_per_turret
-	if (power_share < profile.power_low or swamped or starved) \
+	if (power_share < profile.power_low or (swamped and not pool_full) or starved) \
 			and _count(BuildingCatalog.GENERATOR) < maxi(1, roundi(turrets * profile.generators_per_turret)):
-		var spot: Vector2 = _generator_spot()
-		var at: Vector2 = _place_near(spot, 22.0, BuildingCatalog.GENERATOR, spot)
-		if at == Vector2.INF and spot != _center - _front_dir(0) * 14.0:
-			at = _place_near(_center - _front_dir(0) * 14.0, 22.0, BuildingCatalog.GENERATOR, _center)
+		var at: Vector2 = _place_generator()
 		if at != Vector2.INF:
 			return "Generator (turrets short of ammo)" if starved else "Generator (build power low)"
 		if not _run_state.can_afford(_buildings.placement_cost(BuildingCatalog.GENERATOR)):
 			_saving = true
 			return "Saving %d rubble for a generator" % _buildings.placement_cost(BuildingCatalog.GENERATOR)
-	var moved: String = _move_generator_out()
-	if not moved.is_empty():
-		return moved
+	var relay: String = _build_rate_relay(pool_full)
+	if not relay.is_empty():
+		return relay
 	if swamped:
 		return "Waiting for construction (%d build power queued)" % backlog
 	# Each front: its transmitter chain first, then turrets, then pickup relays.
@@ -1253,40 +1255,35 @@ static func _make_offsets() -> void:
 		_offset_lengths.append(offset.length())
 
 
-# Where a new generator goes: behind the neediest far front's turrets (its packets then serve
-# that front first, off the core's trunk), else by the core away from the first front.
-func _generator_spot() -> Vector2:
-	var home: Vector2 = _center - _front_dir(0) * 14.0
-	if fronts.is_empty() or _generators_near(_center, generator_front_distance) < home_generators:
-		return home
-	var front: int = _neediest_front()
-	if _center.distance_to(_front_point(front)) < generator_front_distance:
-		return home
-	return _front_point(front) - _front_dir(front) * 14.0
+# Places a generator as safe as it gets: behind the core, away from the first front, then
+# farther back when that fills up (every generator feeds the one pool, wherever it stands, so a
+# front has nothing to gain from one). Where it went, or Vector2.INF.
+func _place_generator() -> Vector2:
+	var back: Vector2 = -_front_dir(0)
+	for distance: float in [14.0, 30.0, 46.0, 62.0]:
+		var spot: Vector2 = _center + back * distance
+		var at: Vector2 = _place_near(spot, 12.0, BuildingCatalog.GENERATOR, spot)
+		if at != Vector2.INF:
+			return at
+	return Vector2.INF
 
 
-func _generators_near(at: Vector2, radius: float) -> int:
-	return _count_near(at, radius, BuildingCatalog.GENERATOR)
-
-
-# One generator beyond home_generators by the core moves out behind a far front. "" if none.
-func _move_generator_out() -> String:
-	if fronts.is_empty() or _generators_near(_center, generator_front_distance) <= home_generators:
+# Build rate is local (power grid, 2026-12-23): when the pool has power but a blueprint has
+# waited build_wait_seconds, the relays round it are too few, so a transmitter goes in beside
+# it. "" when nothing waits, the pool is short, or enough relays stand there already.
+func _build_rate_relay(pool_full: bool) -> String:
+	if not pool_full:
 		return ""
-	var front: int = _neediest_front()
-	if _center.distance_to(_front_point(front)) < generator_front_distance:
+	var slot: int = _buildings.longest_waiting(build_wait_seconds)
+	if slot == BuildingLayout.NO_BUILDING:
 		return ""
-	for slot: int in _slots_of(BuildingCatalog.GENERATOR):
-		if not _can_move(slot) or _buildings.layout.position_of(slot).distance_to(_center) > generator_front_distance:
-			continue
-		var target: Vector2 = _front_point(front) - _front_dir(front) * 14.0
-		var spot: Vector2 = _find_spot(target, 22.0, target, INF, Vector2.ZERO, [slot])
-		_moved_at[slot] = _clock
-		if spot == Vector2.INF:
-			return ""
-		_move_to(slot, spot)
-		return "Generator moved out to the %s front" % _front_name(front)
-	return ""
+	var at: Vector2 = _buildings.layout.position_of(slot)
+	var reach: float = _buildings.network.link_range - 1.0
+	if _count_near(at, reach, BuildingCatalog.TRANSMITTER) >= build_relays_max:
+		return ""
+	if _place_near(at, reach * 0.5, BuildingCatalog.TRANSMITTER, _center) == Vector2.INF:
+		return ""
+	return "Transmitter to build faster at (%d, %d)" % [roundi(at.x), roundi(at.y)]
 
 
 # Moves [param slot] to [param to] (free) and marks it as just moved.

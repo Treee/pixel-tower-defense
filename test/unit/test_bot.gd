@@ -163,12 +163,17 @@ func test_it_waits_for_construction_and_saves_for_a_generator() -> void:
 	assert_eq(buildings.layout.slots().size(), placed, "nothing new while the queue is long")
 	bot.profile = bot.profile.duplicate()
 	bot.profile.generators_per_turret = 10.0  # wants more generators than it has
+	# A long queue with the pool full is held by build rate; with the pool short, by power.
+	var capacity: int = state.capacity_of(ResourceCatalog.POWER)
+	state.spend(state.amount_of(ResourceCatalog.POWER) - roundi(capacity * 0.4), ResourceCatalog.POWER)
 	assert_string_contains(bot.think(), "Saving")
 	assert_eq(buildings.layout.slots().size(), placed, "nothing new while saving")
 	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), 20, "and no rubble spent on upgrades")
 
 
-func test_turrets_waiting_for_ammo_get_a_generator_though_the_pool_is_full() -> void:
+# Power grid (2026-12-23): every generator feeds the one pool, so turrets starved with the pool
+# full are held by refill or reach, and only a pool running low earns a generator.
+func test_starved_turrets_get_a_generator_only_when_the_pool_runs_low() -> void:
 	_fight_east()
 	bot.set_visibility(_picture(0.0))
 	bot.set_wave(1)
@@ -181,8 +186,43 @@ func test_turrets_waiting_for_ammo_get_a_generator_though_the_pool_is_full() -> 
 	for slot: int in guns.slice(0, 3):
 		buildings._ammo_since[slot] = buildings._clock - 10.0
 	assert_eq(buildings.ammo_waiting(bot.starved_seconds), 3)
+	assert_false(bot.think().contains("Generator"), "no generator for a full pool")
+	assert_eq(_count_kind(BuildingCatalog.GENERATOR), 0, "full pool: no generator")
+	var capacity: int = state.capacity_of(ResourceCatalog.POWER)
+	state.spend(state.amount_of(ResourceCatalog.POWER) - roundi(capacity * 0.4), ResourceCatalog.POWER)
 	assert_string_contains(bot.think(), "short of ammo")
-	assert_eq(_count_kind(BuildingCatalog.GENERATOR), 1, "a generator")
+	assert_eq(_count_kind(BuildingCatalog.GENERATOR), 1, "pool at 40%: a generator")
+
+
+func test_generators_stay_behind_the_core() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	state.add(ResourceCatalog.RUBBLE, 2000, "test")
+	state.spend(state.amount_of(ResourceCatalog.POWER), ResourceCatalog.POWER)
+	for i: int in 12:
+		bot.think()
+	var generators: Array[int] = _think_and_list(0, BuildingCatalog.GENERATOR)
+	assert_gt(generators.size(), 0, "an empty pool gets generators")
+	for slot: int in generators:
+		assert_lt(buildings.layout.position_of(slot).x, CORE_AT.x, "away from the east front")
+
+
+func test_a_blueprint_waiting_with_power_gets_a_transmitter_by_it() -> void:
+	_fight_east()
+	bot.set_visibility(_picture(0.0))
+	bot.set_wave(1)
+	state.add(ResourceCatalog.RUBBLE, 500, "test")
+	var rail: int = buildings.place(CORE_AT + Vector2(20.0, 0.0), BuildingCatalog.RAIL)
+	assert_eq(buildings.longest_waiting(bot.build_wait_seconds), BuildingLayout.NO_BUILDING, "not waited long yet")
+	buildings._build_since[rail] = buildings._clock - bot.build_wait_seconds - 1.0
+	assert_eq(buildings.longest_waiting(bot.build_wait_seconds), rail)
+	assert_string_contains(bot.think(), "build faster")
+	var near: int = 0
+	for slot: int in _think_and_list(0, BuildingCatalog.TRANSMITTER):
+		near += 1 if buildings.layout.position_of(slot).distance_to(CORE_AT + Vector2(20.0, 0.0)) \
+			< buildings.network.link_range else 0
+	assert_eq(near, 1, "one transmitter beside the waiting rail")
 
 
 func test_supply_grows_with_the_turrets_before_any_go_empty() -> void:
@@ -205,21 +245,6 @@ func test_a_spare_transmitter_moves_instead_of_a_new_one() -> void:
 	bot.think()
 	assert_eq(_count_kind(BuildingCatalog.TRANSMITTER), 1, "no new relay bought")
 	assert_gt(buildings.layout.position_of(spare).x, CORE_AT.x, "the idle one moved east to the front")
-
-
-func test_spare_home_generators_move_out_to_a_far_front() -> void:
-	bot.generator_front_distance = 20.0  # the test map's front is ~36 px out
-	for i: int in 5:
-		buildings.place(CORE_AT + Vector2(-12, -12 + i * 6), BuildingCatalog.GENERATOR)
-	_fight_east()
-	bot.set_visibility(_picture(0.0))
-	bot.set_wave(1)
-	for i: int in 6:
-		bot.think()
-	var out: int = 0
-	for slot: int in _think_and_list(0, BuildingCatalog.GENERATOR):
-		out += 1 if buildings.layout.position_of(slot).x > CORE_AT.x else 0
-	assert_eq(out, 2, "all but home_generators moved toward the east front")
 
 
 func test_transmitters_reach_the_drops_without_piling_up() -> void:

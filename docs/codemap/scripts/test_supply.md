@@ -34,6 +34,7 @@ The power grid (DESIGN.md "Power grid", 2026-12-23): one pool everything with po
 - `test_placing_is_refused_without_the_rubble() -> void`
 - `test_each_generator_costs_more_and_design_softens_the_rise() -> void`
 - `test_overdrive_doubles_output_and_build_rates_and_costs_rubble() -> void`
+- `test_grid_upgrades_raise_their_own_rates() -> void`
 
 ## Private methods
 

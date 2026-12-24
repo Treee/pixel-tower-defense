@@ -21,12 +21,12 @@ func after_each() -> void:
 
 func test_a_cheap_economy_track_is_available() -> void:
 	_run.add(ResourceCatalog.RUBBLE, 1000)
-	assert_eq(UpgradeDrawer.state_of(_run, UpgradeCatalog.PACKET_SPEED), UpgradeDrawer.State.AVAILABLE)
+	assert_eq(UpgradeDrawer.state_of(_run, UpgradeCatalog.TRANSMITTER_BUILD_RATE), UpgradeDrawer.State.AVAILABLE)
 
 
 func test_short_of_the_currency() -> void:
 	_run.spend(_run.amount_of(ResourceCatalog.RUBBLE), ResourceCatalog.RUBBLE)
-	assert_eq(UpgradeDrawer.state_of(_run, UpgradeCatalog.PACKET_SPEED), UpgradeDrawer.State.SHORT)
+	assert_eq(UpgradeDrawer.state_of(_run, UpgradeCatalog.TRANSMITTER_BUILD_RATE), UpgradeDrawer.State.SHORT)
 
 
 func test_a_locked_turrets_tracks_say_locked() -> void:
@@ -36,7 +36,7 @@ func test_a_locked_turrets_tracks_say_locked() -> void:
 
 func test_a_level_above_the_cap_needs_storage() -> void:
 	# Push a track until its next level costs more than the rubble cap.
-	var track: int = UpgradeCatalog.LINK_CAPACITY
+	var track: int = UpgradeCatalog.CORE_BUILD_RATE
 	while UpgradeCatalog.cost(track, _run.upgrade_level(track)) <= _run.capacity_of(ResourceCatalog.RUBBLE):
 		_run.add(ResourceCatalog.RUBBLE, _run.upgrade_cost(track))
 		assert_true(_run.buy_upgrade(track))
@@ -89,7 +89,8 @@ func test_the_drawer_filters_by_search_and_can_buy() -> void:
 	for child: Node in drawer.list.get_children():
 		if child is UpgradeRow and (child as UpgradeRow).visible:
 			shown.append((child as UpgradeRow).track)
-	assert_eq(shown, [UpgradeCatalog.MAGAZINE_SIZE] as Array[int])
+	assert_eq(shown, [UpgradeCatalog.REFILL_RATE, UpgradeCatalog.MAGAZINE_SIZE] as Array[int],
+		"names and descriptions (Refill rate fills magazines)")
 	drawer.search.text = ""
 	drawer.affordable_check.button_pressed = true
 	for child: Node in drawer.list.get_children():

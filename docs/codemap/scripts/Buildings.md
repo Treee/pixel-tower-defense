@@ -66,7 +66,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 - `set_world_size(world_size: int) -> void`: Keeps the layout's spacing mask for a *world_size* map (see BuildingLayout.enable_mask).
 - `setup(run_state: RunState, core_at: Vector2, core_radius: float) -> void`: Hands down what the buildings need: the run's wallet and where the core is.
-- `apply_upgrade(track: int, level: int) -> void`: Applies an upgrade track (an UpgradeCatalog id) at *level*; tracks that aren't about buildings or the grid are ignored. Packet size and Link capacity do nothing since the power grid (2026-12-23); they get new jobs in the next step (DESIGN.md "Power grid").
+- `apply_upgrade(track: int, level: int) -> void`: Applies an upgrade track (an UpgradeCatalog id) at *level*; tracks that aren't about buildings or the grid are ignored.
 - `magazine_of(kind: int) -> float`: Shots a turret of *kind* holds, with the Magazine size upgrade; a refinery's fuel tank (0 for other buildings).
 - `store_size() -> float`: Rubble or ore one transmitter holds at most (each).
 - `shots_per_power(kind: int) -> float`: Shots one build power of ammo gives a turret of *kind* (with the Ammo efficiency upgrade); a refinery stores build power as it comes (one fuel each).
@@ -87,6 +87,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `backlog() -> int`: Build power still missing across every blueprint (ruins included).
 - `ammo_waiting(seconds: float) -> int`: Turrets that have been empty for at least *seconds*: cut off, or the pool ran dry.
 - `build_waiting() -> int`: Blueprints (and paid ruins) waiting for build power.
+- `longest_waiting(seconds: float) -> int`: The paid blueprint (or ruin) that has waited longest for build power, if it has waited at least *seconds*; BuildingLayout.NO_BUILDING when none has. The bot puts a transmitter by it when the pool has power but the build rate there falls short.
 - `generator_count() -> int`: Built generators with power.
 - `has_power(slot: int) -> bool`: Whether *slot* gets build power now: it isn't dark itself and a relay in its reach isn't either (a built transmitter is in its own reach). Power field: nothing has to lead back to the core (user, 2026-12-23).
 - `network_stats(limit: int = 8) -> Dictionary`: The grid's measured state for the statistics window: built buildings per kind, blueprints, build power made per second, the grid's build rate and how much of it worked, the build power per second going into ammo, what is waiting ([repairs, empty turrets, blueprints]), the build power still missing and the *limit* links with the most flowing out along them ({from, to (names), rate (build power per second)}), busiest first.

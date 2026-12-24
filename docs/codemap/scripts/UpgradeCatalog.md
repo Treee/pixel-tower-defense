@@ -6,7 +6,10 @@ Global upgrades for the current run: economy tracks are bought with rubble (Core
 
 ## Constants
 
-- `LINK_CAPACITY: int = 4`: Packets per second each link lets through, per direction.
+- `TRANSMITTER_BUILD_RATE: int = 0`: The power grid's tracks (2026-12-23, DESIGN.md "Power grid"; these slots were the packet tracks): how fast transmitters build and repair in their reach,
+- `REFILL_RATE: int = 1`: how fast each turret refills its magazine from the pool,
+- `GENERATOR_OUTPUT: int = 2`: how much build power each generator makes,
+- `CORE_BUILD_RATE: int = 4`: and how fast the core builds and repairs in its reach (Core output raises its power).
 - `PICKUP_SPEED: int = 5`: How fast transmitters siphon the piles in their reach (was Grind speed, for extractors). Extractor reach and Ore yield went with the extractors (user, 2026-12-21): a transmitter's reach is its link range, and broken stone yields no ore.
 - `STORE_SIZE: int = 6`: How much a transmitter's store holds before it must ship.
 - `CORE_REPAIR: int = 8`: The core slowly repairs itself: STEPS HP a minute per level, bought with essence (user, 2026-12-22: an upgrade of the rare resources, always slow).
@@ -28,7 +31,7 @@ Global upgrades for the current run: economy tracks are bought with rubble (Core
 - `STEPS: Array[float]`: What one level adds: a share for most tracks, HP a minute for Core repair, nothing for unlocks. Storage tracks multiply instead: each level multiplies the cap by STORAGE_GROWTH, which outgrows COST_GROWTH, so saving up for any upgrade never hits a wall.
 - `MAX_LEVELS: Array[int]`: Range is capped lower: it widens every turret's search, the costliest part of the GPU pass.
 
-Also: `PACKET_SPEED: int = 0`, `PACKET_SIZE: int = 1`, `PACKET_RATE: int = 2`, `LINK_RANGE: int = 3`, `CORE_OUTPUT: int = 7`, `RUBBLE_STORAGE: int = 15`, `ORE_STORAGE: int = 16`, `POWER_STORAGE: int = 17`, `STAT_NAMES: Array[String] = ["Damage", "Fire rate", "Range"]`, `TAB_NAMES: Array[String] = ["Combat", "Economy", "Utility"]`, `NAMES: Array[String]`, `DESCRIPTIONS: Array[String]`, `COST_GROWTH: float = 1.6`
+Also: `LINK_RANGE: int = 3`, `CORE_OUTPUT: int = 7`, `RUBBLE_STORAGE: int = 15`, `ORE_STORAGE: int = 16`, `POWER_STORAGE: int = 17`, `STAT_NAMES: Array[String] = ["Damage", "Fire rate", "Range"]`, `TAB_NAMES: Array[String] = ["Combat", "Economy", "Utility"]`, `NAMES: Array[String]`, `DESCRIPTIONS: Array[String]`, `COST_GROWTH: float = 1.6`
 
 ## Enums
 
