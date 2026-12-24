@@ -378,10 +378,13 @@ func _update_probe() -> void:
 		return
 	var over_world: bool = _mouse_screen.x >= 0.0 and get_viewport().gui_get_hovered_control() == null
 	gpu_world.probing = over_world
+	var overlay: OverlayLayer = map_overlays.active_layer()
 	if over_world:
 		gpu_world.probe_at = get_viewport().get_canvas_transform().affine_inverse() * _mouse_screen
+		hud.show_overlay_value(overlay.value_at(gpu_world.probe_at) if overlay != null else "")
 	else:
 		hud.show_world_hover({}, null)
+		hud.show_overlay_value("")
 
 
 # What the probe found: the hover text (a nest, else an enemy, else a horde stack, else a den,

@@ -27,3 +27,9 @@ func _init(noise: NoiseMap = null, full: float = 40.0) -> void:
 
 func field() -> Image:
 	return _noise.to_image(_full) if _noise != null else null
+
+
+func value_at(at: Vector2) -> String:
+	if _noise == null:
+		return ""
+	return "Noise: %.1f (full at %d)" % [_noise.noise_at(at), roundi(_full)]

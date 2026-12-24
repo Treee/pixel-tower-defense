@@ -8,6 +8,7 @@ Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity se
 
 - `_init(noise: NoiseMap = null, full: float = 40.0) -> void`: *full*: noise at which the cloud is fully opaque.
 - `field() -> Image`
+- `value_at(at: Vector2) -> String`
 
 ## Uses
 

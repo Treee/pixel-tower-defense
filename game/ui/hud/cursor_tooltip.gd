@@ -3,7 +3,8 @@ extends PanelContainer
 ## A small panel next to the mouse: what a hovered building is doing (no controls), or what
 ## placing or relocating right now would cost and why spots are refused. Sits below and right
 ## of the cursor, flips to the other side near the screen's edges and never leaves the screen.
-## Hud feeds it; the placement text wins over the hover.
+## Hud feeds it; the placement text wins over the hover. Under it, one line from the shown map
+## overlay (OverlayLayer.value_at), when there is one.
 
 ## Gap between the cursor and the panel, in HUD pixels.
 const OFFSET: Vector2 = Vector2(18, 18)
@@ -16,6 +17,8 @@ var _placement: Dictionary = {}
 # with its icon; empty = nothing to show.
 var _world: Dictionary = {}
 var _world_icon: Texture2D
+# The shown overlay's line for the spot under the cursor; "" = none.
+var _overlay_text: String = ""
 # Mouse position in viewport pixels from the last mouse event (as BuildController does: the OS
 # cursor can be elsewhere, e.g. in MCP playtests).
 var _mouse_screen: Vector2 = Vector2.ZERO
@@ -24,6 +27,7 @@ var _mouse_screen: Vector2 = Vector2.ZERO
 @onready var title_label: Label = %TitleLabel
 @onready var status_label: Label = %StatusLabel
 @onready var body_label: Label = %BodyLabel
+@onready var overlay_label: Label = %OverlayLabel
 
 
 func _ready() -> void:
@@ -49,6 +53,12 @@ func show_world(text: Dictionary, world_icon: Texture2D) -> void:
 	_world_icon = world_icon
 
 
+## The shown overlay's line for the spot under the cursor ("" for none), added under whatever
+## the tooltip shows.
+func show_overlay_value(text: String) -> void:
+	_overlay_text = text
+
+
 func _input(event: InputEvent) -> void:
 	var mouse: InputEventMouse = event as InputEventMouse
 	if mouse != null:
@@ -71,6 +81,8 @@ func _process(_delta: float) -> void:
 	else:
 		hide()
 		return
+	if visible:
+		_show_overlay()
 	_follow_mouse()
 
 
@@ -101,6 +113,12 @@ func _show_placement() -> void:
 		_show_body(lines.slice(0, plain))
 		_show_status("\n".join(lines.slice(plain)), severity)
 	show()
+
+
+func _show_overlay() -> void:
+	overlay_label.text = _overlay_text
+	overlay_label.visible = _overlay_text != ""
+	overlay_label.add_theme_color_override(&"font_color", get_theme_color(&"selection", &"UiTokens"))
 
 
 func _show_status(text: String, severity: BuildingInfo.Severity) -> void:

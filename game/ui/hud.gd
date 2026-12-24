@@ -376,6 +376,11 @@ func show_world_hover(text: Dictionary, icon: Texture2D) -> void:
 	cursor_tooltip.show_world(text, icon)
 
 
+## The shown map overlay's line for the spot under the cursor ("" for none), for the tooltip.
+func show_overlay_value(text: String) -> void:
+	cursor_tooltip.show_overlay_value(text)
+
+
 ## Opens or refreshes the enemy card (see EnemyCard.show_enemy).
 func show_enemy_card(text: Dictionary, icon: Texture2D, hp: float, max_hp: float, description: String) -> void:
 	enemy_card.show_enemy(text, icon, hp, max_hp, description)

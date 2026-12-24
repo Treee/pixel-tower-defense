@@ -21,6 +21,8 @@ const COLORS: Dictionary[int, Color] = {
 var _buildings: Buildings
 var _world_size: int = 0
 var _signature: String = ""
+## The last grid (a Cover per cell, row by row), for the tooltip.
+var grid: PackedByteArray = PackedByteArray()
 
 
 func _init(buildings: Buildings = null, world_size: int = 0) -> void:
@@ -65,7 +67,27 @@ func field() -> Image:
 			var at: Vector2 = layout.position_of(slot)
 			relays.append(Vector3(at.x, at.y, Cover.PLANNED))
 	var size: int = ceili(_world_size / CELL)
-	return to_image(coverage_grid(relays, network.link_range, size, CELL), size)
+	grid = coverage_grid(relays, network.link_range, size, CELL)
+	return to_image(grid, size)
+
+
+func value_at(at: Vector2) -> String:
+	var index: int = OverlayLayer.cell_index(at, CELL, ceili(_world_size / CELL))
+	if index < 0 or index >= grid.size():
+		return ""
+	return cover_text(grid[index])
+
+
+## The tooltip line for a cell holding [param cover].
+static func cover_text(cover: int) -> String:
+	match cover:
+		Cover.POWERED:
+			return "Power: powered"
+		Cover.DARK:
+			return "Power: relay dark (EMP)"
+		Cover.PLANNED:
+			return "Power: once blueprints are built"
+	return "Power: no relay reaches"
 
 
 ## Cover per cell on a [param size]² grid of [param cell_px] cells: each relay (x, y in world

@@ -62,6 +62,14 @@ func field() -> Image:
 	return to_image(grid, size, highest, ramp)
 
 
+func value_at(at: Vector2) -> String:
+	var index: int = OverlayLayer.cell_index(at, CELL, ceili(_world_size / CELL))
+	if index < 0 or index >= grid.size():
+		return ""
+	var dps: float = grid[index]
+	return "Firepower: %d DPS" % roundi(dps) if dps > 0.0 else "Firepower: no turret reaches"
+
+
 ## DPS per cell on a [param size]² grid of [param cell_px] cells: each turret (x, y, range,
 ## dps in world pixels) adds its dps to every cell whose middle lies within its range.
 static func firepower_grid(turrets: Array[Vector4], size: int, cell_px: float) -> PackedFloat32Array:

@@ -121,3 +121,36 @@ func test_overlay_choice_is_kept_between_runs() -> void:
 	loaded.load_from(TEST_PATH)
 	assert_eq(loaded.overlay, "firepower")
 	assert_false(loaded.overlay_follows_tool)
+
+
+func test_cell_index_finds_the_cell_under_a_world_spot() -> void:
+	assert_eq(OverlayLayer.cell_index(Vector2(9, 5), 4.0, 10), 1 * 10 + 2)
+	assert_eq(OverlayLayer.cell_index(Vector2(-1, 5), 4.0, 10), -1, "left of the map")
+	assert_eq(OverlayLayer.cell_index(Vector2(5, 40), 4.0, 10), -1, "below the map")
+
+
+func test_firepower_tooltip_reads_the_cell_under_the_cursor() -> void:
+	var firepower: FirepowerLayer = FirepowerLayer.new(null, 16)
+	assert_eq(firepower.value_at(Vector2(2, 2)), "", "nothing before the first read")
+	firepower.grid = PackedFloat32Array([12.4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+	assert_eq(firepower.value_at(Vector2(2, 2)), "Firepower: 12 DPS")
+	assert_eq(firepower.value_at(Vector2(6, 2)), "Firepower: no turret reaches")
+	assert_eq(firepower.value_at(Vector2(30, 2)), "", "off the map")
+
+
+func test_power_tooltip_names_each_cover() -> void:
+	var power: PowerLayer = PowerLayer.new(null, 8)
+	power.grid = PackedByteArray([PowerLayer.Cover.POWERED, PowerLayer.Cover.DARK,
+		PowerLayer.Cover.PLANNED, PowerLayer.Cover.NONE])
+	assert_eq(power.value_at(Vector2(1, 1)), "Power: powered")
+	assert_eq(power.value_at(Vector2(5, 1)), "Power: relay dark (EMP)")
+	assert_eq(power.value_at(Vector2(1, 5)), "Power: once blueprints are built")
+	assert_eq(power.value_at(Vector2(5, 5)), "Power: no relay reaches")
+
+
+func test_noise_tooltip_reads_the_noise_map() -> void:
+	var noise: NoiseMap = NoiseMap.new(64, 16.0)
+	noise.add(Vector2(20, 20), 7.0)
+	var layer: NoiseLayer = NoiseLayer.new(noise, 40.0)
+	assert_eq(layer.value_at(Vector2(30, 30)), "Noise: 7.0 (full at 40)")
+	assert_eq(layer.value_at(Vector2(2, 2)), "Noise: 0.0 (full at 40)")

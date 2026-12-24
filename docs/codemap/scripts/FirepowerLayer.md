@@ -18,6 +18,7 @@ Firepower (DESIGN.md "Overlays"): raw damage per second that can reach each cell
 - `_init(buildings: Buildings = null, world_size: int = 0) -> void`
 - `shown(on: bool) -> void`
 - `field() -> Image`
+- `value_at(at: Vector2) -> String`
 - `static firepower_grid(turrets: Array[Vector4], size: int, cell_px: float) -> PackedFloat32Array`: DPS per cell on a *size*² grid of *cell_px* cells: each turret (x, y, range, dps in world pixels) adds its dps to every cell whose middle lies within its range.
 - `static to_image(values: PackedFloat32Array, size: int, top: float, colors: Gradient) -> Image`: The grid as a picture: empty cells clear, the rest colored along *colors* by the square root of their share of *top* (so a lone gun still shows next to a kill zone).
 

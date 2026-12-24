@@ -63,6 +63,12 @@ func add(at: Vector2, amount: float) -> void:
 		_noise[index] += amount
 
 
+## The noise in the cell holding [param at] (a world position); 0 off the map.
+func noise_at(at: Vector2) -> float:
+	var index: int = _index(_cell_of(at))
+	return _noise[index] if index >= 0 else 0.0
+
+
 ## Lets [param seconds] of game time pass: noise spreads to the neighbouring cells and fades.
 ## Spreading runs in steps that move at most half a cell's noise each (every cell keeps at
 ## least half its own, so it stays smooth and stable) however long the call is. Nothing leaves

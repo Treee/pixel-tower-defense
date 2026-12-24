@@ -20,6 +20,7 @@ Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player 
 - `_init(world_size: int = 512, cell_px: float = 16.0, fade_half_life: float = 90.0, spread_rate: float = 2.0) -> void`
 - `size() -> int`: Cells per side.
 - `add(at: Vector2, amount: float) -> void`: Adds *amount* of noise at *at* (a world position).
+- `noise_at(at: Vector2) -> float`: The noise in the cell holding *at* (a world position); 0 off the map.
 - `step(seconds: float) -> void`: Lets *seconds* of game time pass: noise spreads to the neighbouring cells and fades. Spreading runs in steps that move at most half a cell's noise each (every cell keeps at least half its own, so it stays smooth and stable) however long the call is. Nothing leaves over the map's edge.
 - `update_openness(masks: WorldMasks, rows: int) -> void`: Samples *rows* cell rows of *masks* (WorldMasks.SOLID, every `SAMPLE` px, so a 7 px tunnel is still seen), carrying on where the last call stopped: the whole grid takes size() / rows calls, which keeps each call cheap. Then works out how freely noise moves between the cells it touched and their neighbours.
 - `set_openness(open: PackedFloat32Array) -> void`: Sets every cell's open share at once (*open* has size() × size() values, 0..1), for unit tests.
@@ -43,4 +44,4 @@ Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player 
 
 ## Tested by
 
-[test_noise](test_noise.md)
+[test_noise](test_noise.md), [test_overlays](test_overlays.md)

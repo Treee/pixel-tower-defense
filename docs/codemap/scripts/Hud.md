@@ -70,6 +70,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `show_hover(slot: int) -> void`: The building under the mouse (BuildController.hover_changed), for the cursor tooltip.
 - `show_placement(preview: Dictionary) -> void`: What placing or relocating would do now (BuildController.placement_changed).
 - `show_world_hover(text: Dictionary, icon: Texture2D) -> void`: What lies under the cursor besides buildings (a WorldText dictionary; empty = nothing).
+- `show_overlay_value(text: String) -> void`: The shown map overlay's line for the spot under the cursor ("" for none), for the tooltip.
 - `show_enemy_card(text: Dictionary, icon: Texture2D, hp: float, max_hp: float, description: String) -> void`: Opens or refreshes the enemy card (see EnemyCard.show_enemy).
 - `show_alert(text: String) -> void`: A warning in the hint line for alert_seconds, over the selection hint, e.g. a den waking.
 - `show_game_over(wave: int) -> void`

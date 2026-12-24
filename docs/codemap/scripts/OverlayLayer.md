@@ -23,8 +23,14 @@ One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how i
 
 - `field() -> Image`: The field as a picture (one pixel per cell, from the world's top left), or null when the layer has none or it hasn't changed since the last call.
 - `draw_marks(_canvas: CanvasItem) -> void`: Draws the layer's marks onto *canvas* (world pixels).
+- `value_at(_at: Vector2) -> String`: One short line for the cursor tooltip: what the layer holds at *at* (a world position), such as "Firepower: 42 DPS". "" when it has nothing to say there. Asked only while the layer is shown, so it may read what field() last built.
+- `static cell_index(at: Vector2, cell_px: float, size: int) -> int`: The index of the cell holding *at* on a *size*² grid of *cell_px* cells, row by row; -1 off the grid.
 - `shown(_on: bool) -> void`: Called when the layer is shown (on true) or hidden (on false).
 
 ## Used by
 
 [BotLayer](BotLayer.md), [FirepowerLayer](FirepowerLayer.md), [Hud](Hud.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [OverlayDrawer](OverlayDrawer.md), [PowerLayer](PowerLayer.md)
+
+## Tested by
+
+[test_overlays](test_overlays.md)
