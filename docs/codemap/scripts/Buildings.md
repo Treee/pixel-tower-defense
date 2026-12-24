@@ -47,6 +47,7 @@ All of the player's buildings and the power grid between them (DESIGN.md "Power 
 - `@export_range(0.5, 6.0, 0.25) link_glow_width: float = 3.0`: Widest halo, in world pixels, at full flow.
 - `@export_range(0.0, 1.0, 0.05) hp_bar_below: float = 0.95`: The HP bar shows only below this share of full HP (a building above it draws none).
 - `@export_range(0.0, 1.0, 0.05) ammo_bar_below: float = 0.5`: The ammo bar shows only below this share of a full magazine, so firing turrets stay quiet.
+- `@export_range(1.0, 8.0, 0.5) detail_min_zoom: float = 3.0`: Zoom (screen pixels per world pixel) from which bars, level dots and flow dots are drawn: below it they are under a pixel and skipped, so a zoomed-out view of a huge base doesn't walk every building each frame (scale bench, 2026-12-23).
 - `layout: BuildingLayout = BuildingLayout.new()`
 - `network: Network = Network.new()`
 - `overdrive: bool = false`: The core's overdrive switch (see `overdrive_boost`).
@@ -56,7 +57,7 @@ All of the player's buildings and the power grid between them (DESIGN.md "Power 
 - `HP_FULL_COLOR: Color = Color(0.4, 1.0, 0.45)`: HP bar colors: healthy, then wrecked.
 - `AMMO_ALERT_SECONDS: float = 3.0`: A turret counts as out of ammo once it has been empty this long.
 
-Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1.0, 0.45, 0.35)`, `RUBBLE_COLOR: Color = Color(0.8, 0.6, 0.4)`, `ORE_COLOR: Color = Color(0.95, 0.55, 0.3)`, `LEVEL_COLOR: Color = Color(1.0, 1.0, 0.85)`, `RUIN_COLOR: Color = Color(1.0, 0.3, 0.2)`, `HP_LOW_COLOR: Color = Color(1.0, 0.25, 0.15)`, `BLUEPRINT_ALPHA: float = 0.45`, `PROBLEM_NAMES: Array[String]`
+Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1.0, 0.45, 0.35)`, `RUBBLE_COLOR: Color = Color(0.8, 0.6, 0.4)`, `ORE_COLOR: Color = Color(0.95, 0.55, 0.3)`, `LEVEL_COLOR: Color = Color(1.0, 1.0, 0.85)`, `RUIN_COLOR: Color = Color(1.0, 0.3, 0.2)`, `HP_LOW_COLOR: Color = Color(1.0, 0.25, 0.15)`, `BLUEPRINT_ALPHA: float = 0.45`, `PROBLEM_NAMES: Array[String]`, `HALO_BINS: int = 4`, `DOT_CELL: float = 64.0`
 
 ## Enums
 
@@ -114,7 +115,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Private methods
 
-`_point_name`, `_sweep_problems`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_relay_changed`, `_forget_reach_near`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_add_leg`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_network`, `_draw_flow_dots`, `_default_load_colors`, `_draw_bar`
+`_point_name`, `_sweep_problems`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_relay_changed`, `_forget_reach_near`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_cache_links`, `_add_leg`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_links`, `_draw_flow_dots`, `_draw_blueprints`, `_draw_blueprint`, `_draw_marks`, `_default_load_colors`, `_draw_bar`
 
 ## In scenes and resources
 

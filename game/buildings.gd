@@ -113,6 +113,10 @@ signal element_changed(slot: int, element: int)
 @export_range(0.0, 1.0, 0.05) var hp_bar_below: float = 0.95
 ## The ammo bar shows only below this share of a full magazine, so firing turrets stay quiet.
 @export_range(0.0, 1.0, 0.05) var ammo_bar_below: float = 0.5
+## Zoom (screen pixels per world pixel) from which bars, level dots and flow dots are drawn:
+## below it they are under a pixel and skipped, so a zoomed-out view of a huge base doesn't
+## walk every building each frame (scale bench, 2026-12-23).
+@export_range(1.0, 8.0, 0.5) var detail_min_zoom: float = 3.0
 
 const POWER_COLOR: Color = Color(1.0, 0.85, 0.4)
 const AMMO_COLOR: Color = Color(1.0, 0.45, 0.35)
@@ -189,6 +193,17 @@ var _problem: Dictionary[int, int] = {}
 var _sweep_next: int = 0
 # Line (relay, the building it feeds) -> build power per second going along it, smoothed.
 var _flow: Dictionary[Vector4, float] = {}
+# The links ready to draw, rebuilt from _flow each supply step (not each frame): line ends in
+# pairs, one color per line, the halos in strength bins (HALO_BINS per layer), and for the flow
+# dots each link's rate, with the links bucketed by the cell of their start (DOT_CELL px).
+var _link_points: PackedVector2Array = PackedVector2Array()
+var _link_colors: PackedColorArray = PackedColorArray()
+var _link_rates: PackedFloat32Array = PackedFloat32Array()
+var _halo_points: Array[PackedVector2Array] = []
+var _halo_colors: Array[PackedColorArray] = []
+var _link_cells: Dictionary[Vector2i, Array] = {}
+const HALO_BINS: int = 4
+const DOT_CELL: float = 64.0
 # Build power per second the last supply step put into ammo, and into repair and construction.
 var _ammo_rate: float = 0.0
 var _work_rate: float = 0.0
@@ -416,6 +431,7 @@ func build_busy() -> float:
 func shut_down() -> void:
 	_shut_down = true
 	_flow.clear()
+	_cache_links()
 	queue_redraw()
 
 
@@ -1140,6 +1156,56 @@ func _update_flow(legs: Dictionary[Vector4, float], dt: float) -> void:
 			_flow.erase(key)
 		else:
 			_flow[key] = rate
+	_cache_links()
+
+
+# Turns _flow into the arrays _draw_links hands to the renderer in a few calls.
+func _cache_links() -> void:
+	_link_points.clear()
+	_link_colors.clear()
+	_link_rates.clear()
+	_link_cells.clear()
+	var halo_bins: PackedInt32Array = PackedInt32Array()
+	var halo_colors: PackedColorArray = PackedColorArray()
+	# The same day and night: the links are drawn over the lit world, so a night boost piled up
+	# into a haze over a big network (user, 2026-12-22).
+	var glow: float = link_glow * 0.5
+	for key: Vector4 in _flow:
+		var from: Vector2 = Vector2(key.x, key.y)
+		var to: Vector2 = Vector2(key.z, key.w)
+		var rate: float = _flow[key]
+		var busy: float = minf(rate / maxf(flow_full, 0.001), 1.0)
+		var color: Color = link_load_colors.sample(busy)
+		var cell: Vector2i = Vector2i((from / DOT_CELL).floor())
+		if not _link_cells.has(cell):
+			_link_cells[cell] = []
+		_link_cells[cell].append(_link_rates.size()) # An Array is shared, so this changes the stored one.
+		_link_points.append(from)
+		_link_points.append(to)
+		_link_rates.append(rate)
+		_link_colors.append(Color(color, lerpf(0.3, 0.9, minf(busy * 4.0, 1.0))))
+		var strength: float = minf(busy * 2.0, 1.0)
+		var glows: bool = strength > 0.0 and glow > 0.0
+		halo_bins.append(mini(int(strength * HALO_BINS), HALO_BINS - 1) if glows else -1)
+		halo_colors.append(Color(color, glow * strength))
+	# Halos in a few width bins, so each bin is one draw call per layer.
+	_halo_points.resize(HALO_BINS)
+	_halo_colors.resize(HALO_BINS * 2)
+	for bin: int in HALO_BINS:
+		var points: PackedVector2Array = PackedVector2Array()
+		var wide: PackedColorArray = PackedColorArray()
+		var narrow: PackedColorArray = PackedColorArray()
+		for i: int in halo_bins.size():
+			if halo_bins[i] != bin:
+				continue
+			points.append(_link_points[i * 2])
+			points.append(_link_points[i * 2 + 1])
+			var color: Color = halo_colors[i]
+			wide.append(Color(color, color.a * 0.35))
+			narrow.append(Color(color, color.a * 0.6))
+		_halo_points[bin] = points
+		_halo_colors[bin] = wide
+		_halo_colors[HALO_BINS + bin] = narrow
 
 
 # Adds [param power] to the line from [param relay] to [param slot] in [param legs] (nothing for
@@ -1218,91 +1284,115 @@ func level_of(slot: int) -> int:
 
 func _draw() -> void:
 	var cost_start: int = Time.get_ticks_usec()
-	_draw_network()
+	# Only what is on screen, and the small marks only when zoomed in enough to see them: the
+	# whole base used to be walked every frame (259 ms a frame at 100k buildings, 2026-12-23).
+	var to_screen: Transform2D = get_viewport().get_canvas_transform() * get_global_transform()
+	var view: Rect2 = to_screen.affine_inverse() * get_viewport_rect()
+	var detail: bool = to_screen.get_scale().x >= detail_min_zoom
+	_draw_links(view, detail)
+	if detail:
+		_draw_marks(view)
+	else:
+		_draw_blueprints(view)
 	FrameCosts.add(&"buildings_draw", cost_start)
 
 
-func _draw_network() -> void:
-	# A line from each relay to what it is feeding now (building, repairing, refilling), colored
-	# by the build power going along it; idle relays draw nothing (power field, 2026-12-23).
-	# Busy lines glow: soft wide halos first, so the lines stay crisp on top.
-	var links: Array[PackedVector2Array] = []
-	var loads: PackedFloat32Array = PackedFloat32Array()
-	var rates: PackedFloat32Array = PackedFloat32Array()
-	for key: Vector4 in _flow:
-		links.append(PackedVector2Array([Vector2(key.x, key.y), Vector2(key.z, key.w)]))
-		rates.append(_flow[key])
-		loads.append(minf(_flow[key] / maxf(flow_full, 0.001), 1.0))
-	# The same day and night: the links are drawn over the lit world, so a night boost piled up
-	# into a haze over a big network (user, 2026-12-22).
-	var glow: float = link_glow * 0.5
-	for i: int in links.size():
-		var strength: float = minf(loads[i] * 2.0, 1.0)
-		if strength <= 0.0 or glow <= 0.0:
-			continue
-		var halo: Color = link_load_colors.sample(loads[i])
-		for layer: int in 2:
-			var share: float = 1.0 if layer == 0 else 0.5
-			halo.a = glow * strength * (0.35 if layer == 0 else 0.6)
-			draw_line(links[i][0], links[i][1], halo, link_glow_width * share * lerpf(0.5, 1.0, strength))
-	for i: int in links.size():
-		var busy: float = maxf(loads[i], 0.0)
-		var color: Color = link_load_colors.sample(busy)
-		color.a = lerpf(0.3, 0.9, minf(busy * 4.0, 1.0))
-		draw_line(links[i][0], links[i][1], color, 0.25 + 0.15 * busy)
-	_draw_flow_dots(links, rates, loads)
+# A line from each relay to what it is feeding now (building, repairing, refilling), colored
+# by the build power going along it; idle relays draw nothing (power field, 2026-12-23). Busy
+# lines glow: soft wide halos first, so the lines stay crisp on top. The lines come ready from
+# _cache_links, a few draw calls for any number of them.
+func _draw_links(view: Rect2, detail: bool) -> void:
+	for layer: int in 2:
+		var share: float = 1.0 if layer == 0 else 0.5
+		for bin: int in _halo_points.size():
+			if _halo_points[bin].is_empty():
+				continue
+			var strength: float = (bin + 0.5) / HALO_BINS
+			draw_multiline_colors(_halo_points[bin], _halo_colors[layer * HALO_BINS + bin],
+				link_glow_width * share * lerpf(0.5, 1.0, strength))
+	if not _link_points.is_empty():
+		draw_multiline_colors(_link_points, _link_colors, 0.3)
+	if detail:
+		_draw_flow_dots(view)
+
+
+# Dots moving outward along each link on screen with flow, one per 1 / flow_dots_per_power
+# build power: as far apart as a dot travels between two of them (at least 1.5 px).
+func _draw_flow_dots(view: Rect2) -> void:
+	var speed: float = flow_dot_speed
+	# Links are at most link_range long, so a link starting a cell outside the view can still
+	# cross it.
+	var low: Vector2i = Vector2i(((view.position - Vector2.ONE * link_range) / DOT_CELL).floor())
+	var high: Vector2i = Vector2i((view.end / DOT_CELL).floor())
+	for y: int in range(low.y, high.y + 1):
+		for x: int in range(low.x, high.x + 1):
+			for i: int in _link_cells.get(Vector2i(x, y), []):
+				var from: Vector2 = _link_points[i * 2]
+				var to: Vector2 = _link_points[i * 2 + 1]
+				var length: float = from.distance_to(to)
+				if length <= 0.0 or _link_rates[i] <= 0.0:
+					continue
+				var gap: float = maxf(speed / maxf(_link_rates[i] * flow_dots_per_power, 0.001), 1.5)
+				var along: float = fmod(_clock * speed, gap)
+				while along < length:
+					draw_rect(Rect2(from.lerp(to, along / length) - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), POWER_COLOR)
+					along += gap
+
+
+# Blueprint outlines on screen, zoomed out: the view holds more buildings than there are
+# blueprints then, so this walks the blueprints.
+func _draw_blueprints(view: Rect2) -> void:
+	var area: Rect2 = view.grow(BuildingLayout.BODY)
 	for slot: int in _build_since:
 		var at: Vector2 = layout.position_of(slot)
-		var color: Color = BuildingCatalog.COLORS[layout.kind_of(slot)]
-		if _ruined.has(slot):
-			color = color.lerp(RUIN_COLOR, 0.6)
-		var linked: bool = has_power(slot) and not _unpaid.has(slot)
-		var outline: Color = Color(color, BLUEPRINT_ALPHA if linked else BLUEPRINT_ALPHA * 0.5)
-		var half: float = BuildingLayout.BODY * 0.5
-		draw_rect(Rect2(at - Vector2(half, half), Vector2(BuildingLayout.BODY, BuildingLayout.BODY)), outline, false, 0.25)
+		if area.has_point(at):
+			_draw_blueprint(slot, at, false)
+
+
+# One blueprint's outline, with its progress bar when [param with_bar].
+func _draw_blueprint(slot: int, at: Vector2, with_bar: bool) -> void:
+	var half: float = BuildingLayout.BODY * 0.5
+	var color: Color = BuildingCatalog.COLORS[layout.kind_of(slot)]
+	if _ruined.has(slot):
+		color = color.lerp(RUIN_COLOR, 0.6)
+	var linked: bool = has_power(slot) and not _unpaid.has(slot)
+	var outline: Color = Color(color, BLUEPRINT_ALPHA if linked else BLUEPRINT_ALPHA * 0.5)
+	draw_rect(Rect2(at - Vector2(half, half), Vector2(BuildingLayout.BODY, BuildingLayout.BODY)), outline, false, 0.25)
+	if with_bar:
 		_draw_bar(at, float(layout.progress_of(slot)) / maxf(layout.cost_of(slot), 1.0), color)
-	# Ammo bar under each turret running low.
-	for slot: int in _ammo:
-		var share: float = _ammo[slot] / maxf(magazine_of(layout.kind_of(slot)), 1.0)
-		if share < ammo_bar_below:
-			_draw_bar(layout.position_of(slot), share, AMMO_COLOR)
-	# Store bar under each transmitter holding something (ore if any, else rubble).
-	for slot: int in _store:
-		var held: Vector2 = _store[slot]
-		var holds_ore: bool = held.y >= 1.0
-		if holds_ore or held.x >= 1.0:
-			var share: float = (held.y if holds_ore else held.x) / store_size()
-			_draw_bar(layout.position_of(slot), share, ORE_COLOR if holds_ore else RUBBLE_COLOR)
-	# HP bar (second row) under each badly damaged building.
-	for slot: int in _wear:
-		var share: float = hp_of(slot) / BuildingCatalog.HP[layout.kind_of(slot)]
-		if share < hp_bar_below:
-			_draw_bar(layout.position_of(slot), share, HP_LOW_COLOR.lerp(HP_FULL_COLOR, share), 1)
-	# Level dots along the top edge of each turret and transmitter that has levelled up.
-	for slot: int in _xp:
-		var level: int = level_of(slot)
-		var corner: Vector2 = layout.position_of(slot) - Vector2(BuildingLayout.BODY, BuildingLayout.BODY) * 0.5
-		for i: int in level:
-			draw_rect(Rect2(corner + Vector2(0.15 + i * 1.0, 0.15), Vector2(0.7, 0.7)), Color(0.0, 0.0, 0.0, 0.7))
-			draw_rect(Rect2(corner + Vector2(0.3 + i * 1.0, 0.3), Vector2(0.4, 0.4)), LEVEL_COLOR)
 
 
-# Dots moving outward along each link with flow, one per 1 / flow_dots_per_power build power:
-# as far apart as a dot travels between two of them (at least 1.5 px).
-func _draw_flow_dots(links: Array[PackedVector2Array], rates: PackedFloat32Array, loads: PackedFloat32Array) -> void:
-	var speed: float = flow_dot_speed
-	for i: int in links.size():
-		if rates[i] <= 0.0 or loads[i] < 0.0:
-			continue
-		var from: Vector2 = links[i][0]
-		var length: float = from.distance_to(links[i][1])
-		if length <= 0.0:
-			continue
-		var gap: float = maxf(speed / maxf(rates[i] * flow_dots_per_power, 0.001), 1.5)
-		var along: float = fmod(_clock * speed, gap)
-		while along < length:
-			draw_rect(Rect2(from.lerp(links[i][1], along / length) - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), POWER_COLOR)
-			along += gap
+# Zoomed in: the buildings on screen with their marks: blueprint outlines and progress, the
+# ammo, store and HP bars, and level dots.
+func _draw_marks(view: Rect2) -> void:
+	for slot: int in layout.slots_in_rect(view.grow(BuildingLayout.BODY)):
+		var at: Vector2 = layout.position_of(slot)
+		var kind: int = layout.kind_of(slot)
+		if _build_since.has(slot):
+			_draw_blueprint(slot, at, true)
+		# Ammo bar under each turret running low.
+		if _ammo.has(slot):
+			var share: float = _ammo[slot] / maxf(magazine_of(kind), 1.0)
+			if share < ammo_bar_below:
+				_draw_bar(at, share, AMMO_COLOR)
+		# Store bar under each transmitter holding something (ore if any, else rubble).
+		if _store.has(slot):
+			var held: Vector2 = _store[slot]
+			var holds_ore: bool = held.y >= 1.0
+			if holds_ore or held.x >= 1.0:
+				var held_share: float = (held.y if holds_ore else held.x) / store_size()
+				_draw_bar(at, held_share, ORE_COLOR if holds_ore else RUBBLE_COLOR)
+		# HP bar (second row) under each badly damaged building.
+		if _wear.has(slot):
+			var hp_share: float = hp_of(slot) / BuildingCatalog.HP[kind]
+			if hp_share < hp_bar_below:
+				_draw_bar(at, hp_share, HP_LOW_COLOR.lerp(HP_FULL_COLOR, hp_share), 1)
+		# Level dots along the top edge of each turret and transmitter that has levelled up.
+		if _xp.has(slot):
+			var corner: Vector2 = at - Vector2(BuildingLayout.BODY, BuildingLayout.BODY) * 0.5
+			for i: int in level_of(slot):
+				draw_rect(Rect2(corner + Vector2(0.15 + i * 1.0, 0.15), Vector2(0.7, 0.7)), Color(0.0, 0.0, 0.0, 0.7))
+				draw_rect(Rect2(corner + Vector2(0.3 + i * 1.0, 0.3), Vector2(0.4, 0.4)), LEVEL_COLOR)
 
 
 static func _default_load_colors() -> Gradient:

@@ -110,6 +110,10 @@ func _bench(count: int) -> void:
 		spawn_horde(2000, Vector2.from_angle(TAU * i / 4.0) * at_edge, 10)
 		spawn(enemy(EnemyCatalog.SWARM), 200, Vector2.from_angle(TAU * (i + 0.5) / 4.0) * at_edge, 10)
 	await _phase("fight at the edges")
+	# Zoomed in on an edge (4 screen px per world px): bars, level dots and flow dots are drawn
+	# here, only for what is on screen (Buildings.detail_min_zoom).
+	look_at(Vector2(at_edge - 40.0, 0.0), main.get_viewport_rect().size.y / 8.0)
+	await _phase("fight, zoomed in on an edge")
 	gut.p("Kills %d, core damage %d" % [kills, core_damage])
 	assert_gt(kills, 0, "the turrets fight")
 
