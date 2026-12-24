@@ -224,6 +224,11 @@ func show_overlay(id: StringName, chosen: StringName) -> void:
 	overlay_drawer.show_active(id, chosen)
 
 
+## The active overlay's field for the minimap (see Minimap.show_field).
+func show_overlay_field(texture: Texture2D, cell: float, tint: Color) -> void:
+	minimap.show_field(texture, cell, tint)
+
+
 ## Opens or closes the statistics window (I or the grid button).
 func toggle_statistics() -> void:
 	statistics_window.toggle()

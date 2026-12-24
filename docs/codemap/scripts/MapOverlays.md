@@ -7,6 +7,7 @@ The map overlays (DESIGN.md "Overlays", user 2026-12-23): holds every OverlayLay
 ## Signals
 
 - `active_changed(id: StringName, chosen: StringName)`: The shown layer changed: *id* ("" for none); *chosen* is the one picked by hand.
+- `field_changed(texture: Texture2D, cell: float, tint: Color)`: The shown field picture changed: *texture* (null for none) covers *cell* world pixels a texel, drawn with *tint*. The texture is updated in place as the field is read again, so this fires only when it is swapped (for the minimap).
 
 ## Properties
 

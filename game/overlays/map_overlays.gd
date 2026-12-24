@@ -8,6 +8,10 @@ extends Node2D
 
 ## The shown layer changed: [param id] ("" for none); [param chosen] is the one picked by hand.
 signal active_changed(id: StringName, chosen: StringName)
+## The shown field picture changed: [param texture] (null for none) covers [param cell] world
+## pixels a texel, drawn with [param tint]. The texture is updated in place as the field is read
+## again, so this fires only when it is swapped (for the minimap).
+signal field_changed(texture: Texture2D, cell: float, tint: Color)
 
 var _layers: Array[OverlayLayer] = []
 var _chosen: StringName = &""
@@ -74,6 +78,7 @@ func _apply() -> void:
 		field_sprite.modulate = _active.tint
 	_next_refresh_msec = 0
 	queue_redraw()
+	field_changed.emit(null, 1.0, Color.WHITE)
 	active_changed.emit(_active.id if _active != null else &"", _chosen)
 
 
@@ -102,6 +107,7 @@ func refresh() -> void:
 			texture.update(image)
 		else:
 			field_sprite.texture = ImageTexture.create_from_image(image)
+			field_changed.emit(field_sprite.texture, field_sprite.scale.x, _active.tint)
 		field_sprite.show()
 	queue_redraw()
 	FrameCosts.add(&"overlay", cost_start)

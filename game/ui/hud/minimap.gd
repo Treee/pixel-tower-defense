@@ -2,7 +2,7 @@ class_name Minimap
 extends PanelContainer
 ## The bottom-left minimap: the world's own rendered texture (GpuWorld.texture) scaled down, so
 ## it shows exactly what the player knows: fog hides what it hides on the map, enemies show only
-## where they are seen. Over it, the camera's view as a frame and the threats with a position
+## where they are seen. Over it, the active map overlay's field (MapOverlays), then the camera's view as a frame and the threats with a position
 ## (alerts with an arrow) as dots. Click or drag on it to look there.
 
 ## The player clicked or dragged on the map: look at [param at] (a world position).
@@ -15,6 +15,9 @@ var _world_size: float = 1.0
 var _view: Rect2 = Rect2()
 var _threats: Array[Dictionary] = [] # {at, color}
 var _dragging: bool = false
+var _field: Texture2D
+var _field_cell: float = 1.0
+var _field_tint: Color = Color.WHITE
 
 @onready var picture: TextureRect = %Picture
 
@@ -48,6 +51,15 @@ func show_threats(alerts: Array[AlertBoard.Alert]) -> void:
 	picture.queue_redraw()
 
 
+## The active overlay's field picture (null for none): [param cell] world pixels a texel, from
+## the world's top left, drawn with [param tint]. Updates to the texture show by themselves.
+func show_field(texture: Texture2D, cell: float, tint: Color) -> void:
+	_field = texture
+	_field_cell = cell
+	_field_tint = tint
+	picture.queue_redraw()
+
+
 ## World position -> the picture's pixels, and back.
 func to_map(world: Vector2) -> Vector2:
 	return world / _world_size * picture.size
@@ -58,6 +70,9 @@ func to_world(map: Vector2) -> Vector2:
 
 
 func _draw_marks() -> void:
+	if _field != null:
+		var covered: Vector2 = to_map(Vector2(_field.get_size()) * _field_cell)
+		picture.draw_texture_rect(_field, Rect2(Vector2.ZERO, covered), false, _field_tint)
 	if _view.has_area():
 		var frame: Rect2 = Rect2(to_map(_view.position), to_map(_view.size)).intersection(Rect2(Vector2.ZERO, picture.size))
 		picture.draw_rect(frame, VIEW_COLOR, false, 1.0)

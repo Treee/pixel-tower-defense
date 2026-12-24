@@ -870,6 +870,7 @@ func _setup_overlays() -> void:
 	map_overlays.add_layer(BotLayer.new(bot_player))
 	hud.setup_overlays(map_overlays.layers(dev_tools()), Preferences.overlay_follows_tool)
 	map_overlays.active_changed.connect(hud.show_overlay)
+	map_overlays.field_changed.connect(hud.show_overlay_field)
 	hud.overlay_picked.connect(_on_overlay_picked)
 	hud.overlay_follow_tool_toggled.connect(_on_overlay_follow_tool_toggled)
 	build_controller.tool_changed.connect(_show_tool_overlay)

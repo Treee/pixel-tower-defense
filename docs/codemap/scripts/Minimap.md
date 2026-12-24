@@ -2,7 +2,7 @@
 
 `game/ui/hud/minimap.gd` · extends `PanelContainer`
 
-The bottom-left minimap: the world's own rendered texture (GpuWorld.texture) scaled down, so it shows exactly what the player knows: fog hides what it hides on the map, enemies show only where they are seen. Over it, the camera's view as a frame and the threats with a position (alerts with an arrow) as dots. Click or drag on it to look there.
+The bottom-left minimap: the world's own rendered texture (GpuWorld.texture) scaled down, so it shows exactly what the player knows: fog hides what it hides on the map, enemies show only where they are seen. Over it, the active map overlay's field (MapOverlays), then the camera's view as a frame and the threats with a position (alerts with an arrow) as dots. Click or drag on it to look there.
 
 ## Signals
 
@@ -21,6 +21,7 @@ The bottom-left minimap: the world's own rendered texture (GpuWorld.texture) sca
 - `setup(texture: Texture2D, world_size: int) -> void`: Hands down the world's texture and size (world pixels on a side).
 - `show_view(view: Rect2) -> void`: The camera's view, in world pixels.
 - `show_threats(alerts: Array[AlertBoard.Alert]) -> void`: Threat alerts (AlertBoard.Alert with arrow set and a position) as dots.
+- `show_field(texture: Texture2D, cell: float, tint: Color) -> void`: The active overlay's field picture (null for none): *cell* world pixels a texel, from the world's top left, drawn with *tint*. Updates to the texture show by themselves.
 - `to_map(world: Vector2) -> Vector2`: World position -> the picture's pixels, and back.
 - `to_world(map: Vector2) -> Vector2`
 

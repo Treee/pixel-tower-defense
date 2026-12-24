@@ -287,6 +287,9 @@ Every signal a project script declares, with where it is emitted and who connect
 - **active_changed**
   - emitted in: MapOverlays._apply
   - connected in: Main._setup_overlays → `hud.show_overlay`
+- **field_changed**
+  - emitted in: MapOverlays._apply, MapOverlays.refresh
+  - connected in: Main._setup_overlays → `hud.show_overlay_field`
 
 ## [MapTools](scripts/MapTools.md)
 

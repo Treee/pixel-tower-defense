@@ -78,6 +78,33 @@ func test_active_changed_reports_shown_and_chosen() -> void:
 	assert_signal_emitted_with_parameters(overlays, "active_changed", [&"firepower", &"noise"])
 
 
+## A layer whose field is always a fresh 4×4 picture.
+class StubField:
+	extends OverlayLayer
+	func _init() -> void:
+		id = &"stub"
+		cell = 8.0
+		tint = Color(1, 1, 1, 0.5)
+	func field() -> Image:
+		return Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+
+
+func test_field_changed_hands_the_picture_on_and_clears_it() -> void:
+	var overlays: MapOverlays = _overlays()
+	overlays.add_layer(StubField.new())
+	watch_signals(overlays)
+	overlays.set_chosen(&"stub")
+	overlays.refresh()
+	var shown: Array = get_signal_parameters(overlays, "field_changed")
+	assert_not_null(shown[0], "the field goes out once it is read")
+	assert_eq(shown[1], 8.0)
+	assert_eq(shown[2], Color(1, 1, 1, 0.5))
+	overlays.refresh()
+	assert_signal_emit_count(overlays, "field_changed", 2, "updated in place: no new texture")
+	overlays.set_chosen(&"")
+	assert_null(get_signal_parameters(overlays, "field_changed")[0], "hidden: none")
+
+
 func test_developer_layers_only_with_dev_tools() -> void:
 	var overlays: MapOverlays = _overlays()
 	assert_eq(overlays.layers(false).size(), 1, "noise is a developer layer")

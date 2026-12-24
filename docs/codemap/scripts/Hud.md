@@ -48,6 +48,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `toggle_overlays() -> void`: Opens or closes the overlays drawer (M or the grid button); closes the other drawers.
 - `setup_overlays(layers: Array[OverlayLayer], follow_tool: bool) -> void`: The map overlays the drawer offers (MapOverlays.layers) and whether tools bring theirs.
 - `show_overlay(id: StringName, chosen: StringName) -> void`: The overlay shown now ("" for none) and the one picked by hand, for the drawer.
+- `show_overlay_field(texture: Texture2D, cell: float, tint: Color) -> void`: The active overlay's field for the minimap (see Minimap.show_field).
 - `toggle_statistics() -> void`: Opens or closes the statistics window (I or the grid button).
 - `quickbar_tools() -> Array[int]`: The quickbar's active row: the tool each number key picks.
 - `set_world(texture: Texture2D, world_size: int) -> void`: Hands the minimap the world's picture and size (world pixels on a side).

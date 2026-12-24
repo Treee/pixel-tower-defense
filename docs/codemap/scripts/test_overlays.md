@@ -18,6 +18,7 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 - `test_a_tool_layer_covers_the_chosen_one_until_put_down() -> void`
 - `test_unknown_layer_counts_as_none() -> void`
 - `test_active_changed_reports_shown_and_chosen() -> void`
+- `test_field_changed_hands_the_picture_on_and_clears_it() -> void`
 - `test_developer_layers_only_with_dev_tools() -> void`
 - `test_tools_bring_their_overlay() -> void`
 - `test_power_coverage_marks_what_relays_reach() -> void`
@@ -31,6 +32,15 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 ## Private methods
 
 `_overlays`
+
+## class StubField extends `OverlayLayer`
+
+A layer whose field is always a fresh 4×4 picture.
+
+### Methods
+
+- `_init() -> void`
+- `field() -> Image`
 
 ## Uses
 
