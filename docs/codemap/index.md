@@ -176,6 +176,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_boss_scenarios](scripts/test_boss_scenarios.md) | ScenarioTest |  | Boss ends (2026-12-23)… |
 | [test_building_scenarios](scripts/test_building_scenarios.md) | ScenarioTest |  | Building in a real game: what placing costs, what the network builds, what selling gives back, and where the player's rules refuse a spot. |
 | [test_canopy_scenarios](scripts/test_canopy_scenarios.md) | ScenarioTest |  | Tree crowns (surface world phase 4, 2026-12-22; DESIGN.md "Phase 4 as built")… |
+| [test_cave_scenarios](scripts/test_cave_scenarios.md) | ScenarioTest |  | The cave world's rock rules in play (DESIGN.md "Enemies and rock in the closed world")… |
 | [test_chip_scenarios](scripts/test_chip_scenarios.md) | ScenarioTest |  | Misses chip rock (build order step 4; DESIGN.md "Erosion kept slow")… |
 | [test_combat_scenarios](scripts/test_combat_scenarios.md) | ScenarioTest |  | Fighting in a real game: turrets get ammo through the network and kill what comes, an undefended core gets hurt, kills drop rubble. |
 | [test_dig_scenarios](scripts/test_dig_scenarios.md) | ScenarioTest |  | Turrets dig the rock the player marks, and transmitters pick up what it drops (user, 2026-12-18… |

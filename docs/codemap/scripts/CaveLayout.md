@@ -73,4 +73,4 @@ A piece of open ground: everything within `radius` of the segment a-b (a circle 
 
 ## Tested by
 
-[test_cave_layout](test_cave_layout.md)
+[test_cave_layout](test_cave_layout.md), [test_cave_scenarios](test_cave_scenarios.md)
