@@ -1,17 +1,17 @@
 ---
 name: playtest
-description: Playtest Pixel Tower Defense in the running game through the Godot MCP toolkit, then report what happened and update NEXT.md. Use when asked to playtest, check pacing, balance or performance by playing, try a feature hands-on, or see whether a change feels right in-game.
+description: Playtest Pixel Tower Defense in the running game through the Godot MCP toolkit, then report what happened and update the board. Use when asked to playtest, check pacing, balance or performance by playing, try a feature hands-on, or see whether a change feels right in-game.
 argument-hint: "[focus, e.g. 'tower placement' or 'perf with 5000 enemies']"
 ---
 
 # Playtest Pixel Tower Defense
 
-Focus for this run: **$ARGUMENTS** (if empty, use the "Next thing to try" item in NEXT.md).
+Focus for this run: **$ARGUMENTS** (if empty, use the In progress card, else the first To test card, on the board: `backlog` skill).
 
 Drive and observe the game only through Godot MCP tools. Never write Python or other external launch/probe scripts.
 
 ## 1. Plan (before launching)
-- Read the focus and the matching "How I'll know it worked" line in `NEXT.md`.
+- Read the focus and the matching checks in its GitHub issue.
 - Write down in 2–4 bullets what you will watch and what a pass or fail looks like, with numbers where possible (e.g. "5000 enemies on screen: FPS stays ≥ 60").
 
 ## 2. Launch
@@ -75,4 +75,4 @@ General MCP facts (verified in Idle Story on Godot 4.8):
   - **Feel.** Where it dragged, where it was trivial, which decisions mattered. Attach 1–2 screenshots if they show something.
   - **Bugs.** Steps to reproduce, and any console errors quoted exactly.
   - **Suggested knobs.** Name the constant and file to change. Don't change balance without the user's go-ahead.
-- Update `NEXT.md`: move what you tested out of "untested", record findings in a sentence or two, and reset "Next thing to try". Keep it short; it's a handoff note, not a log.
+- Update the board (`backlog` skill): tick the checks you did, comment the findings in a sentence or two, and make an issue for each problem. Touch `NEXT.md` only if the current state or a gotcha changed.
