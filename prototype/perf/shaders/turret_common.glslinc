@@ -36,6 +36,14 @@ bool is_wrecked(Turret t) {
 	return t.max_hp > 0.0 && t.wear >= t.max_hp;
 }
 
+// Digging uphill (user, 2026-12-28): a turret digs marked rock on its own terrace (TIER) and this
+// many above it, whatever its sight line says; downhill there is no limit.
+const float DIG_TIERS_UP = 1.0;
+// The highest ground, in levels, a turret standing at height [param own_h] can dig.
+float dig_ceiling(float own_h) {
+	return (floor(own_h / TIER) + 1.0 + DIG_TIERS_UP) * TIER - 0.001;
+}
+
 // Kinds (player names since 2026-12-21 in brackets): 0 gun [Riveter] (fast single shots,
 // bludgeon), 1 railgun [Drill] (a beam held on one target that ramps up, pierces the line and
 // bores rock behind it), 2 mortar [Charge] (lobbed, drops a blast into the world), 3 pulse

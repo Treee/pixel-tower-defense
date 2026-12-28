@@ -3,6 +3,10 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Digging uphill, #33)
+- Turrets dig marked rock up to one terrace above their own (`dig_ceiling` in `turret_common.glslinc`), no longer by the shooting sight line; the Emitter, which ignored height, follows the same rule. Probe stage 2 checks the turrets in range of a hovered marked cell: "Too high for the turrets in range". The probe now also runs with no enemies on the map (the ground hover needed one before).
+- Cave seeds 9218256 and 1717, 0 kills in 25 min before: 90 and 175 kills in the first 3 min (`digger_stops`, now 180 s with kills). GUT 421/421, scenarios 119/120 (one pending on #27).
+
 ## 2026-12-28 (Bot tests, #8)
 - New bench `test/scenarios/bench_bot_scenarios.gd`: whole bot runs (surface, cave with and without prospecting, 3 seeds, 25 game min), a den woken at minute 8, and why the digger stops. Run it one test at a time (`-Bench -Select bench_bot -Test surface`): one run already fills the GPU, so side by side is no faster.
 - Surface: L25 with the core at 100 on all 3 seeds (every turret unlocked). Cave: seeds 9218256 and 1717 never get out (0 kills); marked rock more than 1 level above a turret isn't dug (`dig_ray`, `EYE_HEIGHT`).

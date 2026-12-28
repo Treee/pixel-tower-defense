@@ -58,6 +58,7 @@ A new world-sized image (like the biome image `_biome_tex` or the deco image `_d
 | Enemy kinds in `agents.glsl`, variant record (64 bytes) | **EnemyCatalog**, `VARIANT_BYTES`, `_variant_bytes` |
 | Horde cell layout, `struct HordeKind` (48 bytes), `HK_*`, `HORDE_KINDS` | **HordeLayer** (`KIND_BYTES`, `KIND_*`, `kind_bytes`) |
 | `TIER`, `CLIFF_STEP` | `TerrainSettings.TIER_LEVELS` |
+| Dig height `DIG_TIERS_UP`, `dig_ceiling` (`turret_common.glslinc`; turrets and probe) | hover text in **WorldText** `ground` |
 | Probe output words | **ProbeResult** (`WORDS`, `decode`) |
 | Stats buffer slots (`STAT_*`) | GpuWorld `STAT_*`, `_on_stats_read` |
 | `struct Biome` (`biome.glslinc`, 176 bytes: six colors, seventeen floats, three pads) | **BiomeCatalog** (`BIOME_BYTES`, `COLORS_BYTES`, `to_bytes`) |

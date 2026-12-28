@@ -1998,7 +1998,8 @@ func _init_gpu() -> void:
 	_horde_buffers.make_buffers(_rd, world_size if pixel_horde else 0)
 	_set_probe = _make_set(probe_shader, [_buffer(0, _agents_buf), _image(1, _world_tex), _image(2, _vis_tex),
 		_buffer(3, _probe_buf), _buffer(4, _variants_buf), _buffer(5, _agent_status_buf),
-		_buffer(6, _horde_buffers.cells_rid()), _buffer(7, _horde_buffers.status_rid())])
+		_buffer(6, _horde_buffers.cells_rid()), _buffer(7, _horde_buffers.status_rid()),
+		_buffer(8, _turrets_buf), _image(9, _height_tex)])
 	var horde_hit: Array[RDUniform] = [_buffer(25, _horde_buffers.cells_rid()), _buffer(26, _horde_buffers.damage_rid()),
 		_buffer(27, _horde_buffers.kinds_rid()), _buffer(28, _horde_buffers.bins_rid()),
 		_buffer(29, _horde_buffers.status_rid())]
@@ -2252,12 +2253,16 @@ func _gpu_frame(tick: TickInput) -> void:
 				world_groups, world_groups)
 	if _masks_due:
 		_dispatch(list, _p_masks, _set_masks, _push([ws, ws, 0, 0]), ceili(ws / 4.0 / 8.0), world_groups)
-	if tick.probe and tick.agents > 0:
+	if tick.probe:
 		# Also while paused: the player looks at enemies and ground with the game stopped.
-		for stage: int in 2:
+		# Stage 2 (turrets that could dig the cell) first: stage 1 writes its answer out.
+		var probe_groups: Dictionary[int, int] = {2: ceili(tick.turrets / 256.0), 0: ceili(tick.agents / 256.0), 1: 1}
+		for stage: int in probe_groups:
+			if probe_groups[stage] == 0:
+				continue
 			_dispatch(list, _p_probe, _set_probe, _push([ws, ws, tick.probe_at.x, tick.probe_at.y, probe_reach,
-				tick.agents, _structure_slots(), stage, tick.probe_follow, int(pixel_horde), 0, 0]),
-				ceili(tick.agents / 256.0) if stage == 0 else 1, 1)
+				tick.agents, _structure_slots(), stage, tick.probe_follow, int(pixel_horde), tick.turrets] + turret_range_scale),
+				probe_groups[stage], 1)
 	_rd.compute_list_end()
 	_rd.capture_timestamp(TIMESTAMP_END)
 	if _masks_due:
@@ -2265,7 +2270,7 @@ func _gpu_frame(tick: TickInput) -> void:
 		_rd.buffer_get_data_async(_masks_buf, _on_masks_read)
 	if tick.read_flow:
 		_rd.texture_get_data_async(_dist_a, 0, _on_flow_read)
-	if tick.probe and tick.agents > 0:
+	if tick.probe:
 		_rd.buffer_get_data_async(_probe_buf, _on_probe_read.bind(tick.probe_at, tick.probe_follow))
 	if tick.view_only:
 		return

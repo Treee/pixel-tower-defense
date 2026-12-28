@@ -201,7 +201,8 @@ func _spread(values: PackedFloat32Array) -> String:
 
 
 ## Why the digger stands still on the seeds where the bot never gets out: what stops its next
-## step, every 20 s of the first 100 s (they stall within the first minute).
+## step, every 20 s of the first 180 s (they stalled within the first minute until #33), and the kills
+## so far: any kill means the corridor reached the enemy.
 func test_why_the_digger_stops() -> void:
 	for map_seed: int in [9218256, 1717]:
 		_label = "digger %d" % map_seed
@@ -216,9 +217,9 @@ func test_why_the_digger_stops() -> void:
 		bot.set_active(true)
 		main.set_time(false, SPEED)
 		game_time = 0.0
-		while game_time < 100.0:
+		while game_time < 180.0:
 			await run_for(20.0)
-			_note(_digger_state(bot))
+			_note("%d kills | %s" % [kills, _digger_state(bot)])
 		await _end_run()
 	pass_test("numbers only")
 

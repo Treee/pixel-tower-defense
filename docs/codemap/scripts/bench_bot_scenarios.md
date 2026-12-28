@@ -15,7 +15,7 @@ Also: `RUN_MINUTES: int = 25`, `SPEED: float = 3.0`, `SEEDS: Array[int] = [4242,
 - `test_surface_runs() -> void`
 - `test_cave_prospecting() -> void`
 - `test_cave_staying_home() -> void`
-- `test_why_the_digger_stops() -> void`: Why the digger stands still on the seeds where the bot never gets out: what stops its next step, every 20 s of the first 100 s (they stall within the first minute).
+- `test_why_the_digger_stops() -> void`: Why the digger stands still on the seeds where the bot never gets out: what stops its next step, every 20 s of the first 180 s (they stalled within the first minute until #33), and the kills so far: any kill means the corridor reached the enemy.
 - `test_den_boss_in_a_bot_run() -> void`: A den woken by hand once the bot has a base: does its boss get killed on the way in, how long does it live, and is its essence picked up?
 
 ## Private methods

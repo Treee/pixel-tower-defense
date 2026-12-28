@@ -113,7 +113,7 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 | `dist_out` | image2D | flow_relax 2 writeonly |
 | `fly_cost_out` | image2D | flow_cost 5 writeonly |
 | `fly_dist` | image2D | agents 19 readonly, horde 21 readonly |
-| `height` | image2D | agents 7 readonly, flow_cost 2 readonly, fog_sight 0 readonly, horde 3 readonly, light 1 readonly, turrets 8 readonly, world_render 3 readonly, world_step 1 |
+| `height` | image2D | agents 7 readonly, flow_cost 2 readonly, fog_sight 0 readonly, horde 3 readonly, light 1 readonly, probe 9 readonly, turrets 8 readonly, world_render 3 readonly, world_step 1 |
 | `height_out` | image2D | world_generate 1 writeonly |
 | `HordeBins` | buffer | horde 15, horde_hit 28 readonly |
 | `HordeCells` | buffer | horde_hit 25 readonly, pockets 3 readonly, probe 6 readonly |
@@ -138,7 +138,7 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 | `sap_dist` | image2D | agents 18 readonly |
 | `Sites` | buffer | world_generate 4 readonly |
 | `Stats` | buffer | agents 8, bullets 22, collect 8, extract 8, turrets 22, world_step 2 |
-| `Turrets` | buffer | agents 16 readonly, extract 7, fog_sight 1 readonly, horde 6 readonly, occupancy 7 readonly, turret_init 7 writeonly, turrets 7 |
+| `Turrets` | buffer | agents 16 readonly, extract 7, fog_sight 1 readonly, horde 6 readonly, occupancy 7 readonly, probe 8 readonly, turret_init 7 writeonly, turrets 7 |
 | `Variants` | buffer | agents 15 readonly, bullets 15 readonly, probe 4 readonly, turrets 15 readonly |
 | `vis` | uimage2D | agents 9 readonly, canopy 4 readonly, horde 4 readonly, probe 2 readonly, turrets 9 readonly, world_render 4 readonly |
 | `vis_build` | uimage2D | fog_sight 2 |
@@ -375,13 +375,13 @@ Hidden things on the surface (phase 5; DESIGN.md "Phase 5 decisions"). Two modes
 
 ### probe.glsl
 
-The world probe (GpuWorld.probe_at / probe_follow): what is under the cursor, for the hover readouts and the enemy card. Stage 0 runs over every agent and keeps the nearest living, visible enemy (not a nest or den) within reach of the probe point; stage 1 (one thread) copies the world cell there, its visibility bits, that enemy's record and the followed enemy's record into the result words the CPU reads back, then resets the search. Stage 1 also finds the nearest visible pixel horde stack within reach.
+The world probe (GpuWorld.probe_at / probe_follow): what is under the cursor, for the hover readouts and the enemy card. Stage 0 runs over every agent and keeps the nearest living, visible enemy (not a nest or den) within reach of the probe point; stage 1 (one thread) copies the world cell there, its visibility bits, that enemy's record and the followed enemy's record into the result words the CPU reads back, then resets the search. Stage 1 also finds the nearest visible pixel horde stack within reach. Stage 2 runs first, over every turret slot: when the cell is marked rock, can the turrets in range dig that high (dig_ceiling)?
 
 - workgroup 256
-- includes `common.glslinc`
+- includes `common.glslinc`, `turret_common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
-- bindings: 0 `Agents` buffer (readonly); 1 `world` uimage2D (r32ui readonly); 2 `vis` uimage2D (r32ui readonly); 3 `Probe` buffer; 4 `Variants` buffer (readonly); 5 `AgentStatus` buffer (readonly); 6 `HordeCells` buffer (readonly); 7 `HordeStatus` buffer (readonly)
-- push constants (48 bytes): `ivec2 size`, `vec2 at`, `float reach`, `uint agent_count`, `uint structures`, `uint stage`, `int follow`, `uint horde`, `uint pad1`, `uint pad2`
+- bindings: 0 `Agents` buffer (readonly); 1 `world` uimage2D (r32ui readonly); 2 `vis` uimage2D (r32ui readonly); 3 `Probe` buffer; 4 `Variants` buffer (readonly); 5 `AgentStatus` buffer (readonly); 6 `HordeCells` buffer (readonly); 7 `HordeStatus` buffer (readonly); 8 `Turrets` buffer (readonly); 9 `height` image2D (rg32f readonly)
+- push constants (64 bytes): `ivec2 size`, `vec2 at`, `float reach`, `uint agent_count`, `uint structures`, `uint stage`, `int follow`, `uint horde`, `uint turret_count`, `float range_scale[5]`
 
 ### rock.glslinc
 
@@ -399,7 +399,7 @@ High ground and line of sight, shared by the turrets pass and the render pass (p
 
 Shared turret definitions. Must match GpuWorld.TURRET_BYTES (96 bytes) and its offsets. Kind value of an empty slot (matches GpuWorld.TURRET_NONE).
 
-- included by `agents.glsl`, `extract.glsl`, `fog_sight.glsl`, `horde.glsl`, `occupancy.glsl`, `turret_init.glsl`, `turrets.glsl`
+- included by `agents.glsl`, `extract.glsl`, `fog_sight.glsl`, `horde.glsl`, `occupancy.glsl`, `probe.glsl`, `turret_init.glsl`, `turrets.glsl`
 
 ### turret_init.glsl
 

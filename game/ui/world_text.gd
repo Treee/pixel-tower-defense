@@ -30,6 +30,9 @@ static func ground(result: ProbeResult) -> Dictionary:
 		lines.append("%d HP a pixel" % roundi(hp))
 	if PixelMaterial.HINTS.has(result.material):
 		lines.append(PixelMaterial.HINTS[result.material])
+	if result.too_high:
+		lines.append("Turrets dig up to one terrace above their own: move one higher")
+		return _text(title, "Too high for the turrets in range", BuildingInfo.Severity.WARNING, lines)
 	var status: String = "" if result.is_seen() else "Out of sight: as last seen"
 	return _text(title, status, BuildingInfo.Severity.OK, lines)
 
