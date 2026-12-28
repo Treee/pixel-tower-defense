@@ -12,6 +12,10 @@ const CORE_SIGHT: float = 40.0
 const NEAR_SPOT: Vector2 = Vector2(36, 0)
 ## Out of the core's sight, in the sight of a gun at NEAR_SPOT with no rock between.
 const FAR_SPOT: Vector2 = Vector2(44, 24)
+## A gun out of the core's reach, attacked from the west; alone it falls in about 5 s.
+const GATE: Vector2 = Vector2(-50, 0)
+const FIGHT_SECONDS: float = 10.0
+const ATTACKERS: int = 300
 
 
 func test_buildings_go_anywhere_in_sight_and_build_themselves() -> void:
@@ -54,3 +58,48 @@ func test_an_emp_on_a_transmitter_only_slows_the_work_near_it() -> void:
 
 	var back: bool = await run_until(func() -> bool: return buildings.build_rate_at(at) > buildings.site_rate(), 5.0)
 	assert_true(back, "it helps again when the EMP wears off")
+
+
+# A gun out of the core's reach as the only gate in a wall, under attack for up to
+# [param seconds], with or without a transmitter behind it: fell_after (INF when it stood),
+# healed (HP) and relay_work (build power the transmitter put in).
+func _hold_the_gate(helped: bool, seconds: float) -> Dictionary:
+	await start_game()
+	var gun: int = place_built(GATE, BuildingCatalog.GUN)
+	assert_ne(gun, BuildingLayout.NO_BUILDING, "the gun fits")
+	var relay: int = BuildingLayout.NO_BUILDING
+	if helped:
+		relay = place_built(GATE + Vector2(12, 0), BuildingCatalog.TRANSMITTER)
+		assert_ne(relay, BuildingLayout.NO_BUILDING, "the transmitter fits")
+	# Swarm bites only what blocks its way: the wall is flush with the gun's 7 px footprint.
+	for y: int in range(-world_px / 2, world_px / 2):
+		if absi(y) > 3:
+			for x: int in range(-3, 4):
+				world.paint(Vector2i(core_at + GATE) + Vector2i(x, y), 0, PixelMaterial.WALL)
+	var armed: bool = await run_until(func() -> bool: return buildings.info(gun).ammo >= 1.0, 20.0)
+	assert_true(armed, "the gun has ammo")
+	var result: Dictionary = {"fell_after": INF, "healed": 0.0, "relay_work": 0.0}
+	buildings.repaired.connect(func(slot: int, hp: float) -> void:
+		if slot == gun:
+			result["healed"] += hp)
+	var started: float = game_time
+	spawn_horde(ATTACKERS, GATE + Vector2(-30, 0))
+	if await run_until(func() -> bool: return buildings.is_ruin(gun), seconds):
+		result["fell_after"] = game_time - started
+	if helped:
+		result["relay_work"] = buildings.info(relay).xp
+	gut.p("%s: %s, kills %d, build power left %s" % ["with a transmitter" if helped else "alone", result, kills,
+		run_state.amount_of(ResourceCatalog.POWER)])
+	main.queue_free()
+	main = null
+	await get_tree().process_frame
+	return result
+
+
+func test_a_transmitter_heals_a_gun_during_a_fight() -> void:
+	var alone: Dictionary = await _hold_the_gate(false, FIGHT_SECONDS)
+	assert_lt(alone["fell_after"], FIGHT_SECONDS, "the attack is more than the gun heals on its own")
+	var helped: Dictionary = await _hold_the_gate(true, FIGHT_SECONDS)
+	assert_eq(helped["fell_after"], INF, "with a transmitter it stands through the same attack")
+	assert_gt(helped["relay_work"], 0.0, "the transmitter put build power into it")
+	assert_clearly_more(helped["healed"], alone["healed"], 2.0, "it was healed far more")

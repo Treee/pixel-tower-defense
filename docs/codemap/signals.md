@@ -56,7 +56,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `_wave_log.add_ammo`
 - **repaired**
   - emitted in: Buildings._put_repair
-  - connected in: Main._ready → `gpu_world.add_repair`
+  - connected in: Main._ready → `gpu_world.add_repair`, test_power_scenarios._hold_the_gate → `(lambda)`
 - **repair_sent**
   - emitted in: Buildings._charge_pool
   - connected in: Main._ready → `_wave_log.add_repair`
