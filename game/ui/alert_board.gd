@@ -6,9 +6,9 @@ extends RefCounted
 ## stacking. Every entry can carry a world position for Locate. Pure data, unit tested.
 
 ## A problem's picture and urgency, by Buildings.Problem.
-const PROBLEM_SYMBOLS: Array[StringName] = [&"ruin", &"unlinked", &"emp", &"no_ammo", &"full", &"idle"]
+const PROBLEM_SYMBOLS: Array[StringName] = [&"ruin", &"emp", &"no_ammo", &"full", &"idle"]
 const PROBLEM_SEVERITY: Array[BuildingInfo.Severity] = [BuildingInfo.Severity.DANGER, BuildingInfo.Severity.WARNING,
-	BuildingInfo.Severity.WARNING, BuildingInfo.Severity.WARNING, BuildingInfo.Severity.OK, BuildingInfo.Severity.OK]
+	BuildingInfo.Severity.WARNING, BuildingInfo.Severity.OK, BuildingInfo.Severity.OK]
 ## Entries kept per alert (the list shows these; the count stays exact).
 const MAX_ENTRIES: int = 12
 

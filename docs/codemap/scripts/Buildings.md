@@ -2,13 +2,13 @@
 
 `game/buildings.gd` · extends `Node2D`
 
-All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). Placing a building costs rubble (buy; a generator's price rises with each one owned); the blueprint is then built with build power. The grid decides who is connected, not how much gets through:
+All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). Placing a building costs rubble (buy; a generator's price rises with each one owned); the blueprint is then built with build power. Everything works anywhere (user, 2026-12-28: build anywhere in sight, transmitters are remote build power):
 - the core and built generators with power make build power (free) into one pool at the core (RunState, ResourceCatalog.POWER, capped); `overdrive` doubles that and every build and refill rate, and then each point costs rubble;
-- anything with power (a route to the core, round any dark transmitter) draws from the pool directly, wherever it stands. When the pool can't cover everything it serves ammo first, then repair, then construction;
-- turret magazines are a build power buffer: a turret with power refills from the pool at `refill_rate`, and its shots draw on what it holds;
-- repair and construction are put in by the core and the transmitters in reach, each at its build rate (`core_build_rate`, `transmitter_build_rate`, raised by transmitter levels), split evenly over the work in its reach: repairs, then transmitter blueprints, then the rest. A far base builds only as fast as its own transmitters;
-- built transmitters pick up the rubble and ore lying within their link range (what kills throw and turrets dig loose, on the GPU) into their stores; with power, what they hold goes to the core's stock at once (cut off, they fill up and wait);
-- ground enemies bite buildings in their way (on the GPU); a damaged building is repaired by the relays in reach, and a wrecked one becomes a ruin: a blueprint again that rebuilds by itself once its placement rubble is paid again (turret XP is kept). Draws links (colored by the build power flowing out along them, with dots moving at that rate), blueprints and bars; built buildings themselves are drawn by the GPU world (see `building_built`).
+- every building that isn't dark (EMP) draws from the pool directly, wherever it stands. When the pool can't cover everything it serves ammo first, then repair, then construction;
+- turret magazines are a build power buffer: a turret refills from the pool at `refill_rate`, and its shots draw on what it holds;
+- every site builds and repairs itself at `site_build_rate`; the core and each transmitter in reach add their build rate (`core_build_rate`, `transmitter_build_rate`, raised by transmitter levels), split evenly over the work in their reach: repairs, then transmitter blueprints, then the rest;
+- built transmitters pick up the rubble and ore lying within their link range (what kills throw and turrets dig loose, on the GPU) into their stores; what they hold goes to the core's stock at once (dark, they fill up and wait);
+- ground enemies bite buildings in their way (on the GPU); a damaged building is repaired, and a wrecked one becomes a ruin: a blueprint again that rebuilds by itself once its placement rubble is paid again (turret XP is kept). Draws links (colored by the build power flowing out along them, with dots moving at that rate), blueprints and bars; built buildings themselves are drawn by the GPU world (see `building_built`).
 
 ## Signals
 
@@ -28,8 +28,9 @@ All of the player's buildings and the power grid between them (DESIGN.md "Power 
 - `@export generator_power_rate: float = 2.0`: Build power per second each built generator with power makes.
 - `@export overdrive_boost: float = 2.0`: Overdrive: build power output, build rates and refill rates are multiplied by this...
 - `@export overdrive_rubble_per_power: int = 1`: ...and each point of build power costs this much rubble while it is on (build power is otherwise free; 2026-12-13).
-- `@export core_build_rate: float = 10.0`: Build power per second the core can put into repairs and blueprints in its reach (the biggest crew: home builds and rebuilds fastest; Claude's first number, 2026-12-23).
-- `@export transmitter_build_rate: float = 2.0`: Build power per second each transmitter with power can put into repairs and blueprints in its reach (Claude's first number, 2026-12-23).
+- `@export site_build_rate: float = 5.0`: Build power per second every blueprint and damaged building puts into itself, wherever it stands, so nothing needs a transmitter to get built (user, 2026-12-28).
+- `@export core_build_rate: float = 10.0`: Build power per second the core adds to the repairs and blueprints in its reach.
+- `@export transmitter_build_rate: float = 10.0`: Build power per second each transmitter adds to the repairs and blueprints in its reach (as much as the core; user, 2026-12-28: building far out was too slow at 2).
 - `@export transmitter_level_bonus: float = 0.2`: Build rate a transmitter gains per level, as a share of its base (RelayLevels).
 - `@export refill_rate: float = 2.0`: Build power per second one turret's magazine (a refinery's tank) can take from the pool.
 - `@export_range(0.02, 0.5, 0.01) supply_interval: float = 0.1`: Seconds between supply steps (refill, repair, construction, shipping stores): the grid doesn't need every frame, and each step hands out what the time since the last one allows.
@@ -62,7 +63,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 ## Enums
 
 - `Work { REPAIR, RELAY_BUILD, BUILD }`: The work relays put build rate into, in the order they serve it: repairs, then transmitter blueprints (the grid grows before what will hang off it; user, 2026-12-16), then the rest.
-- `Problem { RUIN, DISCONNECTED, DARK, NO_AMMO, STORE_FULL }`: Trouble worth a marker over the building and an alert (see `problems()`), most urgent first. Normal construction and routine damage are not trouble.
+- `Problem { RUIN, DARK, NO_AMMO, STORE_FULL }`: Trouble worth a marker over the building and an alert (see `problems()`), most urgent first. Normal construction and routine damage are not trouble.
 
 ## Methods
 
@@ -81,17 +82,19 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `toggle_overdrive() -> void`
 - `power_rate() -> float`: Build power per second the core and generators with power make now (overdrive included).
 - `rubble_cost_per_power() -> int`: Rubble burned per point of build power now: none, unless overdrive is on.
-- `build_rate_of(relay: int) -> float`: Build power per second *relay* (Network.CORE or a transmitter) can put into the work in its reach now: the core's or a transmitter's rate, its level and overdrive included. Not asking whether it has power (see has_power).
-- `build_rate() -> float`: The whole grid's build rate now: build_rate_of every relay with power.
+- `build_rate_of(relay: int) -> float`: Build power per second *relay* (Network.CORE or a transmitter) can put into the work in its reach now: the core's or a transmitter's rate, its level and overdrive included. Not asking whether it is dark (see has_power).
+- `site_rate() -> float`: Build power per second a site puts into itself, with no relay in reach (overdrive included).
+- `build_rate_at(at: Vector2) -> float`: The most build power per second a lone job at *at* would get now: its own site_rate and every working relay in reach.
+- `build_rate() -> float`: The most build power per second the base can put to work now: build_rate_of every working relay, and the site_rate of each job there is.
 - `turret_refill_rate() -> float`: Build power per second one turret can refill now (overdrive included).
 - `build_busy() -> float`: Share of the whole grid's build rate the last supply step put to work (repair and construction), 0 to 1.
 - `shut_down() -> void`: The core has fallen: no more build power, ammo, repairs or shipping.
 - `backlog() -> int`: Build power still missing across every blueprint (ruins included).
-- `ammo_waiting(seconds: float) -> int`: Turrets that have been empty for at least *seconds*: cut off, or the pool ran dry.
+- `ammo_waiting(seconds: float) -> int`: Turrets that have been empty for at least *seconds*: dark, or the pool ran dry.
 - `build_waiting() -> int`: Blueprints (and paid ruins) waiting for build power.
 - `longest_waiting(seconds: float) -> int`: The paid blueprint (or ruin) that has waited longest for build power, if it has waited at least *seconds*; BuildingLayout.NO_BUILDING when none has. The bot puts a transmitter by it when the pool has power but the build rate there falls short.
-- `generator_count() -> int`: Built generators with power.
-- `has_power(slot: int) -> bool`: Whether *slot* gets build power now: it isn't dark itself and a relay in its reach isn't either (a built transmitter is in its own reach). Power field: nothing has to lead back to the core (user, 2026-12-23).
+- `generator_count() -> int`: Built generators that aren't dark.
+- `has_power(slot: int) -> bool`: Whether *slot* gets build power now: anything that isn't dark does, wherever it stands (user, 2026-12-28).
 - `network_stats(limit: int = 8) -> Dictionary`: The grid's measured state for the statistics window: built buildings per kind, blueprints, build power made per second, the grid's build rate and how much of it worked, the build power per second going into ammo, what is waiting ([repairs, empty turrets, blueprints]), the build power still missing and the *limit* links with the most flowing out along them ({from, to (names), rate (build power per second)}), busiest first.
 - `problems() -> Array[Dictionary]`: Every building in trouble, at most one problem each (the most urgent): [{slot, kind, at, problem}] with problem a `Problem`, lowest slot first. For the exception markers and alerts. The problems come from a sweep that checks buildings a slice at a time (problem_sweep_ms a frame, and once more here), so with many buildings a change shows up within a pass, not at once; a small base is checked whole on every call.
 - `problem_of(slot: int) -> int`: *slot*'s most urgent `Problem`, or -1.
@@ -115,7 +118,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Private methods
 
-`_point_name`, `_sweep_problems`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_relay_changed`, `_forget_reach_near`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_cache_links`, `_add_leg`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_links`, `_draw_flow_dots`, `_draw_blueprints`, `_draw_blueprint`, `_draw_marks`, `_default_load_colors`, `_draw_bar`
+`_point_name`, `_sweep_problems`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_put_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_relay_changed`, `_forget_reach_near`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_cache_links`, `_add_leg`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_links`, `_draw_flow_dots`, `_draw_blueprints`, `_draw_blueprint`, `_draw_marks`, `_default_load_colors`, `_draw_bar`
 
 ## In scenes and resources
 

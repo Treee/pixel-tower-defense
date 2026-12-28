@@ -12,7 +12,6 @@ var ruins: int = 0
 var damaged: int = 0
 var low_ammo: int = 0
 var dark: int = 0
-var disconnected: int = 0
 var dps: float = 0.0
 
 
@@ -33,8 +32,6 @@ static func of(infos: Array[BuildingInfo]) -> SelectionSummary:
 			summary.low_ammo += 1
 		if info.dark_seconds > 0.0:
 			summary.dark += 1
-		if not info.connected:
-			summary.disconnected += 1
 		if info.has_combat and info.is_built():
 			summary.dps += info.dps
 	var order: Array[int] = counts.keys()
@@ -49,7 +46,7 @@ func problems() -> PackedStringArray:
 	var lines: PackedStringArray = PackedStringArray()
 	for pair: Array in [[blueprints, "blueprint", "blueprints"], [ruins, "ruin", "ruins"],
 			[damaged, "damaged", "damaged"], [low_ammo, "low on ammo", "low on ammo"],
-			[dark, "dark", "dark"], [disconnected, "not connected", "not connected"]]:
+			[dark, "dark", "dark"]]:
 		if pair[0] > 0:
 			lines.append("%d %s" % [pair[0], pair[1] if pair[0] == 1 else pair[2]])
 	return lines

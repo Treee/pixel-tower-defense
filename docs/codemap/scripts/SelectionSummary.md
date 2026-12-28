@@ -13,7 +13,6 @@ What a selection of several buildings adds up to, from their BuildingInfo snapsh
 - `damaged: int = 0`
 - `low_ammo: int = 0`
 - `dark: int = 0`
-- `disconnected: int = 0`
 - `dps: float = 0.0`
 
 ## Methods

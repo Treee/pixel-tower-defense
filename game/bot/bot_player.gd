@@ -1235,7 +1235,7 @@ func _spot_fits(at: Vector2, max_from_core: float, lane: Vector2, moving: Array[
 		return false
 	if moving.is_empty():
 		return _can_place(at)
-	return _buildings.layout.can_place(at, moving) and _open_ground(at) and not _wakes_den(at) \
+	return _buildings.layout.can_place(at, moving) and _open_ground(at) and _seen(at) and not _wakes_den(at) \
 		and not (_buildings.network.planned_anchor_at(at) in [Network.NONE] + moving)
 
 
@@ -1268,7 +1268,7 @@ func _place_generator() -> Vector2:
 	return Vector2.INF
 
 
-# Build rate is local (power grid, 2026-12-23): when the pool has power but a blueprint has
+# Relays add build rate to what is near them: when the pool has power but a blueprint has
 # waited build_wait_seconds, the relays round it are too few, so a transmitter goes in beside
 # it. "" when nothing waits, the pool is short, or enough relays stand there already.
 func _build_rate_relay(pool_full: bool) -> String:
@@ -1354,8 +1354,10 @@ func _in_lane(at: Vector2, dir: Vector2) -> bool:
 	return offset.dot(dir) > _hollow - 2.0 and absf(offset.cross(dir)) < open_lane * 0.5 + 3.0
 
 
+# The player's rules (free open ground in sight), and the bot's own habits: near a (planned)
+# relay, where building is fast, and not beside a sleeping den.
 func _can_place(at: Vector2) -> bool:
-	return _buildings.layout.can_place(at) and _open_ground(at) and not _wakes_den(at) \
+	return _buildings.layout.can_place(at) and _open_ground(at) and _seen(at) and not _wakes_den(at) \
 		and _buildings.network.planned_anchor_at(at) != Network.NONE
 
 

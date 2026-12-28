@@ -53,12 +53,10 @@ static func key_of(index: int) -> int:
 	return (index + 1) % 10
 const SELECT_COLOR: Color = Color(1.0, 1.0, 1.0, 0.9)
 const INVALID_COLOR: Color = Color(1.0, 0.25, 0.2)
-## Ghost link lines: to a built relay (connects at once), to a blueprint transmitter (connects
-## once that is built), none in reach (dashed toward the nearest), and the unconnected
-## buildings a ghost transmitter would pick up.
+## Ghost link lines: to a built relay (speeds up building at once), to a blueprint transmitter
+## (once that is built), and to the buildings only a ghost transmitter would speed up.
 const LINK_NOW_COLOR: Color = Color(0.55, 1.0, 0.6, 0.85)
 const LINK_LATER_COLOR: Color = Color(0.55, 1.0, 0.6, 0.6)
-const NO_LINK_COLOR: Color = Color(1.0, 0.3, 0.25, 0.7)
 const PICKUP_COLOR: Color = Color(0.7, 0.9, 1.0, 0.6)
 ## Drags shorter than this (world pixels) from open ground count as a click (deselect), not a fill.
 const MIN_FILL_DRAG: float = 2.0
@@ -270,9 +268,6 @@ func _draw_placements(cells: PackedVector2Array, kind: int) -> void:
 				draw_line(at, link["to"], LINK_NOW_COLOR, 0.3)
 			Link.LATER:
 				draw_dashed_line(at, link["to"], LINK_LATER_COLOR, 0.3, 1.0)
-			_:
-				if link.has("to"):
-					draw_dashed_line(at, link["to"], NO_LINK_COLOR, 0.3, 1.0)
 	if kind == BuildingCatalog.TRANSMITTER:
 		_draw_pickups(cells)
 	if kind == BuildingCatalog.REFINERY:
@@ -289,8 +284,8 @@ func _draw_aura(at: Vector2, element: int) -> void:
 	draw_arc(at, BuildingCatalog.REFINERY_AURA, 0.0, TAU, 48, Color(color, 0.6), 0.3)
 
 
-# Dashed lines from ghost transmitters to the buildings that aren't connected yet (not even
-# once blueprints are built) and that they would link up.
+# Dashed lines from ghost transmitters to the buildings no relay helps yet (not even once
+# blueprints are built) and that they would speed up.
 func _draw_pickups(cells: PackedVector2Array) -> void:
 	var network: Network = _buildings.network
 	for slot: int in _buildings.layout.slots():
@@ -303,9 +298,8 @@ func _draw_pickups(cells: PackedVector2Array) -> void:
 				break
 
 
-# For each ghost in [param cells]: the relay it would hang off ("to") and whether that link
-# works now, once blueprints are built, or not at all (then "to" is the nearest relay, if
-# any). Ghost transmitters earlier in the list relay for later ones (a fill drag of them
+# For each ghost in [param cells]: the nearest relay that would speed up its building ("to") and
+# whether it does so now, once blueprints are built, or there is none in reach (no "to"). Ghost transmitters earlier in the list relay for later ones (a fill drag of them
 # makes a chain).
 func _plan_links(cells: PackedVector2Array, kind: int) -> Array[Dictionary]:
 	var network: Network = _buildings.network
@@ -324,11 +318,7 @@ func _plan_links(cells: PackedVector2Array, kind: int) -> Array[Dictionary]:
 			if at.distance_to(other) <= reach and at.distance_to(other) < best:
 				link = {"to": other, "state": Link.LATER}
 				best = at.distance_to(other)
-		if link["state"] == Link.NONE:
-			var nearest: int = network.nearest_planned_relay(at)
-			if nearest != Network.NONE:
-				link["to"] = network.position_of(nearest)
-		elif kind == BuildingCatalog.TRANSMITTER:
+		if kind == BuildingCatalog.TRANSMITTER:
 			chained.append(at)
 		result.append(link)
 	return result
@@ -653,6 +643,7 @@ func placement_preview() -> Dictionary:
 			reasons[why] = reasons.get(why, 0) + 1
 	return {"kind": kind, "count": cells.size(), "placeable": bought, "cost": cost, "budget": budget,
 		"price": _buildings.placement_cost(kind, 0), "power": BuildingCatalog.COSTS[kind] * bought,
+		"rate": _buildings.build_rate_at(cells[0]),
 		"reasons": _reason_lines(reasons, cells.size()), "wakes_den": _wakes_den(built)}
 
 

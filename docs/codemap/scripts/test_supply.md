@@ -2,7 +2,7 @@
 
 `test/unit/test_supply.gd` · extends `GutTest`
 
-The power grid (DESIGN.md "Power grid", 2026-12-23): one pool everything with power draws from (ammo, then repair, then construction), local build rates (the core and each transmitter build what is in their reach), connection and dark transmitters, transmitter levels, stores going home, overdrive and placement costs.
+The power grid (DESIGN.md "Power grid", 2026-12-23): one pool everything with power draws from (ammo, then repair, then construction), local build rates (the core and each transmitter add to what is in their reach, every site builds itself), dark transmitters, transmitter levels, stores going home, overdrive and placement costs.
 
 ## Properties
 
@@ -22,11 +22,11 @@ The power grid (DESIGN.md "Power grid", 2026-12-23): one pool everything with po
 - `test_a_short_pool_serves_ammo_before_construction() -> void`
 - `test_a_relay_repairs_before_it_builds() -> void`
 - `test_transmitter_blueprints_are_built_before_others() -> void`
-- `test_build_rate_is_local() -> void`
+- `test_the_core_and_transmitters_add_their_rate_in_their_reach() -> void`
 - `test_more_transmitters_build_faster() -> void`
 - `test_a_relay_splits_its_rate_evenly() -> void`
-- `test_nothing_out_of_reach_is_built_or_refilled() -> void`
-- `test_a_dark_transmitter_turns_off_only_what_no_other_relay_reaches() -> void`
+- `test_buildings_out_of_every_reach_build_repair_and_refill_on_their_own() -> void`
+- `test_a_dark_transmitter_only_slows_the_work_near_it() -> void`
 - `test_transmitters_level_up_from_building() -> void`
 - `test_stores_go_home_at_once_with_power_and_wait_without() -> void`
 - `test_flow_is_shown_from_the_relay_to_what_it_feeds() -> void`

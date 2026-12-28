@@ -20,12 +20,12 @@ Every action that changes something emits `acted`, a readable log of the run.
 ## Methods
 
 - `setup(run_state: RunState, buildings: Buildings, world_size: int) -> void`: Hands down what the actions change: the run's wallet, the buildings and the world size.
-- `set_visibility(data: PackedByteArray) -> void`: Takes the latest fog picture (see `GpuWorld.visibility_read`): until the first masks arrive, building needs sight, and walls always do.
-- `set_masks(masks: WorldMasks) -> void`: Hands down the world masks (main keeps them current from GpuWorld.masks_read): buildings may go into fog but not onto rock.
-- `can_place(at: Vector2) -> bool`: Whether a building may stand at *at* (a cell center): spacing, core clearance and open ground. Costs and unlocks are checked by build.
+- `set_visibility(data: PackedByteArray) -> void`: Takes the latest fog picture (see `GpuWorld.visibility_read`): buildings and walls may only go where it shows the ground in sight.
+- `set_masks(masks: WorldMasks) -> void`: Hands down the world masks (main keeps them current from GpuWorld.masks_read): buildings may not stand on rock.
+- `can_place(at: Vector2) -> bool`: Whether a building may stand at *at* (a cell center): spacing, core clearance, open ground and sight (user, 2026-12-28: build anywhere you can see). Costs and unlocks are checked by build.
 - `can_move(slots: Array[int], offset: Vector2) -> bool`: Whether the buildings in *slots* may all move by *offset*.
 - `refusal(at: Vector2, ignore: Array[int] = []) -> String`: Why a building can't go at *at* ("" when it can), ignoring the buildings in *ignore* (the ones being moved). Agrees with can_place and can_move.
-- `open_ground(at: Vector2) -> bool`: Open ground for a building's body: no rock under it, seen or not (sight is only needed while no masks have arrived yet).
+- `open_ground(at: Vector2) -> bool`: Open ground for a building's body: no rock under it, seen or not (while no masks have arrived yet, ground in sight).
 - `is_visible(at: Vector2) -> bool`: True when the ground at *at* is in sight (always true without fog data).
 - `refund_of(slot: int) -> int`: Rubble selling *slot* would give back now.
 - `build(at: Vector2, kind: int) -> int`: Buys a *kind* blueprint at *at* (snapped to its cell's center) if the kind is unlocked, the spot allows it and the rubble is there. Returns its slot, or BuildingLayout.NO_BUILDING.

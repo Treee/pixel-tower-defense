@@ -6,12 +6,12 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **World:** main.tscn starts on the surface (`surface_terrain.tres`); surface plan phases 1-5 done. Cave world: `cave_terrain.tres` (tests: `start_cave_game()`).
 - **Enemies:** nests, and dens with a den boss. Waves 1-10 plain swarm, specials from 11, stream mode in the debug panel. Everything but bosses is 1 px (`WaveDirector.multipixels = false`).
 - **Bosses and surges:** medium boss every 5 waves from W10, big every 25; HP follows `expected_dps(wave)`; they drop essence only when killed. A living boss holds surges up to `boss_hold_seconds` 60. Surge size grows with wave and kills, capped at 5x.
-- **Power grid** (steps 1, 3, 4): one pool, no packets. The core and every built transmitter power, build and repair within reach; no chain back to the core.
+- **Remote build power** (2026-12-28, DESIGN.md): build on any open ground in sight; every site builds and repairs itself (5/s), the core and each transmitter in reach add 10/s. One pool feeds ammo everywhere. An EMP on a transmitter only stops its help.
 - **Turrets:** Riveter/Drill/Charge/Emitter/Sprayer, element statuses, the Refinery aura. Transmitters pick up piles.
-- **Overlays:** Firepower, Power, Noise, Routes, Fighting heat, Bot; drawer on M, value under the cursor, active field on the minimap.
+- **Overlays:** Firepower, Build speed (`PowerLayer`), Noise, Routes, Fighting heat, Bot; drawer on M, value under the cursor, active field on the minimap.
 - **Terrain depth:** shading, terraces, hill shadows in `light.glsl` (+0.15 ms/tick; `GpuWorld.terrain_depth` switches it). Lighting off is flat. Eyes stay at 1 level (user).
 - **UI** redesign done, paused. **Progression pacing** accepted (`progression_default.tres`).
-- **Tests:** GUT 417/417, scenarios 102/102 (2026-12-23). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
+- **Tests:** GUT 419/419, scenarios 104/104 (2026-12-28). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
 On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Now: the milestone "Clear the testing list" (#1-#9), then "Scale to 100k turrets" (#10-#13; bench: `.\test\scenarios\run_scenarios.ps1 -Bench -Test scale_10k`).

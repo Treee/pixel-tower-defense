@@ -336,7 +336,7 @@ func _show_resources() -> void:
 		match resource:
 			ResourceCatalog.POWER:
 				limits.append("Makes up to %s/s (core and %d generators)" % [_num(buildings.power_rate()), buildings.generator_count()])
-				limits.append("Builds up to %s/s (core and transmitters in reach of the work)" % _num(buildings.build_rate()))
+				limits.append("Builds up to %s/s (each site itself, plus the core and transmitters in reach)" % _num(buildings.build_rate()))
 				limits.append("Each turret refills up to %s/s" % _num(buildings.turret_refill_rate()))
 				if buildings.overdrive:
 					limits.append("Overdrive on")
@@ -893,8 +893,7 @@ func _on_overlay_follow_tool_toggled(on: bool) -> void:
 
 
 ## The overlay a tool brings while it is picked (DESIGN.md "Overlays"): turrets bring
-## Firepower; every other building (transmitter, generator, ...) brings Power coverage, since
-## it may only go where a relay reaches.
+## Firepower; every other building (transmitter, generator, ...) brings Build speed.
 static func tool_overlay(tool: int) -> StringName:
 	if BuildingCatalog.is_turret(tool):
 		return &"firepower"

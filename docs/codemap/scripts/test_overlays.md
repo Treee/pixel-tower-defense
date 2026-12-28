@@ -22,6 +22,7 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 - `test_developer_layers_only_with_dev_tools() -> void`
 - `test_tools_bring_their_overlay() -> void`
 - `test_power_coverage_marks_what_relays_reach() -> void`
+- `test_build_speed_adds_up_where_transmitters_overlap() -> void`
 - `test_power_coverage_powered_wins_over_dark_and_planned() -> void`
 - `test_overlay_choice_is_kept_between_runs() -> void`
 - `test_cell_index_finds_the_cell_under_a_world_spot() -> void`

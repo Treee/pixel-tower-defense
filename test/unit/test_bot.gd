@@ -382,7 +382,11 @@ func test_off_the_cave_map_a_miner_goes_to_the_nearest_rock() -> void:
 			terrain[(y * SIZE + x) * 4] = PixelMaterial.STONE
 	bot.set_masks(WorldMasks.from_terrain(terrain, SIZE))
 	_fight_east()
-	bot.set_visibility(_picture(0.0, 0.0))
+	var sight: PackedByteArray = _picture(0.0, 0.0)
+	for y: int in range(CORE_AT.y, SIZE): # The south-west in sight too: building needs it.
+		for x: int in int(CORE_AT.x):
+			sight[(y * SIZE + x) * 4] = 1
+	bot.set_visibility(sight)
 	bot.set_wave(2)
 	watch_signals(actions)
 	_think_and_list(60, BuildingCatalog.GUN)

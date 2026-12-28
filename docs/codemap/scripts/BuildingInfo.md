@@ -17,7 +17,6 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 - `rebuild_rubble: int = 0`: Rubble a ruin waits for before it can be rebuilt.
 - `hp: float = 0.0`
 - `max_hp: float = 0.0`
-- `connected: bool = true`
 - `dark_seconds: float = 0.0`: Seconds left in the dark after an EMP (0 = not dark).
 - `has_ammo: bool = false`: Turrets: ammo.
 - `ammo: float = 0.0`
@@ -41,7 +40,7 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 - `store_cap: float = 0.0`
 - `has_output: bool = false`: Generators and the core: what they make.
 - `power_rate: float = 0.0`
-- `is_relay: bool = false`: Relays (core, transmitters): build power per second they put into the work in their reach (0 without power), and how many repairs and blueprints are in reach now.
+- `is_relay: bool = false`: Relays (core, transmitters): build power per second they put into the work in their reach (0 while dark), and how many repairs and blueprints are in reach now.
 - `build_rate: float = 0.0`
 - `work_count: int = 0`
 - `has_element: bool = false`: A refinery: the element it makes (ElementCatalog id), which the player can change.

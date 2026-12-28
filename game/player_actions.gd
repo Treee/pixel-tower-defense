@@ -34,24 +34,24 @@ func setup(run_state: RunState, buildings: Buildings, world_size: int) -> void:
 	_world_size = world_size
 
 
-## Takes the latest fog picture (see [signal GpuWorld.visibility_read]): until the first
-## masks arrive, building needs sight, and walls always do.
+## Takes the latest fog picture (see [signal GpuWorld.visibility_read]): buildings and walls may
+## only go where it shows the ground in sight.
 func set_visibility(data: PackedByteArray) -> void:
 	_visibility = data
 
 
 ## Hands down the world masks (main keeps them current from GpuWorld.masks_read): buildings
-## may go into fog but not onto rock.
+## may not stand on rock.
 func set_masks(masks: WorldMasks) -> void:
 	_masks = masks
 
 
 # --- Placement rules ---------------------------------------------------------------------
 
-## Whether a building may stand at [param at] (a cell center): spacing, core clearance and
-## open ground. Costs and unlocks are checked by build.
+## Whether a building may stand at [param at] (a cell center): spacing, core clearance,
+## open ground and sight (user, 2026-12-28: build anywhere you can see). Costs and unlocks are checked by build.
 func can_place(at: Vector2) -> bool:
-	return _buildings.layout.can_place(at) and open_ground(at)
+	return _buildings.layout.can_place(at) and open_ground(at) and is_visible(at)
 
 
 ## Whether the buildings in [param slots] may all move by [param offset].
@@ -59,7 +59,8 @@ func can_move(slots: Array[int], offset: Vector2) -> bool:
 	if slots.is_empty() or not _buildings.layout.can_move(slots, offset):
 		return false
 	for slot: int in slots:
-		if not open_ground(_buildings.layout.position_of(slot) + offset):
+		var to: Vector2 = _buildings.layout.position_of(slot) + offset
+		if not open_ground(to) or not is_visible(to):
 			return false
 	return true
 
@@ -76,11 +77,13 @@ func refusal(at: Vector2, ignore: Array[int] = []) -> String:
 		return "Too close to another building"
 	if not open_ground(at):
 		return "Rock in the way" if _masks != null and _masks.is_ready() else "Not in sight"
+	if not is_visible(at):
+		return "Not in sight"
 	return ""
 
 
-## Open ground for a building's body: no rock under it, seen or not (sight is only needed
-## while no masks have arrived yet).
+## Open ground for a building's body: no rock under it, seen or not (while no masks have
+## arrived yet, ground in sight).
 func open_ground(at: Vector2) -> bool:
 	if _masks == null or not _masks.is_ready():
 		return is_visible(at)

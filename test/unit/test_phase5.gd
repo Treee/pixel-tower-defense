@@ -161,12 +161,12 @@ func test_network_stats_and_rows() -> void:
 	_built(BuildingCatalog.GUN)
 	_buildings.buy(AT + Vector2(10, 0), BuildingCatalog.GUN)
 	for i: int in 3:
-		_buildings._process(0.1) # The built gun refills, the blueprint is built: both draw power.
+		_buildings._process(0.1) # The built gun refills from the pool, the core helps build the blueprint.
 	var stats: Dictionary = _buildings.network_stats()
 	assert_eq(stats["built"][BuildingCatalog.GUN], 1)
 	assert_eq(stats["blueprints"], 1)
 	var busiest: Array = stats["busiest"]
-	assert_eq(busiest.size(), 2, "power flows out to both guns from the core")
+	assert_eq(busiest.size(), 1, "the core works on the blueprint")
 	assert_true(busiest[0]["from"] == "Core" or busiest[0]["to"] == "Core")
 	var rows: Array[PackedStringArray] = StatisticsText.network_rows(stats)
 	assert_eq(rows[0], PackedStringArray(["Riveter", "1"]))

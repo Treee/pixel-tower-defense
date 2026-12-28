@@ -317,4 +317,4 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_building_damage](test_building_damage.md), [test_cave_layout](test_cave_layout.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)
+[ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_building_damage](test_building_damage.md), [test_cave_layout](test_cave_layout.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md), [test_power_scenarios](test_power_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)

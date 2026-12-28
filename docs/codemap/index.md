@@ -19,7 +19,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [Main](scripts/Main.md) | Node2D | 1 | The playable slice. |
 | [MapSetup](scripts/MapSetup.md) | RefCounted | 1 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
-| [Network](scripts/Network.md) | RefCounted | 5 | The power field (DESIGN.md "Power grid", user, 2026-12-23… |
+| [Network](scripts/Network.md) | RefCounted | 5 | Who speeds up work where (DESIGN.md "Remote build power", user, 2026-12-28)… |
 | [NoiseMap](scripts/NoiseMap.md) | RefCounted | 4 | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player does makes noise (breaking rock and mining loud, shots quiet, construction). |
 | [PlayerActions](scripts/PlayerActions.md) | Node | 3 | Everything a player can change in a run, with the player's rules: build, sell, move, walls, stone marks, upgrades, overdrive and supply order. |
 | [ResourceFlow](scripts/ResourceFlow.md) | RefCounted | 1 | Measures how fast each resource comes in and goes out, per source (RunState's resource_flowed… |
@@ -67,7 +67,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [MapOverlays](scripts/MapOverlays.md) | Node2D | 1 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
 | [NoiseLayer](scripts/NoiseLayer.md) | OverlayLayer | 1 | Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the land, which makes nests stream harder and wakes dens. |
 | [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 10 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
-| [PowerLayer](scripts/PowerLayer.md) | OverlayLayer | 1 | Power coverage (DESIGN.md "Overlays", "Power grid"): where the relays reach. |
+| [PowerLayer](scripts/PowerLayer.md) | OverlayLayer | 1 | Build speed (DESIGN.md "Overlays", "Remote build power"): where the relays speed up building and repair. |
 | [RoutesLayer](scripts/RoutesLayer.md) | OverlayLayer | 1 | Enemy routes (DESIGN.md "Overlays")… |
 
 ## game/tools/
@@ -170,6 +170,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
+| [bench_noise_scenarios](scripts/bench_noise_scenarios.md) | ScenarioTest |  | What the `noise` step (Main._step_noise… |
 | [bench_scale_scenarios](scripts/bench_scale_scenarios.md) | ScenarioTest |  | Scale bench (user, 2026-12-23… |
 | [ScenarioTest](scripts/ScenarioTest.md) | GutTest |  | Base for scenario tests (2026-12-16)… |
 | [test_boss_scenarios](scripts/test_boss_scenarios.md) | ScenarioTest |  | Boss ends (2026-12-23)… |
@@ -187,6 +188,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_perf_scenarios](scripts/test_perf_scenarios.md) | ScenarioTest |  | Performance at scale: CPU cost per part (FrameCosts) of a big built network, measured in the real game. |
 | [test_pickup_scenarios](scripts/test_pickup_scenarios.md) | ScenarioTest |  | Transmitters picking up drops (2026-12-17, user: "a resource dropped should never be duplicated"; extractors until 2026-12-21). |
 | [test_pocket_scenarios](scripts/test_pocket_scenarios.md) | ScenarioTest |  | Hazard pockets and den hints (surface world phase 5, 2026-12-22; DESIGN.md "Phase 5 decisions")… |
+| [test_power_scenarios](scripts/test_power_scenarios.md) | ScenarioTest |  | Remote build power in the whole game (DESIGN.md "Remote build power", user, 2026-12-28)… |
 | [test_refinery_scenarios](scripts/test_refinery_scenarios.md) | ScenarioTest |  | The Fire refinery's aura (user, 2026-12-21; roster step 3), across the whole game… |
 | [test_status_scenarios](scripts/test_status_scenarios.md) | ScenarioTest |  | Enemy status (user, 2026-12-21; build order step 2)… |
 | [test_surface_scenarios](scripts/test_surface_scenarios.md) | ScenarioTest |  | The surface world (main.tscn's default map since 2026-12-22; DESIGN.md "Surface world and biomes")… |

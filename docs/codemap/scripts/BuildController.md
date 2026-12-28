@@ -28,11 +28,11 @@ Turns the player's mouse and tool input into buildings and walls. With a buildin
 
 - `TOOL_ORDER: Array[int]`: Every tool, in key and tool-bar order (keys 1–9, 0; 0 is the refinery since 2026-12-21).
 - `TOOL_ACTIONS: Array[StringName]`: The number-key actions 1-9, 0: each picks the tool in that slot of the quickbar's active row (slot_tools; by default TOOL_ORDER).
-- `LINK_NOW_COLOR: Color = Color(0.55, 1.0, 0.6, 0.85)`: Ghost link lines: to a built relay (connects at once), to a blueprint transmitter (connects once that is built), none in reach (dashed toward the nearest), and the unconnected buildings a ghost transmitter would pick up.
+- `LINK_NOW_COLOR: Color = Color(0.55, 1.0, 0.6, 0.85)`: Ghost link lines: to a built relay (speeds up building at once), to a blueprint transmitter (once that is built), and to the buildings only a ghost transmitter would speed up.
 - `MIN_FILL_DRAG: float = 2.0`: Drags shorter than this (world pixels) from open ground count as a click (deselect), not a fill.
 - `DEN_WAKE_COLOR: Color = Color(0.95, 0.7, 1.0, 0.5)`: A sleeping den's wake circle near a ghost (violet, like the den's twinkle), and the same circle when a ghost stands inside it (placing there wakes the den).
 
-Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SELECT_COLOR: Color = Color(1.0, 1.0, 1.0, 0.9)`, `INVALID_COLOR: Color = Color(1.0, 0.25, 0.2)`, `LINK_LATER_COLOR: Color = Color(0.55, 1.0, 0.6, 0.6)`, `NO_LINK_COLOR: Color = Color(1.0, 0.3, 0.25, 0.7)`, `PICKUP_COLOR: Color = Color(0.7, 0.9, 1.0, 0.6)`, `DEN_WAKES_COLOR: Color = Color(1.0, 0.3, 0.25, 0.85)`, `MARK_COLOR: Color = Color(1.0, 0.62, 0.2)`, `UNMARK_COLOR: Color = Color(0.8, 0.85, 0.9)`
+Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SELECT_COLOR: Color = Color(1.0, 1.0, 1.0, 0.9)`, `INVALID_COLOR: Color = Color(1.0, 0.25, 0.2)`, `LINK_LATER_COLOR: Color = Color(0.55, 1.0, 0.6, 0.6)`, `PICKUP_COLOR: Color = Color(0.7, 0.9, 1.0, 0.6)`, `DEN_WAKES_COLOR: Color = Color(1.0, 0.3, 0.25, 0.85)`, `MARK_COLOR: Color = Color(1.0, 0.62, 0.2)`, `UNMARK_COLOR: Color = Color(0.8, 0.85, 0.9)`
 
 ## Enums
 

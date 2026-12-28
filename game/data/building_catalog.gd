@@ -83,7 +83,7 @@ const DESCRIPTIONS: Array[String] = [
 	"Lobbed blast that needs no sight; craters terrain into rubble",
 	"Pulse ring: damages everything close around it and cracks marked rock in reach",
 	"Sprays a short cone of water: a little damage to every ground enemy in it, wets the ground for a few seconds and puts out fire; can't hit flyers",
-	"Powers, builds and repairs everything in its reach (no link back to the core needed), lets you build further out, and picks up rubble and ore lying within its reach",
+	"Remote build power: speeds up building and repair of everything in its reach (several add up), and picks up rubble and ore lying within its reach",
 	"Burns rubble into build power for blueprints",
 	"Turns build power from the network into element charges for turrets close by; pick its element (Fire, Frost, Lightning, Acid, Poison) in the inspector. Fire: the Sprayer becomes a flamethrower, the Charge leaves burning ground. Out of charges, turrets fire plain shots",
 ]

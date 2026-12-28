@@ -26,7 +26,6 @@ var build_cost: int = 0
 var rebuild_rubble: int = 0
 var hp: float = 0.0
 var max_hp: float = 0.0
-var connected: bool = true
 ## Seconds left in the dark after an EMP (0 = not dark).
 var dark_seconds: float = 0.0
 
@@ -65,7 +64,7 @@ var has_output: bool = false
 var power_rate: float = 0.0
 
 ## Relays (core, transmitters): build power per second they put into the work in their reach
-## (0 without power), and how many repairs and blueprints are in reach now.
+## (0 while dark), and how many repairs and blueprints are in reach now.
 var is_relay: bool = false
 var build_rate: float = 0.0
 var work_count: int = 0
@@ -105,19 +104,15 @@ func status() -> String:
 		State.REBUILDING:
 			return "Rebuilding: %d / %d build power" % [build_progress, build_cost]
 		State.BLUEPRINT:
-			if not connected:
-				return "Blueprint: not connected"
 			return "Blueprint: %d / %d build power" % [build_progress, build_cost]
 	if dark_seconds > 0.0:
 		return "Dark (EMP): back in %.1f s" % dark_seconds
-	if not connected:
-		return "Not connected: no power"
 	if has_ammo and ammo < 1.0:
 		return "Out of ammo"
 	if is_low_ammo():
 		return "Low on ammo"
 	if is_store_full():
-		return "Store full: no power to send it home"
+		return "Store full: can't send it home"
 	if is_damaged() and hp < max_hp * 0.5:
 		return "Badly damaged"
 	return "Working"
@@ -130,8 +125,8 @@ func severity() -> Severity:
 		State.REBUILDING:
 			return Severity.WARNING
 		State.BLUEPRINT:
-			return Severity.OK if connected else Severity.WARNING
-	if dark_seconds > 0.0 or not connected or (has_ammo and ammo < 1.0) or (is_damaged() and hp < max_hp * 0.5):
+			return Severity.OK
+	if dark_seconds > 0.0 or (has_ammo and ammo < 1.0) or (is_damaged() and hp < max_hp * 0.5):
 		return Severity.DANGER
 	if is_low_ammo() or is_store_full():
 		return Severity.WARNING

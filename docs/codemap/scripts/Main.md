@@ -57,7 +57,7 @@ The playable slice. Only wires the parts together: world, run state, waves, buil
 ## Methods
 
 - `static dev_tools() -> bool`: Developer tools (the debug panel with cheats, map and spawn tools; the bot; the noise overlay) work in the editor and in builds exported with the custom feature "dev_tools". Player builds leave them out.
-- `static tool_overlay(tool: int) -> StringName`: The overlay a tool brings while it is picked (DESIGN.md "Overlays"): turrets bring Firepower; every other building (transmitter, generator, ...) brings Power coverage, since it may only go where a relay reaches.
+- `static tool_overlay(tool: int) -> StringName`: The overlay a tool brings while it is picked (DESIGN.md "Overlays"): turrets bring Firepower; every other building (transmitter, generator, ...) brings Build speed.
 - `debug_noise() -> Dictionary`: Playtest helper (MCP): everything a playtest check reads, in one call. Noise readout for playtests: the loudest cell and the total, each nest's noise, activity and rate, each sleeping den's noise and restlessness, the surge clock.
 - `debug_snapshot() -> Dictionary`
 - `set_time(paused: bool, speed: float = 1.0) -> void`: Pauses the game, or runs it at *speed* (the nearest of SPEEDS). Scenario tests use this; the player uses the time module and keys.
@@ -80,4 +80,4 @@ The playable slice. Only wires the parts together: world, run state, waves, buil
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md)
+[ScenarioTest](ScenarioTest.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md), [test_power_scenarios](test_power_scenarios.md)
