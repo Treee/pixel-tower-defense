@@ -170,6 +170,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
+| [bench_bot_scenarios](scripts/bench_bot_scenarios.md) | ScenarioTest |  | Whole bot runs in stream mode (issue #8), for what one playtest can't show… |
 | [bench_noise_scenarios](scripts/bench_noise_scenarios.md) | ScenarioTest |  | What the `noise` step (Main._step_noise… |
 | [bench_scale_scenarios](scripts/bench_scale_scenarios.md) | ScenarioTest |  | Scale bench (user, 2026-12-23… |
 | [ScenarioTest](scripts/ScenarioTest.md) | GutTest |  | Base for scenario tests (2026-12-16)… |

@@ -3,6 +3,11 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Bot tests, #8)
+- New bench `test/scenarios/bench_bot_scenarios.gd`: whole bot runs (surface, cave with and without prospecting, 3 seeds, 25 game min), a den woken at minute 8, and why the digger stops. Run it one test at a time (`-Bench -Select bench_bot -Test surface`): one run already fills the GPU, so side by side is no faster.
+- Surface: L25 with the core at 100 on all 3 seeds (every turret unlocked). Cave: seeds 9218256 and 1717 never get out (0 kills); marked rock more than 1 level above a turret isn't dug (`dig_ray`, `EYE_HEIGHT`).
+- The digger and a transmitter plugged the corridor in 26 of 62 and 28 of 74 samples. Den bosses woken at L8: 646-748 HP, 2 of 3 killed on the way in, one reached the core almost dead (-40). `bot_rock` max 0.6 ms; a bot decision p95 about 6 ms, max 20 ms.
+
 ## 2026-12-28 (Remote build power, #26)
 - Built from the user's verdict on #1 (far bases build too slowly); rules in DESIGN.md "Remote build power". Placement and moving now need sight (`PlayerActions.is_visible`), not a relay; `Buildings.site_build_rate` 5, `transmitter_build_rate` 2 -> 10; `has_power` is just "not dark"; the "Not connected" problem is gone; `PowerLayer` shows Build speed; the placement tooltip gives the speed at the spot. The bot keeps placing near relays by habit and checks sight.
 - GUT 419/419. Scenarios: 103/104 in the full run, the one failure was the new test's own spot (hidden behind a rock); fixed, `test_power_scenarios.gd` 2/2. Bot bench after 3 min: 14 turrets at W2 against 12 before.

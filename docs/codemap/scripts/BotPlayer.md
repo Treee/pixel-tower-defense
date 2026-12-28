@@ -123,4 +123,4 @@ Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `DROP_COLOR: Color = Color(0.8
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_bot](test_bot.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_bot](test_bot.md)

@@ -27,6 +27,7 @@ On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backl
 - **Hazards in tests:** at 3x, fire burns out between MCP calls; read hazards at 1x.
 - `debug_place` takes BuildingCatalog kinds (flame 4, transmitter 5, generator 6). Test pile: `GpuWorld.paint(cell, 0, material + units * 256)`.
 - D3D12 lost the device under load; the project uses Vulkan.
-- **Bot runs vary a lot** on the same seed: one run is not a trend.
+- **Bot runs vary a lot** on the same seed: one run is not a trend. Whole-run bench: `-Bench -Select bench_bot -Test surface` (minutes; one at a time).
+- **Digging stops at ground more than 1 level above the turret**; on some cave seeds the bot never gets out.
 - **Code map:** use its own venv; the system Python's tree-sitter 0.26 crashes on our files.
 - **Releases:** export from a copy, never in the project folder with the editor open. Read the build logs with `gh run view --log-failed`.

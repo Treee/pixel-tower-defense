@@ -52,4 +52,4 @@ Also: `NONE: int = -1`
 
 ## Tested by
 
-[test_inspector](test_inspector.md), [test_network](test_network.md), [test_supply](test_supply.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [test_inspector](test_inspector.md), [test_network](test_network.md), [test_supply](test_supply.md)

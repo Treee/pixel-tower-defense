@@ -33,4 +33,4 @@ The world's masks on the CPU (user, 2026-12-16): one byte per world pixel, each 
 
 ## Tested by
 
-[test_bot](test_bot.md), [test_building_layout](test_building_layout.md), [test_noise](test_noise.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [test_bot](test_bot.md), [test_building_layout](test_building_layout.md), [test_noise](test_noise.md)

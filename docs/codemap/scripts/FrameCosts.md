@@ -20,4 +20,4 @@ CPU time per part of the game, summed over one frame, for finding lag spikes (20
 
 ## Tested by
 
-[bench_noise_scenarios](bench_noise_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_frame_costs](test_frame_costs.md), [test_perf_scenarios](test_perf_scenarios.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [bench_noise_scenarios](bench_noise_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_frame_costs](test_frame_costs.md), [test_perf_scenarios](test_perf_scenarios.md)
