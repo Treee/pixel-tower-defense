@@ -15,6 +15,7 @@ Phase 5 of the UI: the quickbar's rows and layout, number keys by slot, the pipe
 - `test_swap_and_rows() -> void`
 - `test_layout_is_kept_by_name() -> void`
 - `test_quickbar_drop_swap_clear_and_rows() -> void`
+- `test_every_tool_can_be_put_on_the_quickbar() -> void`
 - `test_slot_drag_data() -> void`
 - `test_number_keys_pick_the_active_rows_slots() -> void`
 - `test_pipette_picks_the_hovered_building() -> void`
@@ -29,4 +30,4 @@ Phase 5 of the UI: the quickbar's rows and layout, number keys by slot, the pipe
 
 ## Uses
 
-[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [Buildings](Buildings.md), [Minimap](Minimap.md), [PlayerActions](PlayerActions.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [QuickbarSlot](QuickbarSlot.md), [RunState](RunState.md), [StatisticsText](StatisticsText.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
+[BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [Buildings](Buildings.md), [Minimap](Minimap.md), [PlayerActions](PlayerActions.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [QuickbarSlot](QuickbarSlot.md), [RunState](RunState.md), [StatisticsText](StatisticsText.md), [UiContent](UiContent.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)

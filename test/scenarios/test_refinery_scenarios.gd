@@ -69,3 +69,92 @@ func test_the_sprayer_in_the_aura_throws_flames() -> void:
 	var center: Vector2i = Vector2i((core_at + TARGET).floor())
 	var ground: PackedByteArray = world.debug_materials(Rect2i(center - Vector2i(12, 6), Vector2i(16, 12)))
 	assert_gt(ground.count(PixelMaterial.FIRE), 0, "fire on the ground in the cone")
+
+
+# --- Every element, not only Fire (issue #2) ---
+
+# A refinery set to [param element] the way the player does it (PlayerActions) and a turret of
+# [param kind] in its aura, waited on until the turret carries that element with charges.
+func _charged(kind: int, element: int) -> int:
+	var refinery: int = await _fuelled_refinery()
+	actions.set_refinery_element(refinery, element)
+	var turret: int = await _armed(kind)
+	var charged: bool = await run_until(func() -> bool:
+		return world.turret_element(turret) == element and buildings.element_shots_of(turret) > 0.0, 5.0)
+	assert_true(charged, "the aura gave the turret %s charges" % ElementCatalog.AMMO_NAMES[element])
+	return turret
+
+
+# A [param kind] in an aura of [param element] leaves [param status] on the enemy it hits, and
+# nothing burns.
+func _check_status(kind: int, element: int, status: int) -> void:
+	await start_game()
+	await _charged(kind, element)
+	await _target()
+	await run_until(func() -> bool: return followed_had(status), 6.0)
+	assert_true(followed_had(status), "%s with %s: %s" % [BuildingCatalog.NAMES[kind],
+		ElementCatalog.AMMO_NAMES[element], StatusCatalog.NAMES[status]])
+	assert_false(followed_had(StatusCatalog.BURNING), "no fire from another element")
+
+
+func test_a_frost_aura_chills() -> void:
+	await _check_status(BuildingCatalog.GUN, ElementCatalog.FROST, StatusCatalog.CHILLED)
+
+
+func test_an_acid_aura_corrodes() -> void:
+	await _check_status(BuildingCatalog.GUN, ElementCatalog.ACID, StatusCatalog.CORRODED)
+
+
+func test_a_poison_aura_poisons() -> void:
+	await _check_status(BuildingCatalog.GUN, ElementCatalog.POISON, StatusCatalog.POISONED)
+
+
+func test_a_lightning_aura_hits_wet_enemies_harder() -> void:
+	await start_game()
+	await _charged(BuildingCatalog.GUN, ElementCatalog.ELECTRIC)
+	await _target()
+	await run_for(2.0)
+	var dry: Array[float] = followed_hits()
+	world.debug_set_status(followed_index(), StatusCatalog.WET, 30.0)
+	await run_for(0.5) # Shots fired at the dry enemy land.
+	var before: int = followed_hits().size()
+	await run_for(2.0)
+	var wet: Array[float] = followed_hits().slice(before)
+	assert_gt(dry.size(), 0, "hit it dry")
+	assert_gt(wet.size(), 0, "hit it wet")
+	if dry.is_empty() or wet.is_empty():
+		return
+	dry.sort()
+	wet.sort()
+	assert_clearly_more(wet[wet.size() / 2], dry[dry.size() / 2], 1.3, "lightning on a wet enemy against a dry one")
+
+
+func test_the_drill_carries_a_refinerys_element() -> void:
+	await _check_status(BuildingCatalog.RAIL, ElementCatalog.ACID, StatusCatalog.CORRODED)
+
+
+# Known bug, issue #27: the Charge's blast carries no element but Fire. When it is fixed, check
+# Corroded here like the other turrets (but not "nothing burns": a plain blast leaves fire).
+func test_the_charge_carries_a_refinerys_element() -> void:
+	pending("issue #27: the Charge's blast ignores every element but Fire")
+
+
+func test_the_emitter_carries_a_refinerys_element() -> void:
+	await _check_status(BuildingCatalog.PULSE, ElementCatalog.ACID, StatusCatalog.CORRODED)
+
+
+func test_the_sprayer_with_frost_freezes_what_it_wets() -> void:
+	await _check_status(BuildingCatalog.FLAME, ElementCatalog.FROST, StatusCatalog.FROZEN)
+
+
+func test_changing_the_refinerys_element_changes_the_shots() -> void:
+	await start_game()
+	var gun: int = await _charged(BuildingCatalog.GUN, ElementCatalog.FROST)
+	await _target()
+	await run_until(func() -> bool: return followed_had(StatusCatalog.CHILLED), 3.0)
+	assert_true(followed_had(StatusCatalog.CHILLED), "Frost first")
+	var refinery: int = buildings.layout.slot_at(core_at + REFINERY_SPOT)
+	actions.set_refinery_element(refinery, ElementCatalog.POISON)
+	await run_until(func() -> bool: return followed_had(StatusCatalog.POISONED), 5.0)
+	assert_eq(world.turret_element(gun), ElementCatalog.POISON)
+	assert_true(followed_had(StatusCatalog.POISONED), "then Poison, with the same turret")

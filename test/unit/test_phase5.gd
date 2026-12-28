@@ -83,6 +83,28 @@ func test_quickbar_drop_swap_clear_and_rows() -> void:
 	assert_signal_emitted(bar, "layout_changed")
 
 
+func test_every_tool_can_be_put_on_the_quickbar() -> void:
+	var catalog: BuildCatalog = add_child_autofree(preload("res://game/ui/build_catalog.tscn").instantiate())
+	var bar: Quickbar = add_child_autofree(preload("res://game/ui/hud/quickbar.tscn").instantiate())
+	watch_signals(bar)
+	for kind: int in BuildingCatalog.NAMES.size():
+		assert_has(UiContent.tool_ids(), kind, "%s is in the build catalog" % BuildingCatalog.NAMES[kind])
+	for tool_id: int in UiContent.tool_ids():
+		var label: String = UiContent.tool_name(tool_id)
+		var slot: QuickbarSlot = bar.slot_at(1, 3)
+		assert_true(catalog._tiles.has(tool_id), label + " has a catalog tile to drag")
+		# What BuildCatalog._drag_tile hands over (Godot only allows its preview in a real drag).
+		var data: Dictionary = {QuickbarSlot.DRAG_KEY: tool_id}
+		assert_true(slot._can_drop_data(Vector2.ZERO, data), label + " can be dropped")
+		slot._drop_data(Vector2.ZERO, data)
+		assert_eq(slot.tool_id, tool_id, label + " sits in the slot")
+		var loaded: QuickbarLayout = QuickbarLayout.new()
+		loaded.from_names(bar.names())
+		assert_eq(loaded.tool_at(1, 3), tool_id, label + " is still there after saving and loading")
+		slot.pressed.emit()
+		assert_signal_emitted_with_parameters(bar, "tool_selected", [tool_id])
+
+
 func test_slot_drag_data() -> void:
 	var bar: Quickbar = add_child_autofree(preload("res://game/ui/hud/quickbar.tscn").instantiate())
 	var slot: QuickbarSlot = bar.slot_at(0, 1)

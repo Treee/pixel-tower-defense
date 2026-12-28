@@ -48,7 +48,7 @@ Loaded by: [test_overlays](scripts/test_overlays.md)
 
 Instanced in: `game/ui/hud.tscn`
 
-Loaded by: [test_management](scripts/test_management.md)
+Loaded by: [test_management](scripts/test_management.md), [test_phase5](scripts/test_phase5.md)
 
 ## game/ui/debug_overlay.tscn
 

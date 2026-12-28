@@ -11,7 +11,7 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **Overlays:** Firepower, Build speed (`PowerLayer`), Noise, Routes, Fighting heat, Bot; drawer on M, value under the cursor, active field on the minimap.
 - **Terrain depth:** shading, terraces, hill shadows in `light.glsl` (+0.15 ms/tick; `GpuWorld.terrain_depth` switches it). Lighting off is flat. Eyes stay at 1 level (user).
 - **UI** redesign done, paused. **Progression pacing** accepted (`progression_default.tres`).
-- **Tests:** GUT 419/419, scenarios 104/104 (2026-12-28). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
+- **Tests:** GUT 420/420; scenarios 104/104 (2026-12-28), then 9 refinery ones added (8 pass, the Charge one is pending on #27). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
 On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Now: the milestone "Clear the testing list" (#1-#9), then "Scale to 100k turrets" (#10-#13; bench: `.\test\scenarios\run_scenarios.ps1 -Bench -Test scale_10k`).
