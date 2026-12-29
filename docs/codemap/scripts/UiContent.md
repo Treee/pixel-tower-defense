@@ -34,7 +34,7 @@ The UI's view of the game's content: resource and build-tool names, colors, icon
 
 ## Used by
 
-[BuildCatalog](BuildCatalog.md), [CoreResources](CoreResources.md), [Hud](Hud.md), [MilestonePopup](MilestonePopup.md), [MilestoneTracker](MilestoneTracker.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [QuickbarSlot](QuickbarSlot.md), [ResourceDrawer](ResourceDrawer.md), [ResourceGauge](ResourceGauge.md), [ResourceRow](ResourceRow.md), [StatisticsWindow](StatisticsWindow.md), [UiPreferences](UiPreferences.md), [UpgradeRow](UpgradeRow.md)
+[BuildCatalog](BuildCatalog.md), [CoreResources](CoreResources.md), [Hud](Hud.md), [MilestonePopup](MilestonePopup.md), [MilestoneTracker](MilestoneTracker.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [QuickbarSlot](QuickbarSlot.md), [ResourceDrawer](ResourceDrawer.md), [ResourceGauge](ResourceGauge.md), [ResourceRow](ResourceRow.md), [StatisticsWindow](StatisticsWindow.md), [TechRow](TechRow.md), [TechWindow](TechWindow.md), [UiPreferences](UiPreferences.md), [UpgradeRow](UpgradeRow.md)
 
 ## Tested by
 

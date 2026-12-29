@@ -69,4 +69,4 @@ Also: `LINK_RANGE: int = 3`, `CORE_OUTPUT: int = 7`, `RUBBLE_STORAGE: int = 15`,
 
 ## Tested by
 
-[test_bot](test_bot.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_nests](test_nests.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_upgrades](test_upgrades.md)
+[test_bot](test_bot.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_nests](test_nests.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_tech_tree](test_tech_tree.md), [test_upgrades](test_upgrades.md)

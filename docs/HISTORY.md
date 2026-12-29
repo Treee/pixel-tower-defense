@@ -3,6 +3,11 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Tech tree, #55)
+- New `game/data/tech_catalog.gd` (tracks, prices, effects; ProgressionSim uses the same formulas), `game/ui/tech_window` and `tech_row`, action `toggle_tech` (T). `LifetimeProgress` keeps the levels (`buy_tech`, `points`, `tech_changed`); `PlayerActions.buy_tech`; `RunState.earn` (pickups with the Economy bonus) and `grant_head_start`; `WaveDirector.start(seed, skipped)`; `Buildings.combat_scales` now holds upgrades times the tech tree, and Main copies it to the GPU.
+- GUT 470/470, scenarios 145/147 (pending: #27, #41). In the game with a throwaway save: levels bought, the next run began at W6 with Damage and Economy on, 435 rubble and 9 ore (a plain start has 300 and 0).
+- Not yet known: whether a second run feels stronger. The cheapest level costs 15k points; prices are #56's job.
+
 ## 2026-12-29 (Milestones, #54)
 - New `game/data/milestone_catalog.gd` (the ladder and its rewards; ProgressionSim's own copy is gone), `milestone_tracker` and `milestone_popup` in `game/ui/hud`. `LifetimeProgress.milestone_reached`, `RunState.unlock(kind)`, `Main.lifetime` (the autoload in the real game; tests can hand in their own).
 - GUT 456/456, scenarios 143/145 (pending: #27, #41). In the game, with simulated kill counts: the Drill opened at 2k worth and the pop-ups came one after another. Not yet seen in a real fight.

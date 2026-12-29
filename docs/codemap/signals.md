@@ -122,8 +122,8 @@ Every signal a project script declares, with where it is emitted and who connect
 ## [EdgeArrow](scripts/EdgeArrow.md)
 
 - **pressed**
-  - emitted in: EdgeArrow._gui_input, test_management.test_picking_a_tile_selects_the_tool_and_closes, test_phase5.test_every_tool_can_be_put_on_the_quickbar
-  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `overlays_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, OverlayDrawer._ready → `close`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
+  - emitted in: EdgeArrow._gui_input, test_management.test_picking_a_tile_selects_the_tool_and_closes, test_phase5.test_every_tool_can_be_put_on_the_quickbar, test_tech_tree.test_the_tracker_shows_points_and_opens_the_tree, test_tech_tree.test_the_window_shows_and_sells_levels
+  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Hud._ready → `toggle_tech`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `overlays_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, MilestoneTracker._ready → `tech_pressed.emit`, OverlayDrawer._ready → `close`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TechRow.setup → `(lambda)`, TechWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
 
 ## [EnemyCard](scripts/EnemyCard.md)
 
@@ -272,13 +272,16 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **totals_changed**
   - emitted in: LifetimeProgress.add_kills, LifetimeProgress.load_from
-  - connected in: Main._setup_lifetime → `_show_lifetime.unbind(2)`
+  - connected in: Main._setup_lifetime → `_show_lifetime.unbind(2)`, TechWindow.setup → `_refresh.unbind(2)`
 - **multiplier_changed**
   - emitted in: LifetimeProgress.set_multiplier
   - connected in: Main._setup_lifetime → `_show_lifetime.unbind(2)`
 - **milestone_reached**
   - emitted in: LifetimeProgress.add_kills
   - connected in: Main._setup_lifetime → `_on_milestone_reached`, test_milestones.test_each_milestone_is_announced_once → `(lambda)`
+- **tech_changed**
+  - emitted in: LifetimeProgress.buy_tech, LifetimeProgress.load_from
+  - connected in: Main._setup_lifetime → `_on_tech_changed`, TechWindow.setup → `_refresh.unbind(2)`
 
 ## [ManagementGrid](scripts/ManagementGrid.md)
 
@@ -321,6 +324,12 @@ Every signal a project script declares, with where it is emitted and who connect
 - **map_load_requested**
   - emitted in: MapTools._on_load_map
   - connected in: Main._ready → `_on_map_load`
+
+## [MilestoneTracker](scripts/MilestoneTracker.md)
+
+- **tech_pressed**
+  - emitted in: MilestoneTracker._ready
+  - connected in: Hud._ready → `toggle_tech`
 
 ## [Minimap](scripts/Minimap.md)
 
@@ -370,7 +379,7 @@ Every signal a project script declares, with where it is emitted and who connect
 ## [PlayerActions](scripts/PlayerActions.md)
 
 - **acted**
-  - emitted in: PlayerActions.build, PlayerActions.buy_upgrade, PlayerActions.mark_stone, PlayerActions.move, PlayerActions.paint_wall, PlayerActions.sell, PlayerActions.set_refinery_element, PlayerActions.toggle_overdrive
+  - emitted in: PlayerActions.build, PlayerActions.buy_tech, PlayerActions.buy_upgrade, PlayerActions.mark_stone, PlayerActions.move, PlayerActions.paint_wall, PlayerActions.sell, PlayerActions.set_refinery_element, PlayerActions.toggle_overdrive
   - connected in: ScenarioTest.start_game → `(lambda)`
 - **wall_painted**
   - emitted in: PlayerActions.paint_wall
@@ -415,10 +424,10 @@ Every signal a project script declares, with where it is emitted and who connect
 ## [RunState](scripts/RunState.md)
 
 - **resource_changed**
-  - emitted in: RunState.add, RunState.reset, RunState.spend
+  - emitted in: RunState.add, RunState.grant_head_start, RunState.reset, RunState.spend
   - connected in: Main._ready → `_wave_log.observe_resource`, UpgradeDrawer.setup → `(lambda)`
 - **resource_flowed**
-  - emitted in: RunState.add, RunState.spend
+  - emitted in: RunState.add, RunState.grant_head_start, RunState.spend
   - connected in: Main._ready → `_flow.record`, Main._ready → `_wave_log.observe_flow`
 - **core_hp_changed**
   - emitted in: RunState.damage_core, RunState.heal_core, RunState.repair_core, RunState.reset
@@ -477,6 +486,18 @@ Every signal a project script declares, with where it is emitted and who connect
 - **surge_requested**
   - emitted in: SpawnTools._ready
   - connected in: Main._ready → `wave_director.surge_now`, Main._watch_for_cheats → `_tamper`
+
+## [TechRow](scripts/TechRow.md)
+
+- **buy_pressed** *(shared)*
+  - emitted in: TechRow.setup
+  - connected in: TechWindow._ready → `buy_pressed.emit`
+
+## [TechWindow](scripts/TechWindow.md)
+
+- **buy_pressed** *(shared)*
+  - emitted in: TechWindow._ready
+  - connected in: Main._ready → `player_actions.buy_tech`, test_tech_tree.test_the_window_shows_and_sells_levels → `lifetime.buy_tech`
 
 ## [TimeModule](scripts/TimeModule.md)
 

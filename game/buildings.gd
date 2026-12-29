@@ -254,8 +254,11 @@ var _store_scale: float = 1.0
 var _ammo_scale: float = 1.0
 var _magazine_scale: float = 1.0
 var _generator_rise: float = UpgradeCatalog.BASE_GENERATOR_RISE
-# Turret kind -> combat upgrade multipliers (damage, fire rate, range); only read for the UI,
-# the GPU gets its own copy from main.
+## What the tech tree multiplies build power and extractor income by (Economy track).
+var income_scale: float = 1.0
+## The tech tree's Damage level: part of combat_scales.
+var tech_damage_level: int = 0
+# Turret kind -> this run's combat upgrade multipliers (damage, fire rate, range).
 var _combat_scales: Dictionary[int, Vector3] = {}
 # Rubble paid for each building's placement (refunded when sold).
 var _paid: Dictionary[int, int] = {}
@@ -312,7 +315,7 @@ func apply_upgrade(track: int, level: int) -> void:
 			_rebuild_network()
 	var kind: int = UpgradeCatalog.kind_of(track)
 	if kind >= 0 and not UpgradeCatalog.is_unlock(track):
-		var scales: Vector3 = combat_scales(kind)
+		var scales: Vector3 = _combat_scales.get(kind, Vector3.ONE)
 		scales[track - UpgradeCatalog.combat_track(kind, UpgradeCatalog.Stat.DAMAGE)] = value
 		_combat_scales[kind] = scales
 
@@ -426,7 +429,8 @@ func toggle_overdrive() -> void:
 
 ## Build power per second the core and generators with power make now (overdrive included).
 func power_rate() -> float:
-	return (core_power_rate * _core_scale + generator_count() * generator_power_rate * _generator_scale) * _boost()
+	return (core_power_rate * _core_scale + generator_count() * generator_power_rate * _generator_scale) \
+		* income_scale * _boost()
 
 
 ## Rubble burned per point of build power now: none, unless overdrive is on.
@@ -546,9 +550,9 @@ func vent_gas_of(slot: int) -> int:
 func gas_rubble_rate(gas: int) -> float:
 	match gas:
 		VentSpot.Gas.EXPLOSIVE:
-			return explosive_rubble_rate
+			return explosive_rubble_rate * income_scale
 		VentSpot.Gas.POISON:
-			return poison_rubble_rate
+			return poison_rubble_rate * income_scale
 	return 0.0
 
 
@@ -715,7 +719,7 @@ func info(slot: int) -> BuildingInfo:
 				(RelayLevels.build_scale(result.level, transmitter_level_bonus) - 1.0) * 100.0)
 	elif kind == BuildingCatalog.GENERATOR:
 		result.has_output = true
-		result.power_rate = generator_power_rate * _generator_scale * _boost() \
+		result.power_rate = generator_power_rate * _generator_scale * income_scale * _boost() \
 			if result.is_built() and has_power(slot) else 0.0
 	elif kind == BuildingCatalog.EXTRACTOR:
 		result.has_extraction = true
@@ -781,9 +785,12 @@ func total_dps() -> float:
 	return total
 
 
-## A turret kind's combat upgrade multipliers: (damage, fire rate, range).
+## A turret kind's combat multipliers: (damage, fire rate, range), from this run's upgrades and
+## the tech tree. Main hands them on to the GPU.
 func combat_scales(kind: int) -> Vector3:
-	return _combat_scales.get(kind, Vector3.ONE)
+	var scales: Vector3 = _combat_scales.get(kind, Vector3.ONE)
+	scales.x *= TechCatalog.turret_damage(kind, tech_damage_level)
+	return scales
 
 
 func _core_info() -> BuildingInfo:
@@ -1277,9 +1284,9 @@ func _ship_stores() -> void:
 		var held: Vector2 = _store[slot]
 		var taken: Vector2 = held.floor()
 		if taken.x > 0.0:
-			_run_state.add(ResourceCatalog.RUBBLE, int(taken.x), "Transmitters")
+			_run_state.earn(ResourceCatalog.RUBBLE, int(taken.x), "Transmitters")
 		if taken.y > 0.0:
-			_run_state.add(ResourceCatalog.ORE, int(taken.y), "Transmitters")
+			_run_state.earn(ResourceCatalog.ORE, int(taken.y), "Transmitters")
 		_store[slot] = held - taken
 		_stocked.erase(slot)
 		_adjust_level(slot, Vector4(-taken.x, -taken.y, 0.0, 0.0))

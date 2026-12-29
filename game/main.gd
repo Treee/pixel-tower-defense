@@ -196,6 +196,7 @@ func _ready() -> void:
 	hud.locate_requested.connect(_look_at)
 	hud.upgrade_drawer.setup(run_state)
 	hud.upgrade_drawer.buy_pressed.connect(_on_buy_pressed)
+	hud.tech_window.buy_pressed.connect(player_actions.buy_tech)
 	run_state.upgrade_changed.connect(_on_upgrade_changed)
 	# The core picks up every pile in the hollow, the safe zone (user 2026-12-15; the Collect
 	# radius upgrade is gone).
@@ -281,7 +282,11 @@ func _ready() -> void:
 
 	run_state.reset()
 	_setup_lifetime()
-	wave_director.start(MapSetup.run_seed)
+	var skipped: int = 0
+	if lifetime != null:
+		skipped = TechCatalog.waves_skipped(lifetime.tech_level(TechCatalog.Track.START))
+	wave_director.start(MapSetup.run_seed, skipped)
+	_give_head_start(skipped)
 	if gpu_world.terrain.caves:
 		# The closed underground world has no outer land to send waves from: enemies stream out
 		# of the nests the player has opened, and only once one is open.
@@ -294,8 +299,8 @@ func _ready() -> void:
 		wave_director.stream = true
 		wave_director.sources_only = true
 	nest_director.start(wave_director.run_seed)
-	var first: WavePlan = wave_director.plan_for(1)
-	den_director.set_wave(1, first.hp_scale, first.total_count())
+	var first: WavePlan = wave_director.plan_for(skipped + 1)
+	den_director.set_wave(first.wave, first.hp_scale, first.total_count())
 	den_director.start(wave_director.run_seed)
 	_apply_time()
 
@@ -486,6 +491,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_step_speed(1)
 	elif event.is_action_pressed("toggle_upgrades"):
 		hud.toggle_upgrades()
+	elif event.is_action_pressed("toggle_tech"):
+		hud.toggle_tech()
 	elif event.is_action_pressed("toggle_settings"):
 		hud.toggle_settings()
 	elif event.is_action_pressed("toggle_build_catalog"):
@@ -764,9 +771,9 @@ func _on_tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: 
 	_wave_log.add_acid_ate(acid_ate)
 	_wave_log.add_kills(kills)
 	_wave_log.add_core_damage(core_damage)
-	run_state.add(ResourceCatalog.RUBBLE, rubble, "Core pickup")
+	run_state.earn(ResourceCatalog.RUBBLE, rubble, "Core pickup")
 	if ore > 0:
-		run_state.add(ResourceCatalog.ORE, ore, "Core pickup")
+		run_state.earn(ResourceCatalog.ORE, ore, "Core pickup")
 	run_state.damage_core(core_damage)
 	wave_director.report_alive(alive)
 	wave_director.add_kills(kills)
@@ -782,7 +789,8 @@ func counts_for_lifetime() -> bool:
 	return not _tampered and lifetime != null
 
 
-# Turrets whose milestone is reached are free from the start; the HUD follows the totals.
+# Turrets whose milestone is reached are free from the start and the tech tree's levels apply; the
+# HUD follows the totals.
 func _setup_lifetime() -> void:
 	if lifetime == null and get_tree().current_scene == self:
 		lifetime = Lifetime
@@ -793,12 +801,44 @@ func _setup_lifetime() -> void:
 	lifetime.totals_changed.connect(_show_lifetime.unbind(2))
 	lifetime.multiplier_changed.connect(_show_lifetime.unbind(2))
 	lifetime.milestone_reached.connect(_on_milestone_reached)
+	lifetime.tech_changed.connect(_on_tech_changed)
+	player_actions.set_lifetime(lifetime)
+	hud.setup_tech(lifetime)
+	for track: TechCatalog.Track in TechCatalog.Track.values():
+		_on_tech_changed(track, lifetime.tech_level(track))
+
+
+# A tech level works at once: Damage on every turret, Economy on all income. Worth is the
+# lifetime's own multiplier, and Head start waits for the next run.
+func _on_tech_changed(track: TechCatalog.Track, level: int) -> void:
+	match track:
+		TechCatalog.Track.DAMAGE:
+			buildings.tech_damage_level = level
+			for kind: int in BuildingCatalog.TURRET_KINDS:
+				gpu_world.turret_damage_scale[kind] = buildings.combat_scales(kind).x
+		TechCatalog.Track.ECONOMY:
+			var income: float = TechCatalog.scale(track, level)
+			run_state.income_scale = income
+			buildings.income_scale = income
 	_show_lifetime()
+
+
+# What killing every enemy of the [param skipped] waves would have dropped, picked up.
+func _give_head_start(skipped: int) -> void:
+	var rubble: float = 0.0
+	var ore: float = 0.0
+	for number: int in range(1, skipped + 1):
+		var plan: WavePlan = wave_director.plan_for(number)
+		rubble += plan.total_salvage() * gpu_world.salvage_scale
+		ore += plan.expected_ore(gpu_world.ore_drop_scale)
+	run_state.grant_head_start(ResourceCatalog.RUBBLE, roundi(rubble * run_state.income_scale))
+	run_state.grant_head_start(ResourceCatalog.ORE, roundi(ore * run_state.income_scale))
 
 
 func _show_lifetime() -> void:
 	if lifetime != null:
 		hud.show_lifetime(lifetime.kills, lifetime.worth, lifetime.total_multiplier(), counts_for_lifetime())
+		hud.show_tech_points(lifetime.points(), lifetime.affordable_tech())
 
 
 func _on_milestone_reached(milestone: MilestoneCatalog.Milestone) -> void:
@@ -891,7 +931,7 @@ func _on_upgrade_changed(track: int, level: int) -> void:
 	elif kind >= 0:
 		match track - UpgradeCatalog.combat_track(kind, UpgradeCatalog.Stat.DAMAGE):
 			UpgradeCatalog.Stat.DAMAGE:
-				gpu_world.turret_damage_scale[kind] = value
+				gpu_world.turret_damage_scale[kind] = buildings.combat_scales(kind).x # With the tech tree's.
 			UpgradeCatalog.Stat.FIRE_RATE:
 				gpu_world.turret_rate_scale[kind] = value
 			UpgradeCatalog.Stat.RANGE:
@@ -1166,6 +1206,7 @@ func debug_snapshot() -> Dictionary:
 		"dens": den_director.count(),
 		"essence": run_state.amount_of(ResourceCatalog.ESSENCE),
 		"lifetime": "%d kills, worth %.1f%s" % [Lifetime.kills, Lifetime.worth, "" if counts_for_lifetime() else " (not counting)"],
+		"tech": "%d points, levels %s" % [Lifetime.points(), TechCatalog.Track.values().map(Lifetime.tech_level)],
 	}
 
 

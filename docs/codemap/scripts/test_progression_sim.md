@@ -29,4 +29,4 @@ ProgressionSim: the model that paces the road to a billion kills.
 
 ## Uses
 
-[ProgressionSettings](ProgressionSettings.md), [ProgressionSim](ProgressionSim.md), [WaveDirector](WaveDirector.md), [WavePlan](WavePlan.md)
+[ProgressionSettings](ProgressionSettings.md), [ProgressionSim](ProgressionSim.md), [TechCatalog](TechCatalog.md), [WaveDirector](WaveDirector.md), [WavePlan](WavePlan.md)

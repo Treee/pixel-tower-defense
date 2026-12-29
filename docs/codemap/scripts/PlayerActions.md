@@ -8,7 +8,7 @@ Every action that changes something emits `acted`, a readable log of the run.
 
 ## Signals
 
-- `acted(action: StringName, details: Dictionary)`: An action changed the run: *action* names it (build, sell, move, wall, mark, upgrade, overdrive, refinery_element), *details* says what and where.
+- `acted(action: StringName, details: Dictionary)`: An action changed the run: *action* names it (build, sell, move, wall, mark, upgrade, tech, overdrive, refinery_element), *details* says what and where.
 - `wall_painted(cell: Vector2i)`: A wall pixel was bought at *cell* (main paints it into the world).
 - `stone_marked(cells: Rect2i, on: bool)`: Stone in *cells* was marked for cutting (*on*) or unmarked.
 
@@ -24,6 +24,7 @@ Every action that changes something emits `acted`, a readable log of the run.
 ## Methods
 
 - `setup(run_state: RunState, buildings: Buildings, world_size: int) -> void`: Hands down what the actions change: the run's wallet, the buildings and the world size.
+- `set_lifetime(lifetime: LifetimeProgress) -> void`: Hands down the player's lifetime progress, for the tech tree (none in tests and tools).
 - `set_visibility(data: PackedByteArray) -> void`: Takes the latest fog picture (see `GpuWorld.visibility_read`): buildings and walls may only go where it shows the ground in sight.
 - `set_masks(masks: WorldMasks) -> void`: Hands down the world masks (main keeps them current from GpuWorld.masks_read): buildings may not stand on rock.
 - `can_place(at: Vector2, kind: int = -1) -> bool`: Whether a building may stand at *at* (a cell center): spacing, core clearance, open ground and sight (user, 2026-12-28: build anywhere you can see). Costs and unlocks are checked by build. An extractor (*kind*) goes on a vent and nowhere else, every other kind anywhere but there.
@@ -40,6 +41,7 @@ Every action that changes something emits `acted`, a readable log of the run.
 - `paint_wall(cell: Vector2i) -> bool`: Buys a wall pixel at *cell* if it is in sight, not on a vent, and the rubble is there.
 - `mark_stone(cells: Rect2i, on: bool) -> void`: Marks the stone in *cells* for cutting (*on*) or clears the marks.
 - `buy_upgrade(track: int) -> bool`: Buys the next level of upgrade *track* if possible; returns whether it did.
+- `buy_tech(track: TechCatalog.Track) -> bool`: Buys the next level of tech *track* with tech points if possible; returns whether it did.
 - `toggle_overdrive() -> void`
 - `set_refinery_element(slot: int, element: int) -> void`: Sets the element the refinery in *slot* makes (one of ElementCatalog.AMMO).
 
@@ -49,7 +51,7 @@ Every action that changes something emits `acted`, a readable log of the run.
 
 ## Uses
 
-[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [VentSpot](VentSpot.md), [WorldMasks](WorldMasks.md)
+[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [LifetimeProgress](LifetimeProgress.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [TechCatalog](TechCatalog.md), [VentSpot](VentSpot.md), [WorldMasks](WorldMasks.md)
 
 ## Used by
 

@@ -106,7 +106,7 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 
 ## Methods
 
-- `start(fixed_seed: int = -1) -> void`: Starts the run: the first break, then waves. *fixed_seed* fixes every roll of the run (waves, nests, dens); negative picks a random one.
+- `start(fixed_seed: int = -1, skipped: int = 0) -> void`: Starts the run: the first break, then waves. *fixed_seed* fixes every roll of the run (waves, nests, dens); negative picks a random one. *skipped* waves count as over (the tech tree's Head start): the first break is as much longer as their breaks were, to spend what they gave.
 - `stop() -> void`
 - `set_sandbox(on: bool) -> void`: Debug sandbox: no automatic waves while on (spawns come from the spawn controller). Off again, the next wave's break starts (or the stream goes on).
 - `set_stream(on: bool) -> void`: Stream mode (feel test, user 2026-12-17): no breaks; enemies stream in all the time, the level rising every stream_level_seconds, surges and rare rests on top. Kept across restarts. Off again, the next break starts. The first break of a run still happens (time to build).
@@ -154,4 +154,4 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_dens](test_dens.md), [test_nests](test_nests.md), [test_noise](test_noise.md), [test_progression_sim](test_progression_sim.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md)
+[ScenarioTest](ScenarioTest.md), [test_dens](test_dens.md), [test_nests](test_nests.md), [test_noise](test_noise.md), [test_progression_sim](test_progression_sim.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_tech_tree](test_tech_tree.md), [test_waves](test_waves.md)

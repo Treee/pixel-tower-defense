@@ -126,3 +126,69 @@ func _remove_files() -> void:
 		for path: String in [base, base + LifetimeProgress.DAMAGED, base + ".tmp"]:
 			if FileAccess.file_exists(path):
 				DirAccess.remove_absolute(path)
+
+
+# --- Tech points and the tree -------------------------------------------------------------
+
+func test_kills_and_milestones_earn_points_by_worth() -> void:
+	progress.set_multiplier(&"test", 2.0)
+	progress.add_kills(400)
+	assert_eq(progress.points(), 800, "by worth, not kills")
+	progress.add_kills(100)
+	assert_eq(progress.points(), 1_000 + MilestoneCatalog.points_at(1_000.0), "and the milestone's")
+
+
+func test_spending_points_lowers_no_total() -> void:
+	progress.add_kills(20_000)
+	var kills_before: int = progress.kills
+	var worth_before: float = progress.worth
+	var points_before: int = progress.points()
+	var price: int = TechCatalog.cost(TechCatalog.Track.DAMAGE, 0)
+	assert_true(progress.buy_tech(TechCatalog.Track.DAMAGE))
+	assert_eq(progress.points(), points_before - price)
+	assert_eq(progress.kills, kills_before)
+	assert_eq(progress.worth, worth_before)
+
+
+func test_a_level_needs_its_points_and_a_track_ends() -> void:
+	watch_signals(progress)
+	assert_false(progress.buy_tech(TechCatalog.Track.DAMAGE), "no points")
+	assert_signal_not_emitted(progress, "tech_changed")
+	progress.add_kills(10_000_000)
+	for level: int in TechCatalog.max_level():
+		assert_true(progress.buy_tech(TechCatalog.Track.DAMAGE), "level %d" % (level + 1))
+	assert_false(progress.buy_tech(TechCatalog.Track.DAMAGE), "maxed")
+	assert_eq(progress.tech_level(TechCatalog.Track.DAMAGE), TechCatalog.max_level())
+	assert_eq(progress.tech_level(TechCatalog.Track.ECONOMY), 0)
+
+
+func test_the_worth_track_counts_for_later_kills_at_once() -> void:
+	progress.add_kills(1_000_000)
+	var before: float = progress.worth
+	assert_true(progress.buy_tech(TechCatalog.Track.WORTH))
+	assert_eq(progress.worth, before, "earlier kills keep their worth")
+	progress.add_kills(100)
+	assert_almost_eq(progress.worth - before, 100.0 * TechCatalog.scale(TechCatalog.Track.WORTH, 1), 0.01)
+	assert_eq(progress.kills, 1_000_100)
+
+
+func test_levels_survive_a_restart() -> void:
+	progress.add_kills(1_000_000)
+	progress.buy_tech(TechCatalog.Track.WORTH)
+	progress.buy_tech(TechCatalog.Track.DAMAGE)
+	var loaded: LifetimeProgress = _open()
+	assert_eq(loaded.tech_level(TechCatalog.Track.WORTH), 1, "saved when bought")
+	assert_eq(loaded.tech_level(TechCatalog.Track.DAMAGE), 1)
+	assert_eq(loaded.points(), progress.points())
+	assert_eq(loaded.total_multiplier(), progress.total_multiplier(), "the Worth track works again")
+
+
+func test_impossible_levels_count_as_damaged() -> void:
+	progress.add_kills(5)
+	progress.save()
+	var file: ConfigFile = ConfigFile.new()
+	file.load(TEST_PATH)
+	file.set_value("tech", "damage", -1)
+	file.save(TEST_PATH)
+	assert_eq(_open().kills, 0)
+	assert_push_warning("is damaged")

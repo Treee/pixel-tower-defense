@@ -16,7 +16,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [CaveLayout](scripts/CaveLayout.md) | StructureSites | 1 | The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [DayCycle](scripts/DayCycle.md) | Node | 1 | Time of day and the light it gives. |
 | [DenDirector](scripts/DenDirector.md) | Node | 3 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
-| [LifetimeProgress](scripts/LifetimeProgress.md) | Node | 1 | What the player has earned over all runs (autoload `Lifetime`; DESIGN.md "Progression: the first slice"), saved in user://. |
+| [LifetimeProgress](scripts/LifetimeProgress.md) | Node | 4 | What the player has earned over all runs (autoload `Lifetime`; DESIGN.md "Progression: the first slice"), saved in user://. |
 | [Main](scripts/Main.md) | Node2D | 2 | The playable slice. |
 | [MapSetup](scripts/MapSetup.md) | RefCounted | 2 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
@@ -45,16 +45,17 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [BiomeCatalog](scripts/BiomeCatalog.md) | RefCounted | 2 | Biomes of the surface world (user, 2026-12-21; DESIGN.md "Surface world and biomes")… |
-| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 24 | Building kinds for the playable slice. |
+| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 25 | Building kinds for the playable slice. |
 | [DecoCatalog](scripts/DecoCatalog.md) | RefCounted | 1 | Floor decoration of the surface world (phase 2; DESIGN.md "Surface world, phase 2 as built"): looks only. |
 | [ElementCatalog](scripts/ElementCatalog.md) | RefCounted | 11 | Elemental affinities an enemy variant can roll (shown by its color). |
 | [EnemyCatalog](scripts/EnemyCatalog.md) | RefCounted | 9 | Enemy kinds (base bodies) and their base numbers. |
 | [EnemyVariant](scripts/EnemyVariant.md) | RefCounted | 9 | One kind of enemy in a wave: a base body (EnemyCatalog kind) with a level, a size, an element and affixes, and how many of it come. |
 | [MilestoneCatalog](scripts/MilestoneCatalog.md) | RefCounted | 8 | The milestone ladder (DESIGN.md "Milestone ladder" and "Progression: the first slice"): steps of lifetime worth, each with a fixed reward. |
-| [ProgressionSettings](scripts/ProgressionSettings.md) | Resource | 3 | Knobs for ProgressionSim, the model that paces the road to a billion kills (DESIGN.md "Progression"). |
+| [ProgressionSettings](scripts/ProgressionSettings.md) | Resource | 4 | Knobs for ProgressionSim, the model that paces the road to a billion kills (DESIGN.md "Progression"). |
 | [RelayLevels](scripts/RelayLevels.md) | RefCounted | 1 | Transmitter levels earned by building (DESIGN.md "Power grid", 2026-12-23)… |
 | [ResourceCatalog](scripts/ResourceCatalog.md) | RefCounted | 13 | The materials the player collects and spends, in display order. |
 | [StatusCatalog](scripts/StatusCatalog.md) | RefCounted | 2 | Statuses an enemy can carry (user, 2026-12-21; build order step 2). |
+| [TechCatalog](scripts/TechCatalog.md) | RefCounted | 7 | The tech tree's first slice (user, 2026-12-29; DESIGN.md "Progression… |
 | [TerrainSettings](scripts/TerrainSettings.md) | Resource | 9 | Map generator settings: the shape of the land and how much water it holds. |
 | [TurretLevels](scripts/TurretLevels.md) | RefCounted | 1 | Turret levels earned from XP: the damage a turret has dealt, capped at what each target had left (so overkill earns nothing). |
 | [UpgradeCatalog](scripts/UpgradeCatalog.md) | RefCounted | 7 | Global upgrades for the current run: economy tracks are bought with rubble (Core repair with essence), combat tracks and unlocks with ore (see currency). |
@@ -103,8 +104,10 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [SpawnTools](scripts/SpawnTools.md) | ScrollContainer | 2 | The debug panel's Spawns tab… |
 | [StatisticsText](scripts/StatisticsText.md) | RefCounted | 1 | The statistics window's tables as text rows: only measured numbers (the wave log, the resource flows, the network), nothing estimated. |
 | [StatisticsWindow](scripts/StatisticsWindow.md) | Control | 1 | The centered statistics window (I): measured numbers only, in three tabs. |
-| [UiContent](scripts/UiContent.md) | RefCounted | 14 | The UI's view of the game's content: resource and build-tool names, colors, icons and the rules the HUD shows them by. |
-| [UiIcons](scripts/UiIcons.md) | RefCounted | 18 | Pixel icons for the UI, made in code (the project has no art files). |
+| [TechRow](scripts/TechRow.md) | HBoxContainer | 1 | One track in the tech window: name and what it does, level, effect now → next, and a buy button with the price in tech points. |
+| [TechWindow](scripts/TechWindow.md) | Control | 1 | The centered tech tree window (T, the points under the kill count, or the game-over panel): what tech points can buy for every run from now on. |
+| [UiContent](scripts/UiContent.md) | RefCounted | 16 | The UI's view of the game's content: resource and build-tool names, colors, icons and the rules the HUD shows them by. |
+| [UiIcons](scripts/UiIcons.md) | RefCounted | 20 | Pixel icons for the UI, made in code (the project has no art files). |
 | [UiPreferences](scripts/UiPreferences.md) | Node | 5 | The player's own settings, kept between runs and apart from run state (autoload `Preferences`)… |
 | [UpdatePanel](scripts/UpdatePanel.md) | VBoxContainer |  | The settings window's update row: this build's version, what the Updater found, and one button that checks, updates or retries. |
 | [WorldText](scripts/WorldText.md) | RefCounted | 1 | The words for things in the world that aren't the player's buildings… |
@@ -247,6 +250,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_shaders_compile](scripts/test_shaders_compile.md) | GutTest |  | Every compute shader (.glsl) in the project compiles. |
 | [test_supply](scripts/test_supply.md) | GutTest |  | The power grid (DESIGN.md "Power grid", 2026-12-23)… |
 | [test_surface_layout](scripts/test_surface_layout.md) | GutTest |  | The surface world's plan (SurfaceLayout, user 2026-12-21)… |
+| [test_tech_tree](scripts/test_tech_tree.md) | GutTest |  | The tech tree's tracks (TechCatalog), what they do to a run's income, damage and start, and its window. |
 | [test_turret_levels](scripts/test_turret_levels.md) | GutTest |  | Turret levels from XP (damage dealt): thresholds, bonuses, and XP surviving a move. |
 | [test_turret_upload](scripts/test_turret_upload.md) | GutTest |  | How GpuWorld groups a tick's turret records and brush strokes, so a big base goes to the GPU in a few calls instead of one per building (2026-12-28). |
 | [test_ui_foundation](scripts/test_ui_foundation.md) | GutTest |  | The UI groundwork: preferences (display settings saved between runs) and code-made icons. |

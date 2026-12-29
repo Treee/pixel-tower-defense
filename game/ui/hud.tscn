@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://game/ui/build_catalog.tscn" id="3_wsmuv"]
 [ext_resource type="PackedScene" path="res://game/ui/statistics_window.tscn" id="4_43u44"]
 [ext_resource type="PackedScene" path="res://game/ui/settings_window.tscn" id="4_wsmuv"]
+[ext_resource type="PackedScene" path="res://game/ui/tech_window.tscn" id="5_tech"]
 
 [node name="Hud" type="CanvasLayer" unique_id=2126161758]
 script = ExtResource("1_hud")
@@ -46,10 +47,21 @@ layout_mode = 2
 text = "Press R to try again"
 horizontal_alignment = 1
 
+[node name="GameOverTechButton" type="Button" parent="GameOverPanel/Panel/Margin/Rows"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 0
+text = "Tech tree (T)"
+
 [node name="BuildCatalog" parent="." unique_id=163417834 instance=ExtResource("3_wsmuv")]
 unique_name_in_owner = true
 
 [node name="StatisticsWindow" parent="." unique_id=781249867 instance=ExtResource("4_43u44")]
+unique_name_in_owner = true
+
+[node name="TechWindow" parent="." instance=ExtResource("5_tech")]
 unique_name_in_owner = true
 
 [node name="SettingsWindow" parent="." unique_id=1811686528 instance=ExtResource("4_wsmuv")]
