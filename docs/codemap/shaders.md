@@ -275,7 +275,7 @@ Fog of war: marks what the core and the turrets can see, into a visibility image
 
 Hitting enemies: damage by resist, element statuses, pushes. Shared by the turrets pass and the bullets pass (bullets.glsl), which both declare before including this: the Agents buffer (agents[], with .variant), Variants (variants[]), Damage (damage[]), AgentStatus (agent_status[]) and a push constant block p with dt.
 
---- Status and elements (user, 2026-12-21; build order step 2) --------------------------- The element of the shot being applied now (a turret's record element field, or the one a bullet carries; 0 = plain shots). Each element's hit leaves a status (a refinery's aura gives Fire charges, step 3; the debug panel gives any element): fire burns a dry enemy, frost chills and freezes a wet one, acid corrodes, poison poisons; lightning hits a wet enemy LIGHTNING_WET times as hard.
+--- Status and elements (user, 2026-12-21; build order step 2) --------------------------- The element of the shot being applied now (a turret's record element field, or the one a bullet carries; 0 = plain shots). Each element's hit leaves a status (a refinery's aura gives Fire charges, step 3; the debug panel gives any element): fire burns a dry enemy, frost chills and freezes a wet one, acid corrodes, poison poisons; lightning hits a wet enemy LIGHTNING_WET times as hard (seconds and strengths: common.glslinc).
 
 - included by `bullets.glsl`, `turrets.glsl`
 
