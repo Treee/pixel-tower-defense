@@ -165,26 +165,6 @@ func test_start_track_waits_for_a_best_wave_to_skip_to() -> void:
 	assert_eq(sim.start_wave(tree, 20), 1 + floori(20 * sim.settings.start_share_of_best), "never past the share of the best wave")
 
 
-func test_ladder_is_ten_a_decade_then_ten_blocks() -> void:
-	var ladder: Array[ProgressionSim.Milestone] = ProgressionSim.ladder()
-	assert_eq(ladder.size(), 60, "50 from 1k to 80M, 100M, then 200M..1B")
-	assert_eq(ladder[0].kills, 1e3)
-	assert_eq(ladder[0].rarity, ProgressionSim.Rarity.RARE)
-	assert_eq(ladder[1].kills, 1.2e3)
-	assert_eq(ladder[1].rarity, ProgressionSim.Rarity.COMMON)
-	assert_eq(ladder[3].rarity, ProgressionSim.Rarity.UNCOMMON, "2k")
-	assert_eq(ladder[7].rarity, ProgressionSim.Rarity.UNCOMMON, "5k")
-	var epics: Array[float] = []
-	for milestone: ProgressionSim.Milestone in ladder:
-		if milestone.rarity == ProgressionSim.Rarity.EPIC:
-			epics.append(milestone.kills)
-	assert_eq(epics, [1e6, 1e7, 1e8] as Array[float])
-	assert_eq(ladder[-1].kills, 1e9)
-	assert_eq(ladder[-1].rarity, ProgressionSim.Rarity.LEGENDARY)
-	for index: int in range(1, ladder.size()):
-		assert_gt(ladder[index].kills, ladder[index - 1].kills, "rising at %d" % index)
-
-
 func test_a_campaign_reaches_the_goal_with_rising_hours() -> void:
 	var knobs: ProgressionSettings = ProgressionSettings.new()
 	knobs.goal_kills = 1e7
@@ -193,9 +173,9 @@ func test_a_campaign_reaches_the_goal_with_rising_hours() -> void:
 	assert_gt(campaign.kills, 1e7 - 1.0)
 	var last: float = 0.0
 	for hit: ProgressionSim.MilestoneHit in campaign.hits:
-		assert_true(hit.hours >= last, "%s at %.2f h" % [ProgressionSim.short_number(hit.milestone.kills), hit.hours])
+		assert_true(hit.hours >= last, "%s at %.2f h" % [ProgressionSim.short_number(hit.milestone.worth), hit.hours])
 		last = hit.hours
-	assert_eq(campaign.hits[-1].milestone.kills, 1e7, "stops at the goal")
+	assert_eq(campaign.hits[-1].milestone.worth, 1e7, "stops at the goal")
 
 
 func test_short_numbers() -> void:

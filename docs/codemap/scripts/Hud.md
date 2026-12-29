@@ -58,6 +58,8 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `show_time(paused: bool, speed: float) -> void`: Shows whether the game is paused and at what speed it runs.
 - `show_resource(resource: int, amount: int, cap: int, sources: Dictionary, net: float, trend: float, limits: PackedStringArray) -> void`: Shows one resource in the HUD (if pinned) and the resources drawer (if open); rubble also prices the quickbar and catalog. See CoreResources.tooltip_for for the arguments.
 - `set_core_hp(hp: int, max_hp: int) -> void`
+- `show_lifetime(kills: int, worth: float, kill_worth: float, counting: bool) -> void`: The player's totals over all runs (see MilestoneTracker.show_totals).
+- `show_milestone(milestone: MilestoneCatalog.Milestone) -> void`: A lifetime milestone was reached: its pop-up.
 - `show_break(seconds: float, next: int) -> void`: A break of *seconds* before wave *next*.
 - `show_wave(wave: int) -> void`
 - `show_forecast(plan: WavePlan, salvage_share: float = 1.0) -> void`: Shows what the next wave brings (*salvage_share*: the debris efficiency); later waves are planned again.
@@ -86,7 +88,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 
 ## Uses
 
-[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [FloatingHud](FloatingHud.md), [FrameCosts](FrameCosts.md), [Inspector](Inspector.md), [ManagementGrid](ManagementGrid.md), [Minimap](Minimap.md), [Network](Network.md), [OverlayDrawer](OverlayDrawer.md), [OverlayLayer](OverlayLayer.md), [Quickbar](Quickbar.md), [ResourceCatalog](ResourceCatalog.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [UiContent](UiContent.md), [UiPreferences](UiPreferences.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
+[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [FloatingHud](FloatingHud.md), [FrameCosts](FrameCosts.md), [Inspector](Inspector.md), [ManagementGrid](ManagementGrid.md), [MilestoneCatalog](MilestoneCatalog.md), [Minimap](Minimap.md), [Network](Network.md), [OverlayDrawer](OverlayDrawer.md), [OverlayLayer](OverlayLayer.md), [Quickbar](Quickbar.md), [ResourceCatalog](ResourceCatalog.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [UiContent](UiContent.md), [UiPreferences](UiPreferences.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
 
 ## Used by
 

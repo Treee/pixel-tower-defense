@@ -1,0 +1,35 @@
+# test_lifetime_progress
+
+`test/unit/test_lifetime_progress.gd` · extends `GutTest`
+
+LifetimeProgress: kills, their worth and the multipliers kept apart, and a save that survives damage. Uses its own file, never the player's.
+
+## Properties
+
+- `progress: LifetimeProgress`
+
+## Constants
+
+`TEST_PATH: String = "user://test_lifetime.cfg"`, `DAMAGED_TEXT: String = "[totals\nkills=="`
+
+## Methods
+
+- `before_each() -> void`
+- `after_all() -> void`
+- `test_a_kill_adds_one_whatever_the_multipliers() -> void`
+- `test_a_new_multiplier_only_counts_for_later_kills() -> void`
+- `test_multipliers_are_read_by_source_and_together() -> void`
+- `test_nothing_counts_while_not_recording() -> void`
+- `test_totals_survive_a_restart() -> void`
+- `test_a_damaged_save_falls_back_to_the_backup() -> void`
+- `test_a_missing_save_falls_back_to_the_backup() -> void`
+- `test_impossible_values_count_as_damaged() -> void`
+- `test_saving_keeps_sections_it_does_not_know() -> void`
+
+## Private methods
+
+`_open`, `_damage`, `_remove_files`
+
+## Uses
+
+[LifetimeProgress](LifetimeProgress.md)

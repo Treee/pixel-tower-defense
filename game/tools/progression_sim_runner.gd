@@ -20,5 +20,5 @@ func _run() -> void:
 		return
 	file.store_csv_line(PackedStringArray(["kills", "rarity", "hours", "run"]))
 	for hit: ProgressionSim.MilestoneHit in campaign.hits:
-		file.store_csv_line(PackedStringArray([str(hit.milestone.kills), ProgressionSim.RARITY_NAMES[hit.milestone.rarity], "%.2f" % hit.hours, str(hit.run)]))
+		file.store_csv_line(PackedStringArray([str(hit.milestone.worth), MilestoneCatalog.RARITY_NAMES[hit.milestone.rarity], "%.2f" % hit.hours, str(hit.run)]))
 	print("Wrote %s" % ProjectSettings.globalize_path("user://progression_sim.csv"))

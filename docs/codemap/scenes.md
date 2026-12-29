@@ -110,9 +110,11 @@ Instanced in: `game/ui/hud/floating_hud.tscn`
 - `.` (Control): [FloatingHud](scripts/FloatingHud.md)
 - `ExceptionOverlay` (Control): [ExceptionOverlay](scripts/ExceptionOverlay.md)
 - `TopLeft/CoreResources`: instance of `game/ui/hud/core_resources.tscn`
+- `TopLeft/MilestoneTracker`: instance of `game/ui/hud/milestone_tracker.tscn`
 - `TopLeft/AlertStrip`: instance of `game/ui/hud/alert_strip.tscn`
 - `TopCenter/WaveCarousel`: instance of `game/ui/hud/wave_carousel.tscn`
 - `TopCenter/TimeModule`: instance of `game/ui/hud/time_module.tscn`
+- `TopCenter/MilestonePopup`: instance of `game/ui/hud/milestone_popup.tscn`
 - `Minimap`: instance of `game/ui/hud/minimap.tscn`
 - `BottomCenter/Quickbar`: instance of `game/ui/hud/quickbar.tscn`
 - `RightColumn/EnemyCard`: instance of `game/ui/hud/enemy_card.tscn`
@@ -145,6 +147,22 @@ Instanced in: `game/ui/hud/floating_hud.tscn`
 Instanced in: `game/ui/hud/enemy_card.tscn`
 
 Loaded by: [Inspector](scripts/Inspector.md)
+
+## game/ui/hud/milestone_popup.tscn
+
+- `.` (PanelContainer): [MilestonePopup](scripts/MilestonePopup.md)
+
+Instanced in: `game/ui/hud/floating_hud.tscn`
+
+Loaded by: [test_milestones](scripts/test_milestones.md)
+
+## game/ui/hud/milestone_tracker.tscn
+
+- `.` (PanelContainer): [MilestoneTracker](scripts/MilestoneTracker.md)
+
+Instanced in: `game/ui/hud/floating_hud.tscn`
+
+Loaded by: [test_milestones](scripts/test_milestones.md)
 
 ## game/ui/hud/minimap.tscn
 

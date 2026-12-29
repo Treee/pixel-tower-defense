@@ -2,7 +2,7 @@
 
 `game/tools/progression_sim.gd` · extends `RefCounted`
 
-A pure-math model of the road to a billion kills (DESIGN.md "Progression"): runs of waves against a player whose damage grows over a run and with a persistent tech tree, until a wave can't be beaten (the wall); then a fresh run with the tree kept. It answers how long each kill milestone takes and how many runs that is, so the curve's knobs can be tuned in seconds instead of 100-hour playtests. Knobs: ProgressionSettings.
+A pure-math model of the road to a billion kills (DESIGN.md "Progression"): runs of waves against a player whose damage grows over a run and with a persistent tech tree, until a wave can't be beaten (the wall); then a fresh run with the tree kept. It answers how long each kill milestone takes and how many runs that is, so the curve's knobs can be tuned in seconds instead of 100-hour playtests. Knobs: ProgressionSettings. The milestones are the game's own (MilestoneCatalog).
 
 ## Properties
 
@@ -10,19 +10,15 @@ A pure-math model of the road to a billion kills (DESIGN.md "Progression"): runs
 
 ## Constants
 
-- `LADDER_STEPS: PackedFloat64Array = [1.0, 1.2, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0]`: Commons sit on these steps within each power of ten (about ×1.25 apart, so they come at a steady pace when kills grow exponentially); 2 and 5 are uncommon, 1 is rare (epic at 1M, 10M and 100M).
-
-Also: `RARITY_NAMES: PackedStringArray`, `TRACK_NAMES: PackedStringArray = ["Damage", "Economy", "Worth", "Start"]`
+`TRACK_NAMES: PackedStringArray = ["Damage", "Economy", "Worth", "Start"]`
 
 ## Enums
 
-- `Rarity { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }`
 - `Track { DAMAGE, ECONOMY, WORTH, START }`: The tree tracks the model buys, in this order when costs tie.
 
 ## Methods
 
 - `_init(knobs: ProgressionSettings = null) -> void`
-- `static ladder() -> Array[Milestone]`: The milestone ladder: 10 a decade from 1k to 100M, then a Legendary every 100M to 1B (the ten blocks of the completion bar).
 - `growth_after(wave: int, early: float, late: float, taper: float) -> float`: How much *wave* grows into the next (WaveDirector.growth_after).
 - `uncapped_count(wave: int) -> int`: Enemies in wave *wave*, before the count cap (rounded like WaveDirector.plan_for). Only for waves below ~700 (an int overflows past that).
 - `enemy_count(wave: int) -> int`
@@ -52,24 +48,13 @@ Also: `RARITY_NAMES: PackedStringArray`, `TRACK_NAMES: PackedStringArray = ["Dam
 
 `_grow_curve`
 
-## class Milestone
-
-### Properties
-
-- `kills: float`
-- `rarity: Rarity`
-
-### Methods
-
-- `_init(at: float, kind: Rarity) -> void`
-
 ## class MilestoneHit
 
 A milestone and when the model reached it.
 
 ### Properties
 
-- `milestone: Milestone`
+- `milestone: MilestoneCatalog.Milestone`
 - `hours: float`: Lifetime hours of play when it was reached, and in which run (1 = the first).
 - `run: int`
 
@@ -115,7 +100,7 @@ The whole road: every run and every milestone reached.
 
 ## Uses
 
-[ProgressionSettings](ProgressionSettings.md)
+[MilestoneCatalog](MilestoneCatalog.md), [ProgressionSettings](ProgressionSettings.md)
 
 ## Used by
 

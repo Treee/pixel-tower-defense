@@ -14,4 +14,4 @@ Runs ProgressionSim on a ProgressionSettings preset and prints the road to a bil
 
 ## Uses
 
-[ProgressionSettings](ProgressionSettings.md), [ProgressionSim](ProgressionSim.md)
+[MilestoneCatalog](MilestoneCatalog.md), [ProgressionSettings](ProgressionSettings.md), [ProgressionSim](ProgressionSim.md)

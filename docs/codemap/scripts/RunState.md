@@ -28,6 +28,7 @@ Also: `OTHER: String = "Other"`
 
 - `reset() -> void`: Starts a fresh run and announces the starting values.
 - `unlock_all() -> void`: Cheat for tests and playtests (user, 2026-12-18: tests check behavior, so every turret must be usable): unlocks every turret kind without paying.
+- `unlock(kind: int) -> bool`: Unlocks turret *kind* without paying (a milestone made it free); returns whether it was still locked.
 - `upgrade_level(track: int) -> int`
 - `upgrade_cost(track: int) -> int`: What the next level of *track* costs, in UpgradeCatalog.currency(track).
 - `can_buy_upgrade(track: int) -> bool`: Whether the next level of *track* is for sale now: not maxed, its turret unlocked (combat tracks), and affordable.
@@ -50,7 +51,7 @@ Also: `OTHER: String = "Other"`
 
 ## Uses
 
-[ResourceCatalog](ResourceCatalog.md), [UpgradeCatalog](UpgradeCatalog.md)
+[BuildingCatalog](BuildingCatalog.md), [ResourceCatalog](ResourceCatalog.md), [UpgradeCatalog](UpgradeCatalog.md)
 
 ## Used by
 
@@ -58,4 +59,4 @@ Also: `OTHER: String = "Other"`
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_debug_panel](test_debug_panel.md), [test_extractor](test_extractor.md), [test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_refinery](test_refinery.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_turret_levels](test_turret_levels.md), [test_upgrades](test_upgrades.md)
+[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_debug_panel](test_debug_panel.md), [test_extractor](test_extractor.md), [test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_milestones](test_milestones.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_refinery](test_refinery.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_turret_levels](test_turret_levels.md), [test_upgrades](test_upgrades.md)

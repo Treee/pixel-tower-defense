@@ -20,7 +20,6 @@ ProgressionSim: the model that paces the road to a billion kills.
 - `test_holding_at_the_wall_ends_runs_only_by_ascending() -> void`
 - `test_the_default_preset_loads() -> void`
 - `test_start_track_waits_for_a_best_wave_to_skip_to() -> void`
-- `test_ladder_is_ten_a_decade_then_ten_blocks() -> void`
 - `test_a_campaign_reaches_the_goal_with_rising_hours() -> void`
 - `test_short_numbers() -> void`
 

@@ -51,10 +51,19 @@ func reset() -> void:
 ## Cheat for tests and playtests (user, 2026-12-18: tests check behavior, so every turret must
 ## be usable): unlocks every turret kind without paying.
 func unlock_all() -> void:
-	for track: int in UpgradeCatalog.count():
-		if UpgradeCatalog.is_unlock(track) and _levels[track] == 0:
-			_levels[track] = 1
-			upgrade_changed.emit(track, 1)
+	for kind: int in BuildingCatalog.TURRET_KINDS:
+		unlock(kind)
+
+
+## Unlocks turret [param kind] without paying (a milestone made it free); returns whether it was
+## still locked.
+func unlock(kind: int) -> bool:
+	if is_unlocked(kind):
+		return false
+	var track: int = UpgradeCatalog.unlock_track(kind)
+	_levels[track] = 1
+	upgrade_changed.emit(track, 1)
+	return true
 
 
 func upgrade_level(track: int) -> int:
