@@ -11,10 +11,10 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **Overlays:** Firepower, Build speed (`PowerLayer`), Noise, Routes, Fighting heat, Bot; drawer on M, value under the cursor, active field on the minimap.
 - **Terrain depth:** shading, terraces, hill shadows in `light.glsl` (+0.15 ms/tick; `GpuWorld.terrain_depth` switches it). Lighting off is flat. Eyes stay at 1 level (user).
 - **UI** redesign done, paused. **Progression pacing** accepted (`progression_default.tres`).
-- **Tests:** GUT 424/424; scenarios 131/133 (2026-12-28; pending on #27 and #41; `test_combat` fails when run alone, #43). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
+- **Tests:** GUT 430/430; scenarios 131/133 (2026-12-28; pending on #27 and #41; `test_combat` fails when run alone, #43). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
-On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Now: the milestone "Scale to 100k turrets" (#11-#13; bench: `.\test\scenarios\run_scenarios.ps1 -Bench -Test scale_10k`).
+On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Now: the milestone "Scale to 100k turrets" (#12-#13; bench: `.\test\scenarios\run_scenarios.ps1 -Bench -Test scale_10k`).
 
 ## Known costs
 - 100k buildings: frame median ~8 ms in a fight, p95 ~21. `Buildings` takes GPU levels in by slices (`level_sweep_ms`), so there ammo, wear and stores lag about a second.

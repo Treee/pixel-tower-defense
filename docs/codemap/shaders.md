@@ -63,7 +63,7 @@ Billion horde prototype: the horde is a density field (enemies per pixel) that f
 | [mark.glsl](#markglsl) | Marks stone and ore in a rectangle for digging (turrets only dig marked cells), or clears the marks in it. |
 | [masks.glsl](#masksglsl) | World masks for the CPU's game logic (2026-12-16)… |
 | [occupancy.glsl](#occupancyglsl) | Stamps every building's footprint (slot + 1) into the occupancy image, so the agents pass knows which building blocks a pixel and the flow field can route… |
-| [paint.glsl](#paintglsl) | Paints a filled circle of one material into the world (player brush). |
+| [paint.glsl](#paintglsl) | Paints filled circles of one radius and material into the world (player brush, the ground under new buildings), one per workgroup layer (z); circles may… |
 | [pockets.glsl](#pocketsglsl) | Hidden things on the surface (phase 5; DESIGN.md "Phase 5 decisions"). |
 | [probe.glsl](#probeglsl) | The world probe (GpuWorld.probe_at / probe_follow): what is under the cursor, for the hover readouts and the enemy card. |
 | [rock.glslinc](#rockglslinc) | Wearing and breaking rock. |
@@ -129,6 +129,7 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 | `Masks` | buffer | masks 1 writeonly |
 | `memory` | image2D | canopy 5 readonly, world_render 5 |
 | `occupancy` | uimage2D | agents 10 readonly, flow_cost 3 readonly, horde 5 readonly, occupancy 10 writeonly, pockets 2 readonly |
+| `Paints` | buffer | paint 1 readonly |
 | `Probe` | buffer | probe 3 |
 | `Regions` | buffer | world_generate 3 readonly |
 | `Report` | buffer | turrets 10 writeonly |
@@ -353,13 +354,13 @@ Stamps every building's footprint (slot + 1) into the occupancy image, so the ag
 
 ### paint.glsl
 
-Paints a filled circle of one material into the world (player brush). Never overwrites the core, and bedrock only when the material carries PAINT_FORCE (the map builder).
+Paints filled circles of one radius and material into the world (player brush, the ground under new buildings), one per workgroup layer (z); circles may overlap. Never overwrites the core, and bedrock only when the material carries PAINT_FORCE (the map builder).
 
 - workgroup 8×8
 - includes `common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
-- bindings: 0 `world` uimage2D (r32ui)
-- push constants (32 bytes): `ivec2 size`, `ivec2 center`, `int radius`, `uint material`, `uint frame`, `uint pad0`
+- bindings: 0 `world` uimage2D (r32ui); 1 `Paints` buffer (readonly)
+- push constants (32 bytes): `ivec2 size`, `uint first`, `int radius`, `uint material`, `uint frame`, `uint pad0`, `uint pad1`
 
 ### pockets.glsl
 

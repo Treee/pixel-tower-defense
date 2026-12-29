@@ -3,6 +3,15 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Turret records in bulk, #11)
+- `bench_scale` 100k, the frame after setup: `gpu_world_cpu` max 462 -> 31 ms. Medians unchanged (0.3).
+- The records were only 78 ms of it. The rest: 231 ms of ground clearing (one paint dispatch per placed building), 74 ms of ammo deliveries (one `buffer_update` each), about 65 ms of notes about deliveries still on their way.
+- **Records:** `set_turret` writes into one long CPU array (12.6 MB once something is built); `_record_runs` cuts changed neighbors out in one piece. Deliveries to a slot with a new record go into that record (`_fold_adds`); the others still go up one by one.
+- **Paints:** strokes in a row with the same radius and material are one dispatch (`PaintBatch`, centers in a buffer, one z layer per stroke).
+- Not measured: many scattered changes in one tick (each lone slot is its own update).
+- Left: that frame still takes ~227 ms, nearly all `buildings_supply` looking at the bench's new turrets once (see #10).
+- GUT 430/430, scenarios 131/133 (pending: #27, #41).
+
 ## 2026-12-28 (Supply and production at 100k, #10)
 - `bench_scale` 100k, before → after (ms): `buildings_produce` median 35.5 → under 0.2; `buildings_supply` p95 101 → 0.03 idle, 0.07 in the fight; whole frame median 46 → 7 idle, 54 → 8.4 in the fight; frame p95 323 → 22 and 253 → 21.
 - **Production:** `BuildingLayout` counts buildings per kind (`count_of`, `built_count_of`) instead of walking every slot each frame.

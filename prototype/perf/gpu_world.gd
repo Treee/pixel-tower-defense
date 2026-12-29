@@ -198,6 +198,9 @@ const MAX_TICKS_PER_FRAME: int = 4
 const MAX_GROUPS: int = 65535
 ## Groups per row for passes that run one workgroup per building slot (see _slot_groups).
 const SLOT_GROUP_ROW: int = 4096
+## Most brush strokes one tick paints (ivec2 centers on the GPU); the rest wait for the next tick.
+## Every placed building clears its ground with one, so it matches the largest base.
+const MAX_PAINTS: int = 131072
 ## Turret kind value that marks an empty slot (matches T_NONE in turret_common.glslinc).
 const TURRET_NONE: int = 255
 const INF_DIST: float = 1.0e9
@@ -454,9 +457,12 @@ var _preview: Vector4 = Vector4.ZERO
 var link_range: float = 24.0
 
 var _turrets_dirty: bool = false
-# Player turret records waiting for upload, by slot. Only changed slots are uploaded, so the
-# others keep their GPU-side cooldown timers.
-var _turret_updates: Dictionary[int, PackedByteArray] = {}
+# Player turret records as last written here (TURRET_BYTES each), and per slot whether the record
+# waits for upload (1). Only changed slots are uploaded, so the others keep what the GPU did with
+# theirs (cooldowns, ammo). One long array, so neighbors go up in one copy (2026-12-28).
+var _records: PackedByteArray = PackedByteArray()
+var _record_changed: PackedByteArray = PackedByteArray()
+var _records_waiting: bool = false
 var _placed_turrets: int = 0
 # Deliveries waiting for the next tick's upload: slot -> (ammo, ore).
 var _ammo_adds: Dictionary[int, Vector2] = {}
@@ -469,16 +475,13 @@ var _turret_elements: Dictionary[int, int] = {}
 var _element_writes: Dictionary[int, int] = {}
 # Element charges waiting for the next tick's upload: slot -> charges.
 var _element_adds: Dictionary[int, float] = {}
-# Uploaded element charges the last readback may not include yet: [tick id, slot, charges].
-var _element_pending: Array[Array] = []
 # Status timers to set on the next tick (tests, debug): Vector3(agent, status, seconds).
 var _status_writes: Array[Vector3] = []
 # Buildings were placed, moved or removed: the occupancy image is restamped on the next tick.
 var _occupancy_dirty: bool = false
 var _clear_bullets: bool = false
-# Uploaded deliveries and repairs the last readback may not include yet:
-# [tick id, slot, Vector4 change (ammo, ore, 0, wear)].
-var _ammo_pending: Array[Array] = []
+# Uploaded deliveries and repairs the last readback may not include yet, one entry a tick.
+var _pending_adds: Array[TickAdds] = []
 var _tick_id: int = 0
 # CPU-side dice (which nest gets a spawn's remainder), seeded from the map on each new map so a
 # run on the same seed rolls the same (scenario tests, 2026-12-21).
@@ -537,7 +540,7 @@ var _set_probe: RID
 # The enemy variant table: spawn counts per slot (VARIANT_HEADER), then VARIANT_SLOTS
 # records of VARIANT_BYTES (see Variant in common.glslinc).
 var _variants_buf: RID
-var _paint_queue: Array[Vector4i] = []
+var _paint_queue: Array[PaintBatch] = []
 # Mark tool rectangles waiting for the next frame (see mark).
 var _mark_queue: Array[MarkOp] = []
 var _regenerate_requested: bool = true
@@ -644,6 +647,8 @@ var _set_bullets: RID
 # Building footprints (slot + 1 per pixel) and the damage enemies bite into each building.
 var _occupancy_tex: RID
 var _building_damage_buf: RID
+# This tick's brush stroke centers (ivec2 each, MAX_PAINTS of them).
+var _paints_buf: RID
 # Per slot: the frame until which it is chilled (frost aura), and until which it is dark (EMP).
 var _status_buf: RID
 # What the CPU reads of every building slot (REPORT_BYTES each; Report in turrets.glsl).
@@ -719,14 +724,38 @@ class MarkOp:
 		on = mark_on
 
 
+# What one tick delivered to building slots, kept until a readback includes it.
+class TickAdds:
+	var id: int
+	var ammo: Dictionary[int, Vector2]
+	var charges: Dictionary[int, float]
+	var repairs: Dictionary[int, float]
+
+
+# Turret records in neighboring slots, uploaded with one buffer_update.
+class RecordRun:
+	var slot: int # The first one.
+	var bytes: PackedByteArray
+
+
+# Brush strokes in a row with the same radius and material, painted by one dispatch.
+class PaintBatch:
+	var centers: PackedInt32Array = PackedInt32Array() # x, y of each stroke.
+	var radius: int
+	var material: int
+
+	func count() -> int:
+		return centers.size() >> 1
+
+
 class TickInput:
 	var dt: float
-	var paint_ops: Array[Vector4i]
+	var paints: Array[PaintBatch]
 	var mark_ops: Array[MarkOp]
 	var agents: int
 	var turrets: int
 	var reset_turrets: bool
-	var turret_updates: Dictionary[int, PackedByteArray]
+	var record_runs: Array[RecordRun]
 	var spawn_budget: PackedInt32Array
 	var variant_uploads: Dictionary[int, PackedByteArray]
 	var flow_view: bool
@@ -825,13 +854,11 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	tick.view_only = view_only
 	tick.time = _real_time
 	tick.dt = delta
-	tick.paint_ops = _paint_queue.duplicate()
+	tick.paints = _take_paints(_paint_queue)
 	tick.mark_ops = _mark_queue.duplicate()
 	tick.agents = agent_count
 	tick.turrets = turret_count if use_turret_spiral else _placed_turrets
 	tick.reset_turrets = _turrets_dirty
-	tick.turret_updates = _turret_updates
-	_turret_updates = {}
 	tick.element_writes = _element_writes
 	_element_writes = {}
 	tick.status_writes = _status_writes
@@ -937,20 +964,25 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		_tick_id += 1
 		tick.id = _tick_id
 		tick.ammo_adds = _ammo_adds
-		for slot: int in _ammo_adds:
-			var adds: Vector2 = _ammo_adds[slot]
-			_ammo_pending.append([_tick_id, slot, Vector4(adds.x, adds.y, 0.0, 0.0)])
-		_ammo_adds = {}
 		tick.element_adds = _element_adds
-		for slot: int in _element_adds:
-			_element_pending.append([_tick_id, slot, _element_adds[slot]])
-		_element_adds = {}
 		tick.repairs = _repairs
-		for slot: int in _repairs:
-			_ammo_pending.append([_tick_id, slot, Vector4(0.0, 0.0, 0.0, -_repairs[slot])])
+		if not (_ammo_adds.is_empty() and _element_adds.is_empty() and _repairs.is_empty()):
+			var sent: TickAdds = TickAdds.new()
+			sent.id = _tick_id
+			sent.ammo = _ammo_adds
+			sent.charges = _element_adds
+			sent.repairs = _repairs
+			_pending_adds.append(sent)
+		if _records_waiting:
+			_fold_adds(tick)
+		_ammo_adds = {}
+		_element_adds = {}
 		_repairs = {}
 		tick.read_ammo = not use_turret_spiral and _tick_id % AMMO_READ_TICKS == 0
-	_paint_queue.clear()
+	if _records_waiting:
+		tick.record_runs = _record_runs(_records, _record_changed)
+		_record_changed.fill(0)
+		_records_waiting = false
 	_mark_queue.clear()
 	_regenerate_requested = false
 	_turrets_dirty = false
@@ -1141,7 +1173,7 @@ func debug_bullet_count() -> int:
 
 ## Queues a filled circle of [param material] (a PixelMaterial id) at world pixel [param center].
 func paint(center: Vector2i, radius: int, material: int) -> void:
-	_paint_queue.append(Vector4i(center.x, center.y, radius, material))
+	_queue_stroke(_paint_queue, center, radius, material)
 
 
 ## Queues marking the stone and ore in [param cells] for mining ([param on]) or clearing the
@@ -1659,28 +1691,26 @@ func set_turret(slot: int, at: Vector2, kind: int, ammo: float = 0.0, ore: float
 		wear: float = 0.0) -> void:
 	if slot < 0 or slot >= max_turrets:
 		return
-	var bytes: PackedByteArray = PackedByteArray()
-	bytes.resize(TURRET_BYTES)
-	bytes.encode_float(0, at.x)
-	bytes.encode_float(4, at.y)
-	bytes.encode_float(8, BuildingCatalog.RANGES[kind])
-	bytes.encode_float(12, 0.5) # First shot after half a second.
-	bytes.encode_u32(16, kind)
-	bytes.encode_u32(MODE_OFFSET, 0) # Turrets: targeting rule (0 closest).
-	bytes.encode_u32(24, BuildingCatalog.WHITELISTS[kind])
-	bytes.encode_float(28, BuildingCatalog.SIGHTS[kind])
-	bytes.encode_float(STORES_OFFSET, ammo)
-	bytes.encode_float(STORES_OFFSET + 4, ore)
-	bytes.encode_float(MAGAZINE_OFFSET, BuildingCatalog.MAGAZINES[kind])
-	bytes.encode_float(WEAR_OFFSET, wear)
-	bytes.encode_float(MAX_HP_OFFSET, BuildingCatalog.HP[kind])
-	bytes.encode_float(XP_OFFSET, xp)
-	bytes.encode_u32(ELEMENT_OFFSET, _turret_elements.get(slot, ElementCatalog.NONE))
+	var at_byte: int = _stage_record(slot)
+	_records.encode_float(at_byte, at.x)
+	_records.encode_float(at_byte + 4, at.y)
+	_records.encode_float(at_byte + 8, BuildingCatalog.RANGES[kind])
+	_records.encode_float(at_byte + 12, 0.5) # First shot after half a second.
+	_records.encode_u32(at_byte + 16, kind)
+	_records.encode_u32(at_byte + MODE_OFFSET, 0) # Turrets: targeting rule (0 closest).
+	_records.encode_u32(at_byte + 24, BuildingCatalog.WHITELISTS[kind])
+	_records.encode_float(at_byte + 28, BuildingCatalog.SIGHTS[kind])
+	_records.encode_float(at_byte + STORES_OFFSET, ammo)
+	_records.encode_float(at_byte + STORES_OFFSET + 4, ore)
+	_records.encode_float(at_byte + MAGAZINE_OFFSET, BuildingCatalog.MAGAZINES[kind])
+	_records.encode_float(at_byte + WEAR_OFFSET, wear)
+	_records.encode_float(at_byte + MAX_HP_OFFSET, BuildingCatalog.HP[kind])
+	_records.encode_float(at_byte + XP_OFFSET, xp)
+	_records.encode_u32(at_byte + ELEMENT_OFFSET, _turret_elements.get(slot, ElementCatalog.NONE))
 	_element_writes.erase(slot)
 	_element_adds.erase(slot) # The new record starts with no charges.
 	_ammo_adds.erase(slot)
 	_repairs.erase(slot)
-	_turret_updates[slot] = bytes
 	_occupancy_dirty = true
 	_placed_turrets = maxi(_placed_turrets, slot + 1)
 	paint(Vector2i(at.floor()), 2, PixelMaterial.EMPTY)
@@ -1697,7 +1727,10 @@ func set_turret_element(slot: int, element: int) -> void:
 		_turret_elements.erase(slot)
 	else:
 		_turret_elements[slot] = element
-	_element_writes[slot] = element
+	if _record_waits(slot):
+		_records.encode_u32(slot * TURRET_BYTES + ELEMENT_OFFSET, element)
+	else:
+		_element_writes[slot] = element
 
 
 ## The element the turret in [param slot] fires (ElementCatalog id).
@@ -1734,14 +1767,95 @@ func add_repair(slot: int, hp: float) -> void:
 	_repairs[slot] = _repairs.get(slot, 0.0) + hp
 
 
+# Starts a new, all zero record for [param slot] that goes up with the next tick. Returns its
+# first byte in _records.
+func _stage_record(slot: int) -> int:
+	if _records.is_empty():
+		_records.resize(max_turrets * TURRET_BYTES)
+		_record_changed.resize(max_turrets)
+	var start: int = slot * TURRET_BYTES
+	for at: int in range(start, start + TURRET_BYTES, 8):
+		_records.encode_u64(at, 0)
+	_record_changed[slot] = 1
+	_records_waiting = true
+	return start
+
+
+# Whether [param slot] has a new record waiting for upload.
+func _record_waits(slot: int) -> bool:
+	return _records_waiting and _record_changed[slot] == 1
+
+
+# Puts [param tick]'s deliveries for slots with a new record into those records; the tick keeps
+# only the others, which are uploaded one by one.
+func _fold_adds(tick: TickInput) -> void:
+	var ammo_left: Dictionary[int, Vector2] = {}
+	for slot: int in tick.ammo_adds:
+		var adds: Vector2 = tick.ammo_adds[slot]
+		if _record_changed[slot] == 1:
+			_records.encode_float(slot * TURRET_BYTES + ADDS_OFFSET, adds.x)
+			_records.encode_float(slot * TURRET_BYTES + ADDS_OFFSET + 4, adds.y)
+		else:
+			ammo_left[slot] = adds
+	tick.ammo_adds = ammo_left
+	var charges_left: Dictionary[int, float] = {}
+	for slot: int in tick.element_adds:
+		if _record_changed[slot] == 1:
+			_records.encode_float(slot * TURRET_BYTES + ELEMENT_ADD_OFFSET, tick.element_adds[slot])
+		else:
+			charges_left[slot] = tick.element_adds[slot]
+	tick.element_adds = charges_left
+
+
+# Cuts the changed records ([param changed] is 1) out of [param records], neighbors together, so
+# a big base goes up in a few buffer updates instead of one per building (2026-12-28).
+static func _record_runs(records: PackedByteArray, changed: PackedByteArray) -> Array[RecordRun]:
+	var runs: Array[RecordRun] = []
+	var start: int = changed.find(1)
+	while start >= 0:
+		var end: int = changed.find(0, start)
+		if end < 0:
+			end = changed.size()
+		var run: RecordRun = RecordRun.new()
+		run.slot = start
+		run.bytes = records.slice(start * TURRET_BYTES, end * TURRET_BYTES)
+		runs.append(run)
+		start = changed.find(1, end) if end < changed.size() else -1
+	return runs
+
+
+# Adds a brush stroke to [param queue]: to its last batch when that one paints the same (strokes
+# of a batch may overlap, they write the same material), else as a new batch, so strokes keep
+# their order.
+static func _queue_stroke(queue: Array[PaintBatch], center: Vector2i, radius: int, material: int) -> void:
+	var batch: PaintBatch = null if queue.is_empty() else queue[-1]
+	if batch == null or batch.radius != radius or batch.material != material or batch.count() >= MAX_GROUPS:
+		batch = PaintBatch.new()
+		batch.radius = radius
+		batch.material = material
+		queue.append(batch)
+	batch.centers.append(center.x)
+	batch.centers.append(center.y)
+
+
+# Takes the batches one tick can paint (MAX_PAINTS strokes) off the front of [param queue].
+static func _take_paints(queue: Array[PaintBatch]) -> Array[PaintBatch]:
+	var taken: Array[PaintBatch] = []
+	var strokes: int = 0
+	for batch: PaintBatch in queue:
+		strokes += batch.count()
+		if strokes > MAX_PAINTS:
+			break
+		taken.append(batch)
+	queue.assign(queue.slice(taken.size()))
+	return taken
+
+
 ## Empties GPU slot [param slot]: the turrets pass skips it.
 func clear_turret(slot: int) -> void:
 	if slot < 0 or slot >= _placed_turrets:
 		return
-	var bytes: PackedByteArray = PackedByteArray()
-	bytes.resize(TURRET_BYTES)
-	bytes.encode_u32(16, TURRET_NONE)
-	_turret_updates[slot] = bytes
+	_records.encode_u32(_stage_record(slot) + 16, TURRET_NONE)
 	_turret_elements.erase(slot)
 	_element_writes.erase(slot)
 	_element_adds.erase(slot)
@@ -1899,6 +2013,7 @@ func _init_gpu() -> void:
 	for blank: RID in [_vis_tex, _vis_build_tex, _sight_tex, _memory_tex, _occupancy_tex]:
 		_rd.texture_clear(blank, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	_building_damage_buf = _zero_buffer(max_turrets * 4)
+	_paints_buf = _zero_buffer(MAX_PAINTS * 8)
 	_status_buf = _zero_buffer(max_turrets * 8)
 	_report_buf = _zero_buffer(max_turrets * REPORT_BYTES)
 
@@ -1953,7 +2068,7 @@ func _init_gpu() -> void:
 		_image(7, _deco_tex)])
 	_set_step = _make_set(step_shader, [_image(0, _world_tex), _image(1, _height_tex), _buffer(2, _stats_buf),
 		_image(3, _deco_tex)])
-	_set_paint = _make_set(paint_shader, [_image(0, _world_tex)])
+	_set_paint = _make_set(paint_shader, [_image(0, _world_tex), _buffer(1, _paints_buf)])
 	_set_mark = _make_set(mark_shader, [_image(0, _world_tex)])
 	_set_render = _make_set(render_shader, [_image(0, _world_tex), _image(1, _dist_a), _image(2, _color_tex),
 		_image(3, _height_tex), _image(4, _vis_tex), _image(5, _memory_tex), _image(6, _biome_tex),
@@ -2063,8 +2178,9 @@ func _gpu_frame(tick: TickInput) -> void:
 	# The rock cells add up between reads (rock_broken) and are cleared after each one.
 	_rd.buffer_clear(_stats_buf, 0, (_stats_words() if _rock_read_sent else _rock_start()) * 4)
 	_rock_read_sent = false
-	for slot: int in tick.turret_updates:
-		_rd.buffer_update(_turrets_buf, slot * TURRET_BYTES, TURRET_BYTES, tick.turret_updates[slot])
+	for run: RecordRun in tick.record_runs:
+		_rd.buffer_update(_turrets_buf, run.slot * TURRET_BYTES, run.bytes.size(), run.bytes)
+	# Changes to buildings that got no new record this tick go in one by one.
 	for slot: int in tick.element_writes:
 		var element_bytes: PackedByteArray = PackedByteArray()
 		element_bytes.resize(4)
@@ -2095,6 +2211,11 @@ func _gpu_frame(tick: TickInput) -> void:
 		repair_bytes.resize(4)
 		repair_bytes.encode_s32(0, -roundi(tick.repairs[slot] * 1000.0))
 		_rd.buffer_update(_building_damage_buf, slot * 4, 4, repair_bytes)
+	if not tick.paints.is_empty():
+		var centers: PackedInt32Array = PackedInt32Array()
+		for batch: PaintBatch in tick.paints:
+			centers.append_array(batch.centers)
+		_rd.buffer_update(_paints_buf, 0, centers.size() * 4, centers.to_byte_array())
 	if tick.clear_bullets:
 		_rd.buffer_clear(_bullets_buf, 0, 16 + BULLET_SLOTS * BULLET_BYTES)
 	if tick.occupancy_dirty:
@@ -2150,12 +2271,14 @@ func _gpu_frame(tick: TickInput) -> void:
 		_dispatch(list, _p_mark, _set_mark,
 			_push([ws, ws, op.cells.position.x, op.cells.position.y, op.cells.size.x, op.cells.size.y, int(op.on), 0]),
 			ceili(op.cells.size.x / 8.0), ceili(op.cells.size.y / 8.0))
-	for op: Vector4i in tick.paint_ops:
-		var side: int = ceili((op.z * 2 + 1) / 8.0)
+	var first_stroke: int = 0
+	for batch: PaintBatch in tick.paints:
+		var side: int = ceili((batch.radius * 2 + 1) / 8.0)
 		_dispatch(list, _p_paint, _set_paint,
-			_push([ws, ws, op.x, op.y, op.z, op.w, _frame]), side, side)
+			_push([ws, ws, first_stroke, batch.radius, batch.material, _frame, 0, 0]), side, side, batch.count())
+		first_stroke += batch.count()
 	# Tree crowns follow the trunks: rebuilt after the map is made, loaded or painted.
-	if tick.regenerate or tick.world_load.size() == 4 or not tick.paint_ops.is_empty():
+	if tick.regenerate or tick.world_load.size() == 4 or not tick.paints.is_empty():
 		_dispatch(list, _p_canopy, _set_canopy, _canopy_push(tick, CANOPY_BUILD), world_groups, world_groups)
 	# Cracks round dens placed or woken this tick (after the generator, which clears the deco).
 	for hint: Vector3 in tick.den_hints:
@@ -2420,15 +2543,18 @@ func _on_ammo_read(data: PackedByteArray, tick_id: int) -> void:
 func _finish_ammo_read(levels: PackedVector4Array, charges: PackedFloat32Array,
 		dark: PackedFloat32Array, tick_id: int) -> void:
 	var cost_start: int = Time.get_ticks_usec()
-	var still_pending: Array[Array] = []
-	for entry: Array in _ammo_pending:
-		if entry[0] > tick_id:
-			still_pending.append(entry)
-			var slot: int = entry[1]
+	_pending_adds = _pending_adds.filter(func(sent: TickAdds) -> bool: return sent.id > tick_id)
+	for sent: TickAdds in _pending_adds:
+		for slot: int in sent.ammo:
 			if slot < levels.size():
-				var pending: Vector4 = entry[2]
-				levels[slot] += pending
-	_ammo_pending = still_pending
+				var adds: Vector2 = sent.ammo[slot]
+				levels[slot] += Vector4(adds.x, adds.y, 0.0, 0.0)
+		for slot: int in sent.repairs:
+			if slot < levels.size():
+				levels[slot].w -= sent.repairs[slot]
+		for slot: int in sent.charges:
+			if slot < charges.size():
+				charges[slot] += sent.charges[slot]
 	for slot: int in _ammo_adds:
 		if slot < levels.size():
 			var adds: Vector2 = _ammo_adds[slot]
@@ -2437,15 +2563,6 @@ func _finish_ammo_read(levels: PackedVector4Array, charges: PackedFloat32Array,
 		if slot < levels.size():
 			levels[slot].w -= _repairs[slot]
 	ammo_read.emit(levels)
-	var still_charging: Array[Array] = []
-	for entry: Array in _element_pending:
-		if entry[0] > tick_id:
-			still_charging.append(entry)
-			var slot: int = entry[1]
-			if slot < charges.size():
-				var sent: float = entry[2]
-				charges[slot] += sent
-	_element_pending = still_charging
 	for slot: int in _element_adds:
 		if slot < charges.size():
 			charges[slot] += _element_adds[slot]
@@ -2617,7 +2734,7 @@ func _free_gpu() -> void:
 	for rid: RID in [_world_tex, _height_tex, _color_tex, _lit_tex, _light_map_a, _light_map_b, _cost_tex, _dist_a, _dist_b, _sap_cost_tex, _sap_dist_a, _sap_dist_b, _fly_cost_tex, _fly_dist_a, _fly_dist_b,
 			_dig_cost_tex, _dig_dist_a, _dig_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
 			_xp_gain_buf, _blasts_buf, _debris_buf, _bullets_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
-			_occupancy_tex, _building_damage_buf, _status_buf, _report_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf,
+			_occupancy_tex, _building_damage_buf, _paints_buf, _status_buf, _report_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf,
 			_regions_buf, _sites_buf, _biome_table_buf, _biome_tex, _deco_tex, _canopy_tex, _reveal_tex]:
 		if rid.is_valid():
 			_rd.free_rid(rid)
@@ -2686,11 +2803,12 @@ func _slot_groups(slots: int) -> Vector2i:
 	return Vector2i(mini(slots, SLOT_GROUP_ROW), ceili(slots / float(SLOT_GROUP_ROW)))
 
 
-func _dispatch(list: int, pipeline: RID, uniform_set: RID, push: PackedByteArray, groups_x: int, groups_y: int) -> void:
+func _dispatch(list: int, pipeline: RID, uniform_set: RID, push: PackedByteArray, groups_x: int, groups_y: int,
+		groups_z: int = 1) -> void:
 	_rd.compute_list_bind_compute_pipeline(list, pipeline)
 	_rd.compute_list_bind_uniform_set(list, uniform_set, 0)
 	_rd.compute_list_set_push_constant(list, push, push.size())
-	_rd.compute_list_dispatch(list, groups_x, groups_y, 1)
+	_rd.compute_list_dispatch(list, groups_x, groups_y, groups_z)
 	_rd.compute_list_add_barrier(list)
 
 

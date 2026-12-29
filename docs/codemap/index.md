@@ -237,6 +237,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_supply](scripts/test_supply.md) | GutTest |  | The power grid (DESIGN.md "Power grid", 2026-12-23)… |
 | [test_surface_layout](scripts/test_surface_layout.md) | GutTest |  | The surface world's plan (SurfaceLayout, user 2026-12-21)… |
 | [test_turret_levels](scripts/test_turret_levels.md) | GutTest |  | Turret levels from XP (damage dealt): thresholds, bonuses, and XP surviving a move. |
+| [test_turret_upload](scripts/test_turret_upload.md) | GutTest |  | How GpuWorld groups a tick's turret records and brush strokes, so a big base goes to the GPU in a few calls instead of one per building (2026-12-28). |
 | [test_ui_foundation](scripts/test_ui_foundation.md) | GutTest |  | The UI groundwork: preferences (display settings saved between runs) and code-made icons. |
 | [test_update_version](scripts/test_update_version.md) | GutTest |  | UpdateVersion: build numbers, which build is newer, and picking the download from a release. |
 | [test_upgrades](scripts/test_upgrades.md) | GutTest |  | Upgrade tracks: costs and effects from UpgradeCatalog, levels bought in RunState (economy with rubble, combat and unlocks with ore). |

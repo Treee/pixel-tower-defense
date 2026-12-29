@@ -152,6 +152,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `MAX_TICKS_PER_FRAME: int = 4`: Most sim ticks one physics frame may run (3x game speed needs 3).
 - `MAX_GROUPS: int = 65535`: Most workgroups one dispatch may have along an axis that every Vulkan device supports.
 - `SLOT_GROUP_ROW: int = 4096`: Groups per row for passes that run one workgroup per building slot (see _slot_groups).
+- `MAX_PAINTS: int = 131072`: Most brush strokes one tick paints (ivec2 centers on the GPU); the rest wait for the next tick. Every placed building clears its ground with one, so it matches the largest base.
 - `TURRET_NONE: int = 255`: Turret kind value that marks an empty slot (matches T_NONE in turret_common.glslinc).
 - `STATS_COUNT: int = 15 + STRUCTURE_SLOTS * 2 + STAT_BOSS_END_MAX * 2`: Per-tick counters (see Stats in agents.glsl): 7 plain ones, nests destroyed and placed, a position per nest slot, structures hit, structures open (STAT_STRUCTURES_* in common.glslinc), essence picked up (STAT_ESSENCE), the living bosses' slots (STAT_BOSS_ALIVE) and the bosses that ended this tick (STAT_BOSS_ENDS).
 - `STAT_OPEN_WRITTEN: int = 1 << 31`: Set in the open word when the sim wrote it (not on paused frames).
@@ -229,7 +230,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Private methods
 
-`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_slot_groups`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
+`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_stage_record`, `_record_waits`, `_fold_adds`, `_record_runs`, `_queue_stroke`, `_take_paints`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_slot_groups`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
 
 ## class MarkOp
 
@@ -242,17 +243,45 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 - `_init(rect: Rect2i, mark_on: bool) -> void`
 
+## class TickAdds
+
+### Properties
+
+- `id: int`
+- `ammo: Dictionary[int, Vector2]`
+- `charges: Dictionary[int, float]`
+- `repairs: Dictionary[int, float]`
+
+## class RecordRun
+
+### Properties
+
+- `slot: int`
+- `bytes: PackedByteArray`
+
+## class PaintBatch
+
+### Properties
+
+- `centers: PackedInt32Array = PackedInt32Array()`
+- `radius: int`
+- `material: int`
+
+### Methods
+
+- `count() -> int`
+
 ## class TickInput
 
 ### Properties
 
 - `dt: float`
-- `paint_ops: Array[Vector4i]`
+- `paints: Array[PaintBatch]`
 - `mark_ops: Array[MarkOp]`
 - `agents: int`
 - `turrets: int`
 - `reset_turrets: bool`
-- `turret_updates: Dictionary[int, PackedByteArray]`
+- `record_runs: Array[RecordRun]`
 - `spawn_budget: PackedInt32Array`
 - `variant_uploads: Dictionary[int, PackedByteArray]`
 - `flow_view: bool`
@@ -318,4 +347,4 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Tested by
 
-[bench_bot_scenarios](bench_bot_scenarios.md), [bench_overlay_scenarios](bench_overlay_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_building_damage](test_building_damage.md), [test_cave_layout](test_cave_layout.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md), [test_power_scenarios](test_power_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [bench_overlay_scenarios](bench_overlay_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_building_damage](test_building_damage.md), [test_cave_layout](test_cave_layout.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md), [test_power_scenarios](test_power_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_turret_upload](test_turret_upload.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)
