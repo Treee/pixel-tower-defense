@@ -34,4 +34,4 @@ Upgrade tracks: costs and effects from UpgradeCatalog, levels bought in RunState
 
 ## Uses
 
-[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [Buildings](Buildings.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [UpgradeCatalog](UpgradeCatalog.md)
+[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [Buildings](Buildings.md), [QuickbarLayout](QuickbarLayout.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [UpgradeCatalog](UpgradeCatalog.md)

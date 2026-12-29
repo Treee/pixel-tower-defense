@@ -16,6 +16,11 @@
 // - STAMP (tests and debugging, GpuWorld.debug_stamp_pocket): every pixel within the radius
 //   becomes pocket kind [code]value[/code], whatever its material; a vent kind stamps one vent and
 //   clears the floor in its opening (rock stays, and seals it).
+// - TAP (an extractor was finished on a vent, GpuWorld.tap_vent): the sealed pocket round the vent
+//   drains into it without bursting; only the stain is left.
+// - RELEASE (an extractor was wrecked, GpuWorld.burst_vent): the open floor within the radius
+//   fills with the vent's gas, which fades like leaked gas. In both [code]value[/code] is the vent's kind.
+// A building on a vent's throat (only an extractor can stand there) stops its leak.
 // Each pixel writes only itself; reading a neighbor another thread just changed only shifts a
 // burst by one check.
 #include "common.glslinc"
@@ -35,10 +40,10 @@ layout(push_constant, std430) uniform Params {
 	ivec2 size;
 	uint mode;
 	uint frame;
-	ivec2 origin; // DEN, STAMP: the box's corner (the dispatch covers the box only).
-	vec2 den_pos; // DEN, STAMP: the middle, in world px.
-	float den_radius; // DEN: how far the cracks reach; STAMP: the pocket's radius.
-	uint value; // DEN: 1 = stamp glowing cracks, 0 = put their glow out; STAMP: the deco kind.
+	ivec2 origin; // All but BURST: the box's corner (the dispatch covers the box only).
+	vec2 den_pos; // All but BURST: the middle, in world px.
+	float den_radius; // DEN: how far the cracks reach; STAMP, TAP, RELEASE: the radius.
+	uint value; // DEN: 1 = stamp glowing cracks, 0 = put their glow out; STAMP, TAP, RELEASE: the deco kind.
 	uint horde; // BURST: 1 = the horde's cells exist (GpuWorld.pixel_horde).
 	uint pad1;
 } p;
@@ -46,6 +51,8 @@ layout(push_constant, std430) uniform Params {
 const uint MODE_BURST = 0u;
 const uint MODE_DEN = 1u;
 const uint MODE_STAMP = 2u;
+const uint MODE_TAP = 3u;
+const uint MODE_RELEASE = 4u;
 
 // Chance per check (POCKET_TICKS ticks) and enemy in the stack on a floor pocket pixel that it
 // bursts: one walker crossing rarely sets a pocket off, a stream surely does.
@@ -93,6 +100,9 @@ void vent(ivec2 g, uint d) {
 	// Only into free air: gas still in the throat, a pile, a liquid or fire holds it back.
 	if (m != M_EMPTY || deco_variant(d) != VENT_THROAT) {
 		return;
+	}
+	if (imageLoad(occupancy, g).r != 0u) {
+		return; // An extractor takes the gas.
 	}
 	float chance = vent_rate(kind) / (THROAT_PIXELS * CHECKS_PER_SECOND);
 	if (rand01(hash3(uint(g.x), uint(g.y), p.frame + 0x51A7u)) < chance) {
@@ -145,6 +155,23 @@ void burst(ivec2 g) {
 	}
 	uint stain = kind == DECO_POCKET_GAS ? DECO_STAIN_GAS : DECO_STAIN_POISON;
 	imageStore(deco, g, uvec4(make_deco(stain, max(deco_variant(d), 2u))));
+}
+
+// An extractor drains the pocket pixel [param g] of its vent's gas: only the stain stays.
+void tap(ivec2 g) {
+	uint d = imageLoad(deco, g).r;
+	bool explosive = p.value == DECO_VENT_GAS;
+	if (deco_kind(d) == (explosive ? DECO_POCKET_GAS : DECO_POCKET_POISON)) {
+		imageStore(deco, g, uvec4(make_deco(explosive ? DECO_STAIN_GAS : DECO_STAIN_POISON, max(deco_variant(d), 2u))));
+	}
+}
+
+// The gas a wrecked extractor lets out. Piles, liquids, rock and fire stay (fire lights it).
+void release(ivec2 g) {
+	uint c = imageLoad(world, g).r;
+	if (mat_of(c) == M_EMPTY || mat_of(c) == M_GRASS) {
+		imageStore(world, g, uvec4(make_cell(vent_material(p.value), LEAKED, shade_of(c))));
+	}
 }
 
 // Cracks round a den: a few jagged rays out from its rim (angle noise), deeper near the den.
@@ -203,6 +230,14 @@ void main() {
 			}
 		} else if (dist < p.den_radius) {
 			imageStore(deco, g, uvec4(make_deco(p.value, 6u)));
+		}
+	} else if (p.mode == MODE_TAP || p.mode == MODE_RELEASE) {
+		if (distance(vec2(g) + 0.5, p.den_pos) < p.den_radius) {
+			if (p.mode == MODE_TAP) {
+				tap(g);
+			} else {
+				release(g);
+			}
 		}
 	} else {
 		den_cracks(g);

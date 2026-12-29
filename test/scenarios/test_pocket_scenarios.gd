@@ -196,13 +196,13 @@ func test_a_vent_in_rock_opens_when_dug() -> void:
 	assert_eq(_count(_area_at(at, 1), PixelMaterial.STONE), 0, "the vent's throat is open")
 
 
-func test_nothing_is_built_on_a_vent() -> void:
+func test_only_an_extractor_is_built_on_a_vent() -> void:
 	await start_game()
 	var at: Vector2 = core_at + Vector2(40.0, 0.0)
 	world.place_vent(Vector2i(at), VentSpot.Gas.POISON)
 	await run_for(2.5)
 	run_state.add(ResourceCatalog.RUBBLE, 1000, "Test")
-	assert_eq(actions.refusal(at), "Can't build on a vent")
+	assert_eq(actions.refusal(at), "Only an extractor goes on a vent")
 	assert_eq(actions.build(at + Vector2(4.0, 0.0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING, "its body would cover the rim")
 	assert_false(actions.paint_wall(Vector2i(at)), "no wall either")
 	assert_ne(actions.build(at + Vector2(6.0, 0.0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING, "right beside it is fine")

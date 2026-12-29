@@ -30,13 +30,11 @@ func _key(action: StringName) -> InputEventAction:
 
 # --- Quickbar layout ---
 
-func test_default_layout_row_one_has_every_tool() -> void:
+func test_default_layout_has_every_tool_in_order() -> void:
 	var layout: QuickbarLayout = QuickbarLayout.new()
-	var count: int = BuildController.TOOL_ORDER.size()
-	assert_eq(layout.active_tools().slice(0, count), BuildController.TOOL_ORDER)
-	for index: int in range(count, QuickbarLayout.ROW_SIZE):
-		assert_eq(layout.tool_at(0, index), QuickbarLayout.EMPTY, "slots past the tools start empty")
-	assert_eq(layout.tool_at(1, 3), QuickbarLayout.EMPTY)
+	for index: int in QuickbarLayout.ROWS * QuickbarLayout.ROW_SIZE:
+		var expected: int = BuildController.TOOL_ORDER[index] if index < BuildController.TOOL_ORDER.size() else QuickbarLayout.EMPTY
+		assert_eq(layout.tool_at(floori(index / float(QuickbarLayout.ROW_SIZE)), index % QuickbarLayout.ROW_SIZE), expected, "slot %d" % index)
 
 
 func test_swap_and_rows() -> void:
@@ -110,7 +108,7 @@ func test_slot_drag_data() -> void:
 	var slot: QuickbarSlot = bar.slot_at(0, 1)
 	assert_true(slot._can_drop_data(Vector2.ZERO, {QuickbarSlot.DRAG_KEY: BuildingCatalog.GUN}))
 	assert_false(slot._can_drop_data(Vector2.ZERO, "text"))
-	assert_null(bar.slot_at(1, 0)._get_drag_data(Vector2.ZERO), "an empty slot drags nothing")
+	assert_null(bar.slot_at(1, 5)._get_drag_data(Vector2.ZERO), "an empty slot drags nothing")
 
 
 # --- Keys and pipette ---

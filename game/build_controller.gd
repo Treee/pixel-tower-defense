@@ -33,12 +33,12 @@ signal ground_clicked(at: Vector2)
 const TOOL_NONE: int = -1
 const TOOL_WALL: int = 100
 const TOOL_MARK: int = 101
-## Every tool, in key and tool-bar order (keys 1–9, 0; 0 is the refinery since
-## 2026-12-21).
+## Every tool, in key and tool-bar order: keys 1–9 and 0 (the refinery) pick the first ten, the
+## rest start on the quickbar's second row (QuickbarLayout).
 const TOOL_ORDER: Array[int] = [
 	BuildingCatalog.GUN, BuildingCatalog.RAIL, BuildingCatalog.MORTAR, BuildingCatalog.PULSE,
 	TOOL_WALL, BuildingCatalog.TRANSMITTER, BuildingCatalog.GENERATOR, TOOL_MARK, BuildingCatalog.FLAME,
-	BuildingCatalog.REFINERY,
+	BuildingCatalog.REFINERY, BuildingCatalog.EXTRACTOR,
 ]
 ## The number-key actions 1-9, 0: each picks the tool in that slot of the quickbar's active row
 ## (slot_tools; by default TOOL_ORDER).
@@ -248,7 +248,7 @@ func _draw() -> void:
 	elif tool == TOOL_MARK:
 		draw_rect(Rect2(_mouse_world().floor(), Vector2.ONE), Color(MARK_COLOR, 0.8), false, 0.2)
 	elif tool != TOOL_WALL:
-		_draw_placements(PackedVector2Array([_mouse_cell_center()]), tool)
+		_draw_placements(PackedVector2Array([_ghost_cell(tool)]), tool)
 
 
 # Ghosts of [param kind] at [param cells], each with the link it would get.
@@ -483,7 +483,7 @@ func _begin_fill(kind: int) -> void:
 # Buys a blueprint at each cell that allows it, until the rubble runs out.
 func _place_fill(cells: PackedVector2Array) -> void:
 	for at: Vector2 in cells:
-		if not _actions.can_place(at):
+		if not _actions.can_place(at, _fill_kind):
 			continue
 		if _actions.build(at, _fill_kind) == BuildingLayout.NO_BUILDING:
 			return # Out of rubble.
@@ -497,7 +497,7 @@ func _placeable(cells: PackedVector2Array, kind: int) -> Array[bool]:
 	var bought: int = 0
 	for at: Vector2 in cells:
 		var cost: int = _buildings.placement_cost(kind, bought)
-		var ok: bool = _actions.can_place(at) and cost <= budget
+		var ok: bool = _actions.can_place(at, kind) and cost <= budget
 		if ok:
 			budget -= cost
 			bought += 1
@@ -506,8 +506,10 @@ func _placeable(cells: PackedVector2Array, kind: int) -> Array[bool]:
 
 
 # Cells a fill drag from the drag start to [param end] covers: a grid of fill steps from the
-# start toward the end, at most max_fill of them.
+# start toward the end, at most max_fill of them. Extractors go one at a time, on the vent there.
 func _fill_cells(end: Vector2) -> PackedVector2Array:
+	if _fill_kind == BuildingCatalog.EXTRACTOR:
+		return PackedVector2Array([_actions.snap(end, _fill_kind)])
 	var step: float = maxf(fill_step, _buildings.layout.spacing)
 	var span: Vector2 = end - _drag_start
 	var counts: Vector2i = Vector2i(floori(absf(span.x) / step) + 1, floori(absf(span.y) / step) + 1)
@@ -527,7 +529,7 @@ func _update_preview() -> void:
 	var at: Vector2 = Vector2.ZERO
 	var kind: int = -1
 	if enabled and tool >= 0 and tool < BuildingCatalog.COSTS.size():
-		at = _mouse_cell_center()
+		at = _ghost_cell(tool)
 		kind = tool
 	elif enabled and tool == TOOL_NONE and _selected.size() == 1:
 		at = _buildings.layout.position_of(_selected[0]) + _move_offset(_mouse_world())
@@ -538,11 +540,16 @@ func _update_preview() -> void:
 		preview_changed.emit(at, kind)
 
 
-## How far a move drag would shift the selection, in whole pixels.
+## How far a move drag would shift the selection, in whole pixels (a lone extractor snaps onto the
+## vent it is dragged to).
 func _move_offset(mouse: Vector2) -> Vector2:
 	if _drag != Drag.MOVE:
 		return Vector2.ZERO
-	return (mouse.floor() + Vector2(0.5, 0.5)) - _drag_start
+	var offset: Vector2 = (mouse.floor() + Vector2(0.5, 0.5)) - _drag_start
+	if _selected.size() == 1 and _buildings.layout.has(_selected[0]):
+		var from: Vector2 = _buildings.layout.position_of(_selected[0])
+		offset = _actions.snap(from + offset, _buildings.layout.kind_of(_selected[0])) - from
+	return offset
 
 
 func _set_selection(selection: Array[int]) -> void:
@@ -601,13 +608,14 @@ func debug_place(kind: int, cells: PackedVector2Array) -> PackedVector2Array:
 
 ## Why a building can't go at [param at] ("" when it can), ignoring the buildings in
 ## [param ignore] (the ones being moved): see PlayerActions.refusal.
-func refusal(at: Vector2, ignore: Array[int] = []) -> String:
-	return _actions.refusal(at, ignore)
+func refusal(at: Vector2, ignore: Array[int] = [], kind: int = -1) -> String:
+	return _actions.refusal(at, ignore, kind)
 
 
 ## What placing or relocating would do right now, for the cursor tooltip, or {} when nothing is
 ## being placed. Placing: kind, count (ghosts), placeable (how many would be bought, in order,
-## until the rubble runs out), cost (their rubble), budget (rubble held), price (rubble for the
+## until the rubble runs out), vent_gas (an extractor: the gas under it, or VentSpot.NONE) with
+## rubble_rate (what it would make a second), cost (their rubble), budget (rubble held), price (rubble for the
 ## next one), power (build power the
 ## network delivers afterwards), reasons (why the others are refused, with counts). Relocating:
 ## move true, count, kind (-1 when mixed), valid, reasons. Moves are free.
@@ -623,7 +631,7 @@ func placement_preview() -> Dictionary:
 		cells = _fill_cells(_mouse_cell_center())
 	elif _drag == Drag.NONE and tool >= 0 and tool < BuildingCatalog.COSTS.size():
 		kind = tool
-		cells = PackedVector2Array([_mouse_cell_center()])
+		cells = PackedVector2Array([_ghost_cell(kind)])
 	if kind < 0:
 		return {}
 	var budget: int = _run_state.amount_of(ResourceCatalog.RUBBLE)
@@ -633,7 +641,7 @@ func placement_preview() -> Dictionary:
 	var reasons: Dictionary[String, int] = {}
 	var built: PackedVector2Array = PackedVector2Array()
 	for at: Vector2 in cells:
-		var why: String = refusal(at)
+		var why: String = refusal(at, [], kind)
 		var price: int = _buildings.placement_cost(kind, bought)
 		if why.is_empty() and price > left:
 			why = "Not enough rubble (%d more)" % (price - left)
@@ -644,9 +652,10 @@ func placement_preview() -> Dictionary:
 			built.append(at)
 		else:
 			reasons[why] = reasons.get(why, 0) + 1
+	var gas: int = _actions.vent_gas(cells[0]) if kind == BuildingCatalog.EXTRACTOR else VentSpot.NONE
 	return {"kind": kind, "count": cells.size(), "placeable": bought, "cost": cost, "budget": budget,
 		"price": _buildings.placement_cost(kind, 0), "power": BuildingCatalog.COSTS[kind] * bought,
-		"rate": _buildings.build_rate_at(cells[0]),
+		"rate": _buildings.build_rate_at(cells[0]), "vent_gas": gas, "rubble_rate": _buildings.gas_rubble_rate(gas),
 		"reasons": _reason_lines(reasons, cells.size()), "wakes_den": _wakes_den(built)}
 
 
@@ -660,7 +669,7 @@ func _move_preview() -> Dictionary:
 			kind = -1
 		if offset != Vector2.ZERO:
 			moved.append(_buildings.layout.position_of(slot) + offset)
-			var why: String = refusal(moved[-1], _selected)
+			var why: String = refusal(moved[-1], _selected, _buildings.layout.kind_of(slot))
 			if not why.is_empty():
 				reasons[why] = reasons.get(why, 0) + 1
 	return {"move": true, "count": _selected.size(), "kind": kind, "valid": reasons.is_empty(),
@@ -705,3 +714,8 @@ func _mouse_world() -> Vector2:
 
 func _mouse_cell_center() -> Vector2:
 	return _mouse_world().floor() + Vector2(0.5, 0.5)
+
+
+# The cell a ghost of [param kind] stands on: the mouse's, or the vent an extractor snaps onto.
+func _ghost_cell(kind: int) -> Vector2:
+	return _actions.snap(_mouse_cell_center(), kind)

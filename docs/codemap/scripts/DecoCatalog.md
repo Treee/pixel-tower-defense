@@ -25,4 +25,4 @@ Also: `NONE: int = 0`, `FLOWER: int = 1`, `TUFT: int = 2`, `PEBBLE: int = 3`, `C
 
 ## Tested by
 
-[test_pocket_scenarios](test_pocket_scenarios.md), [test_surface_scenarios](test_surface_scenarios.md)
+[test_extractor_scenarios](test_extractor_scenarios.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_surface_scenarios](test_surface_scenarios.md)

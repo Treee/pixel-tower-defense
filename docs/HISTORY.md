@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Extractor on gas vents, #45)
+- New building kind 8 (`BuildingCatalog.EXTRACTOR`), DESIGN.md "Extractor on gas vents". Placement reads two new mask bits (`WorldMasks.VENT_MIDDLE`, `VENT_EXPLOSIVE`); `PlayerActions.can_place`, `open_ground` and `refusal` take a kind, `snap` puts the ghost on the vent. `pockets.glsl` got modes TAP (drain the pocket) and RELEASE (the burst), and a building on the throat stops the leak.
+- Measured: 30 rubble in 10 s from one vent of each gas; a wreck lets out about 110 px of gas.
+- The quickbar has 11 tools now: the extractor starts in row 2 on a fresh layout. A saved layout doesn't get it; it is in the build catalog (C).
+- GUT 439/439, scenarios 140/142 (pending: #27, #41). Placing, the tooltip and the built look checked in the game; the user hasn't tried it yet.
+
 ## 2026-12-28 (Gas vents, #42)
 - Floor pockets got a vent that leaks for good, instead of louder stains (DESIGN.md "Gas vents"). Pocket hints are solid patches now; before, about half the pixels had none.
 - Clouds after 75 s: 23 px poison, 13 px explosive. Test map: 32 floor vents (Forest 18, Badlands 4, Tundra 10), 2 pockets in rock, none in the Meadow (its pocket chance is 0.08), so SurfaceLayout now plans two there on every map.

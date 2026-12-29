@@ -30,7 +30,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [WaveDirector](scripts/WaveDirector.md) | Node | 2 | Runs the wave loop: a build break, then a wave that spawns over a few seconds, and the next break once every enemy of the wave is gone. |
 | [WaveLog](scripts/WaveLog.md) | RefCounted | 6 | The per-wave tuning readout: what each wave brought and how the run did against it. |
 | [WavePlan](scripts/WavePlan.md) | RefCounted | 7 | Exactly what one wave spawns: its enemy variants (base kind, level, size, element, affixes, count) and how much tougher than at wave 1 they are. |
-| [WorldMasks](scripts/WorldMasks.md) | RefCounted | 4 | The world's masks on the CPU (user, 2026-12-16)… |
+| [WorldMasks](scripts/WorldMasks.md) | RefCounted | 5 | The world's masks on the CPU (user, 2026-12-16)… |
 
 ## game/bot/
 
@@ -56,7 +56,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [TerrainSettings](scripts/TerrainSettings.md) | Resource | 9 | Map generator settings: the shape of the land and how much water it holds. |
 | [TurretLevels](scripts/TurretLevels.md) | RefCounted | 1 | Turret levels earned from XP: the damage a turret has dealt, capped at what each target had left (so overkill earns nothing). |
 | [UpgradeCatalog](scripts/UpgradeCatalog.md) | RefCounted | 7 | Global upgrades for the current run: economy tracks are bought with rubble (Core repair with essence), combat tracks and unlocks with ore (see currency). |
-| [VentSpot](scripts/VentSpot.md) | Resource | 3 | One vent at an exact place on a map (TerrainSettings.vents; DESIGN.md "Gas vents"). |
+| [VentSpot](scripts/VentSpot.md) | Resource | 10 | One vent at an exact place on a map (TerrainSettings.vents; DESIGN.md "Gas vents"). |
 
 ## game/overlays/
 
@@ -185,6 +185,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_chip_scenarios](scripts/test_chip_scenarios.md) | ScenarioTest |  | Misses chip rock (build order step 4; DESIGN.md "Erosion kept slow")… |
 | [test_combat_scenarios](scripts/test_combat_scenarios.md) | ScenarioTest |  | Fighting in a real game: turrets get ammo through the network and kill what comes, an undefended core gets hurt, kills drop rubble. |
 | [test_dig_scenarios](scripts/test_dig_scenarios.md) | ScenarioTest |  | Turrets dig the rock the player marks, and transmitters pick up what it drops (user, 2026-12-18… |
+| [test_extractor_scenarios](scripts/test_extractor_scenarios.md) | ScenarioTest |  | Extractors on gas vents (#45; DESIGN.md "Extractor on gas vents")… |
 | [test_grove_scenarios](scripts/test_grove_scenarios.md) | ScenarioTest |  | Forest groves in a fight (issue #4)… |
 | [test_hardness_scenarios](scripts/test_hardness_scenarios.md) | ScenarioTest |  | Rock hardness tiers (build order step 4, 2026-12-21; DESIGN.md "Hardness tiers"): stone comes as soft dirt (2 HP a pixel), stone (4) or hard rock (12). |
 | [test_horde_digger_scenarios](scripts/test_horde_digger_scenarios.md) | ScenarioTest |  | Pixel horde diggers (DESIGN.md "Phase E answers", "Horde layers")… |
@@ -216,6 +217,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_day_cycle](scripts/test_day_cycle.md) | GutTest |  | The day cycle: the sun rises in the west and sets in the east, the moon lights the night. |
 | [test_debug_panel](scripts/test_debug_panel.md) | GutTest |  | The debug panel's text helpers and the core heal cheat. |
 | [test_dens](scripts/test_dens.md) | GutTest |  | Dens (user, 2026-12-15)… |
+| [test_extractor](scripts/test_extractor.md) | GutTest |  | Extractors (user, 2026-12-28; #45)… |
 | [test_floating_hud](scripts/test_floating_hud.md) | GutTest |  | The floating HUD's modules: what each shows for the state it's given. |
 | [test_frame_costs](scripts/test_frame_costs.md) | GutTest |  | FrameCosts (2026-12-15): per-frame CPU totals for the lag spike log. |
 | [test_frame_stats](scripts/test_frame_stats.md) | GutTest |  | FrameStats: per-part percentiles over frames, for the scenario tests' performance checks. |

@@ -45,7 +45,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **building_built**
   - emitted in: Buildings._emit_built
-  - connected in: Main._ready → `_on_building_built_element`, Main._ready → `_on_building_built_noise`, Main._ready → `den_director.on_building_built`, Main._ready → `gpu_world.set_turret`, bench_surface_scenarios._bot_on_pockets → `(lambda)`
+  - connected in: Main._ready → `_on_building_built_element`, Main._ready → `_on_building_built_noise`, Main._ready → `_on_building_built_vent`, Main._ready → `den_director.on_building_built`, Main._ready → `gpu_world.set_turret`, bench_surface_scenarios._bot_on_pockets → `(lambda)`
 - **building_removed**
   - emitted in: Buildings.ruin, Buildings.sell
   - connected in: Main._ready → `den_director.on_building_removed`, Main._ready → `gpu_world.clear_turret`
@@ -63,7 +63,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `_wave_log.add_repair`
 - **building_ruined**
   - emitted in: Buildings.ruin
-  - connected in: Main._ready → `_wave_log.add_ruin`, bench_surface_scenarios._bot_on_pockets → `(lambda)`
+  - connected in: Main._ready → `_on_building_ruined_vent`, Main._ready → `_wave_log.add_ruin`, bench_surface_scenarios._bot_on_pockets → `(lambda)`
 - **element_delivered**
   - emitted in: Buildings._feed_auras
   - connected in: Main._ready → `gpu_world.add_element_shots`

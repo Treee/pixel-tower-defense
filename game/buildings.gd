@@ -18,6 +18,8 @@ extends Node2D
 ## - built transmitters pick up the rubble and ore lying within their link range (what kills
 ##   throw and turrets dig loose, on the GPU) into their stores; what they hold goes to
 ##   the core's stock at once (dark, they fill up and wait);
+## - built extractors turn the gas of the vent they stand on into rubble, straight into the core's
+##   stock ([member explosive_rubble_rate], [member poison_rubble_rate]);
 ## - ground enemies bite buildings in their way (on the GPU); a damaged building is repaired,
 ##   and a wrecked one becomes a ruin: a blueprint again that rebuilds by
 ##   itself once its placement rubble is paid again (turret XP is kept).
@@ -60,6 +62,13 @@ signal element_changed(slot: int, element: int)
 ## ...and each point of build power costs this much rubble while it is on (build power is
 ## otherwise free; 2026-12-13).
 @export var overdrive_rubble_per_power: int = 1
+
+@export_group("Extractors")
+## Rubble per second an extractor makes on a vent of explosive gas (more than poison: losing it is
+## riskier; first numbers, 2026-12-28).
+@export var explosive_rubble_rate: float = 2.0
+## Rubble per second an extractor makes on a vent of poison gas.
+@export var poison_rubble_rate: float = 1.0
 
 @export_group("Build and refill")
 ## Build power per second every blueprint and damaged building puts into itself, wherever it
@@ -165,6 +174,11 @@ var _ammo_since: Dictionary[int, float] = {}
 var _element_shots: PackedFloat32Array = PackedFloat32Array()
 # Built refineries.
 var _refineries: Dictionary[int, bool] = {}
+# Built extractors, and the fraction of a rubble they made so far.
+var _extractors: Dictionary[int, bool] = {}
+var _extract_charge: float = 0.0
+# Says which gas an extractor stands on (see set_masks).
+var _masks: WorldMasks = null
 # The slots with something to do, so the supply step visits only those and not every building:
 # turrets and refineries with room for a shot, transmitters holding a whole unit, and buildings
 # with wear worth repairing. Filled as the levels come in (_take_level).
@@ -250,6 +264,11 @@ var _paid: Dictionary[int, int] = {}
 ## Keeps the layout's spacing mask for a [param world_size] map (see BuildingLayout.enable_mask).
 func set_world_size(world_size: int) -> void:
 	layout.enable_mask(world_size)
+
+
+## Hands down the world masks (main keeps them current): they say which vent an extractor stands on.
+func set_masks(masks: WorldMasks) -> void:
+	_masks = masks
 
 
 ## Hands down what the buildings need: the run's wallet and where the core is.
@@ -395,7 +414,7 @@ func sell(slot: int) -> int:
 	_grid_version = network.version
 	FrameCosts.add(&"network", cost_start)
 	for record: Dictionary in [_build_since, _build_carry, _ammo, _ammo_since, _store, _xp, _paid, _wear,
-			_ruined, _unpaid, _aura_element, _refinery_element, _reach, _problem, _refineries, _hungry, _stocked, _worn]:
+			_ruined, _unpaid, _aura_element, _refinery_element, _reach, _problem, _refineries, _extractors, _hungry, _stocked, _worn]:
 		record.erase(slot)
 	_set_element_shots(slot, 0.0)
 	return refund
@@ -514,6 +533,36 @@ func generator_count() -> int:
 		if is_dark(slot) and layout.is_built(slot) and layout.kind_of(slot) == BuildingCatalog.GENERATOR:
 			count -= 1
 	return count
+
+
+## The gas (VentSpot.Gas) under the extractor in [param slot], or VentSpot.NONE.
+func vent_gas_of(slot: int) -> int:
+	if _masks == null or not layout.has(slot) or layout.kind_of(slot) != BuildingCatalog.EXTRACTOR:
+		return VentSpot.NONE
+	return _masks.vent_gas(layout.position_of(slot))
+
+
+## Rubble per second an extractor makes from [param gas] (VentSpot.Gas; nothing from NONE).
+func gas_rubble_rate(gas: int) -> float:
+	match gas:
+		VentSpot.Gas.EXPLOSIVE:
+			return explosive_rubble_rate
+		VentSpot.Gas.POISON:
+			return poison_rubble_rate
+	return 0.0
+
+
+## Rubble per second the extractor in [param slot] makes now (nothing while it is dark or not built).
+func extract_rate_of(slot: int) -> float:
+	return gas_rubble_rate(vent_gas_of(slot)) if _extractors.has(slot) and has_power(slot) else 0.0
+
+
+## Rubble per second all extractors make now.
+func extract_rate() -> float:
+	var total: float = 0.0
+	for slot: int in _extractors:
+		total += extract_rate_of(slot)
+	return total
 
 
 ## Whether [param slot] gets build power now: anything that isn't dark does, wherever it stands
@@ -668,6 +717,10 @@ func info(slot: int) -> BuildingInfo:
 		result.has_output = true
 		result.power_rate = generator_power_rate * _generator_scale * _boost() \
 			if result.is_built() and has_power(slot) else 0.0
+	elif kind == BuildingCatalog.EXTRACTOR:
+		result.has_extraction = true
+		result.rubble_rate = extract_rate_of(slot)
+		result.vent_gas = vent_gas_of(slot)
 	if network.is_relay(slot):
 		_relay_info(slot, result)
 	return result
@@ -973,7 +1026,7 @@ func ruin(slot: int) -> void:
 	building_removed.emit(slot)
 	layout.ruin(slot)
 	for record: Dictionary in [_ammo, _ammo_since, _store, _wear, _dark_until, _aura_element, _build_carry,
-			_refineries, _hungry, _stocked, _worn]:
+			_refineries, _extractors, _hungry, _stocked, _worn]:
 		record.erase(slot)
 	_set_element_shots(slot, 0.0)
 	_ruined[slot] = true
@@ -993,6 +1046,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_pay_ruins()
 	_produce(delta)
+	_extract(delta)
 	FrameCosts.add(&"buildings_produce", cost_start)
 	cost_start = Time.get_ticks_usec()
 	_sweep_levels(roundi(level_sweep_ms * 1000.0))
@@ -1037,6 +1091,17 @@ func _produce(delta: float) -> void:
 			_run_state.spend(made * cost, ResourceCatalog.RUBBLE, "Overdrive")
 		_run_state.add(ResourceCatalog.POWER, made, "Core and generators")
 	_production_charge = minf(_production_charge - made, 1.0) # Full or out of rubble: don't bank more.
+
+
+# Extractors turn their vents' gas into rubble, whole units at a time.
+func _extract(delta: float) -> void:
+	if _extractors.is_empty():
+		return
+	_extract_charge += extract_rate() * delta
+	var units: int = floori(_extract_charge)
+	if units > 0:
+		_extract_charge -= units
+		_run_state.add(ResourceCatalog.RUBBLE, units, "Extractors")
 
 
 # One supply step over the last [param dt] seconds: ammo, then repair, then construction, out of
@@ -1376,6 +1441,8 @@ func _add_progress(slot: int, amount: int) -> void:
 				_xp[slot] = 0.0 # A rebuilt ruin keeps its XP.
 		elif BuildingCatalog.has_store(layout.kind_of(slot)):
 			_store[slot] = Vector2.ZERO
+		elif layout.kind_of(slot) == BuildingCatalog.EXTRACTOR:
+			_extractors[slot] = true
 		_emit_built(slot)
 		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
 			_relay_changed(slot, true) # A finished transmitter extends the network; nothing else does.

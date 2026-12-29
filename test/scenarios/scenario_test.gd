@@ -259,7 +259,7 @@ func build_at(offset: Vector2, kind: int) -> int:
 ## setting a scene up, not for testing costs or sight.
 func place_built(offset: Vector2, kind: int) -> int:
 	var at: Vector2 = (core_at + offset).floor() + Vector2(0.5, 0.5)
-	if not buildings.layout.can_place(at) or not actions.open_ground(at):
+	if not buildings.layout.can_place(at) or not actions.open_ground(at, kind):
 		return BuildingLayout.NO_BUILDING
 	var slot: int = buildings.place(at, kind)
 	buildings.debug_complete(slot)

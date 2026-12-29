@@ -128,6 +128,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 ## Constants
 
 - `VENT_RADIUS: float = 2.5`: A vent is 5 px across. Mirrors VENT_RADIUS in deco.glslinc.
+- `VENT_TAP_RADIUS: float = 9.0`: How far round a vent an extractor drains its sealed pocket, in px (the generator's floor pockets reach 7), and how far the gas of a wrecked one reaches at first.
 - `DEN_HINT_RADIUS: float = 22.0`: How far the cracks round a sleeping den reach, in px (pockets.glsl MODE_DEN).
 - `LIGHT_MAP_CELL: int = 4`: World pixels per light map cell (CELL in light_map.glsl).
 - `AGENT_STATUS_WORDS: int = 8`: Enemy status words per agent (AGENT_STATUS_WORDS in common.glslinc): a tick count per StatusCatalog status, then this tick's push (x, y).
@@ -163,7 +164,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `MAX_TURRET_SIGHT: float = 110.0`: Largest turret sight radius any setup uses (T_SIGHT in turret_common.glslinc); sizes the rays per viewer in the fog pass.
 - `VIS_ALL: int = 3`: Fog visibility bits: ground and air visible.
 
-Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STEP: RDShaderFile`, `SHADER_RENDER: RDShaderFile`, `SHADER_COST: RDShaderFile`, `SHADER_RELAX: RDShaderFile`, `SHADER_AGENTS: RDShaderFile`, `SHADER_PAINT: RDShaderFile = preload("res://prototype/perf/shaders/paint.glsl")`, `SHADER_MARK: RDShaderFile = preload("res://prototype/perf/shaders/mark.glsl")`, `SHADER_TURRET_INIT: RDShaderFile`, `SHADER_TURRETS: RDShaderFile`, `SHADER_COLLECT: RDShaderFile`, `SHADER_EXTRACT: RDShaderFile`, `SHADER_FOG: RDShaderFile`, `SHADER_DEBRIS: RDShaderFile`, `SHADER_OCCUPANCY: RDShaderFile`, `SHADER_MASKS: RDShaderFile = preload("res://prototype/perf/shaders/masks.glsl")`, `SHADER_LIGHT: RDShaderFile = preload("res://prototype/perf/shaders/light.glsl")`, `SHADER_LIGHT_MAP: RDShaderFile`, `SHADER_PROBE: RDShaderFile = preload("res://prototype/perf/shaders/probe.glsl")`, `SHADER_BULLETS: RDShaderFile`, `SHADER_CANOPY: RDShaderFile`, `CANOPY_BUILD: int = 0`, `CANOPY_REVEAL: int = 1`, `CANOPY_DRAW: int = 2`, `CANOPY_REVEAL_CELL: int = 4`, `SHADER_POCKETS: RDShaderFile`, `POCKETS_BURST: int = 0`, `POCKETS_DEN: int = 1`, `POCKETS_STAMP: int = 2`, `POCKET_TICKS: int = 2`, `AGENT_BYTES: int = 32`, `TURRET_BYTES: int = 96`, `STORES_OFFSET: int = 32`, `ADDS_OFFSET: int = 40`, `MAGAZINE_OFFSET: int = 48`, `MAX_HP_OFFSET: int = 56`, `ELEMENT_OFFSET: int = 72`, `ELEMENT_SHOTS_OFFSET: int = 76`, `ELEMENT_ADD_OFFSET: int = 80`, `BULLET_BYTES: int = 32`, `WAVE_SLOTS: int = 20`, `DEN_GROUPS: int = 4`, `DEN_GROUP_SIZE: int = 3`, `DEN_BOSS_BASE: int = WAVE_SLOTS + DEN_GROUPS * DEN_GROUP_SIZE`, `VARIANTS_PER_WAVE: int = 10`, `WAVE_BOSS_BASE: int = DEN_BOSS_BASE + DEN_SLOTS`, `WAVE_BOSS_SLOTS: int = 4`, `VARIANT_BYTES: int = 64`, `NEST_SLOTS: int = 8`, `DEN_SLOTS: int = STRUCTURE_SLOTS - NEST_SLOTS`, `MIN_REGION_SIZE: float = 48.0`, `VF_AWAKE: int = 16`, `DEN_COLOR: Color = Color(0.42, 0.3, 0.22)`, `DEN_EMPTY_COLOR: Color = Color(0.3, 0.28, 0.27)`, `INF_DIST: float = 1.0e9`, `TIMESTAMP_START: String = "pixel_world_start"`, `TIMESTAMP_END: String = "pixel_world_end"`, `TIMESTAMP_TURRETS: String = "pixel_world_turrets"`, `TIMESTAMP_BULLETS: String = "pixel_world_bullets"`, `TIMESTAMP_LIGHT: String = "pixel_world_light"`, `TIMESTAMP_LIGHT_END: String = "pixel_world_light_end"`, `TIMESTAMP_CANOPY: String = "pixel_world_canopy"`, `TIMESTAMP_HORDE: String = "pixel_world_horde"`, `TIMESTAMP_HORDE_END: String = "pixel_world_horde_end"`, `STAT_STRUCTURES_HIT: int = 9 + STRUCTURE_SLOTS * 2`, `STAT_STRUCTURES_OPEN: int = 10 + STRUCTURE_SLOTS * 2`, `STAT_ESSENCE: int = 11 + STRUCTURE_SLOTS * 2`, `STAT_BOSS_ALIVE: int = 12 + STRUCTURE_SLOTS * 2`, `STAT_BOSS_ENDS: int = 14 + STRUCTURE_SLOTS * 2`, `STAT_BOSS_END_MAX: int = 4`, `PREVIEW_SIGHT: int = 1`, `PREVIEW_LOBBED: int = 2`, `PREVIEW_FLAT: int = 3`, `NEST_SETTLE_TICKS: int = 120`, `ROUTE_FIELDS: int = 2`
+Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STEP: RDShaderFile`, `SHADER_RENDER: RDShaderFile`, `SHADER_COST: RDShaderFile`, `SHADER_RELAX: RDShaderFile`, `SHADER_AGENTS: RDShaderFile`, `SHADER_PAINT: RDShaderFile = preload("res://prototype/perf/shaders/paint.glsl")`, `SHADER_MARK: RDShaderFile = preload("res://prototype/perf/shaders/mark.glsl")`, `SHADER_TURRET_INIT: RDShaderFile`, `SHADER_TURRETS: RDShaderFile`, `SHADER_COLLECT: RDShaderFile`, `SHADER_EXTRACT: RDShaderFile`, `SHADER_FOG: RDShaderFile`, `SHADER_DEBRIS: RDShaderFile`, `SHADER_OCCUPANCY: RDShaderFile`, `SHADER_MASKS: RDShaderFile = preload("res://prototype/perf/shaders/masks.glsl")`, `SHADER_LIGHT: RDShaderFile = preload("res://prototype/perf/shaders/light.glsl")`, `SHADER_LIGHT_MAP: RDShaderFile`, `SHADER_PROBE: RDShaderFile = preload("res://prototype/perf/shaders/probe.glsl")`, `SHADER_BULLETS: RDShaderFile`, `SHADER_CANOPY: RDShaderFile`, `CANOPY_BUILD: int = 0`, `CANOPY_REVEAL: int = 1`, `CANOPY_DRAW: int = 2`, `CANOPY_REVEAL_CELL: int = 4`, `SHADER_POCKETS: RDShaderFile`, `POCKETS_BURST: int = 0`, `POCKETS_DEN: int = 1`, `POCKETS_STAMP: int = 2`, `POCKETS_TAP: int = 3`, `POCKETS_RELEASE: int = 4`, `POCKET_TICKS: int = 2`, `VENT_BURST_RADIUS: float = 6.0`, `AGENT_BYTES: int = 32`, `TURRET_BYTES: int = 96`, `STORES_OFFSET: int = 32`, `ADDS_OFFSET: int = 40`, `MAGAZINE_OFFSET: int = 48`, `MAX_HP_OFFSET: int = 56`, `ELEMENT_OFFSET: int = 72`, `ELEMENT_SHOTS_OFFSET: int = 76`, `ELEMENT_ADD_OFFSET: int = 80`, `BULLET_BYTES: int = 32`, `WAVE_SLOTS: int = 20`, `DEN_GROUPS: int = 4`, `DEN_GROUP_SIZE: int = 3`, `DEN_BOSS_BASE: int = WAVE_SLOTS + DEN_GROUPS * DEN_GROUP_SIZE`, `VARIANTS_PER_WAVE: int = 10`, `WAVE_BOSS_BASE: int = DEN_BOSS_BASE + DEN_SLOTS`, `WAVE_BOSS_SLOTS: int = 4`, `VARIANT_BYTES: int = 64`, `NEST_SLOTS: int = 8`, `DEN_SLOTS: int = STRUCTURE_SLOTS - NEST_SLOTS`, `MIN_REGION_SIZE: float = 48.0`, `VF_AWAKE: int = 16`, `DEN_COLOR: Color = Color(0.42, 0.3, 0.22)`, `DEN_EMPTY_COLOR: Color = Color(0.3, 0.28, 0.27)`, `INF_DIST: float = 1.0e9`, `TIMESTAMP_START: String = "pixel_world_start"`, `TIMESTAMP_END: String = "pixel_world_end"`, `TIMESTAMP_TURRETS: String = "pixel_world_turrets"`, `TIMESTAMP_BULLETS: String = "pixel_world_bullets"`, `TIMESTAMP_LIGHT: String = "pixel_world_light"`, `TIMESTAMP_LIGHT_END: String = "pixel_world_light_end"`, `TIMESTAMP_CANOPY: String = "pixel_world_canopy"`, `TIMESTAMP_HORDE: String = "pixel_world_horde"`, `TIMESTAMP_HORDE_END: String = "pixel_world_horde_end"`, `STAT_STRUCTURES_HIT: int = 9 + STRUCTURE_SLOTS * 2`, `STAT_STRUCTURES_OPEN: int = 10 + STRUCTURE_SLOTS * 2`, `STAT_ESSENCE: int = 11 + STRUCTURE_SLOTS * 2`, `STAT_BOSS_ALIVE: int = 12 + STRUCTURE_SLOTS * 2`, `STAT_BOSS_ENDS: int = 14 + STRUCTURE_SLOTS * 2`, `STAT_BOSS_END_MAX: int = 4`, `PREVIEW_SIGHT: int = 1`, `PREVIEW_LOBBED: int = 2`, `PREVIEW_FLAT: int = 3`, `NEST_SETTLE_TICKS: int = 120`, `ROUTE_FIELDS: int = 2`
 
 ## Enums
 
@@ -177,7 +178,9 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 - `debug_biomes(area: Rect2i) -> PackedByteArray`: Each pixel's biome id in *area* (BiomeCatalog; CLASSIC off the surface world), row by row (sync readback: tests and debugging only).
 - `debug_set_heights(heights: PackedByteArray) -> void`: Tests: replaces the whole height map with *heights* on the next tick, materials left as they are. The bytes are the rg32f height image, row by row: per pixel the height in levels (r) and the dig floor (g), as two floats.
 - `debug_stamp_pocket(center: Vector2, radius: float, explosive: bool) -> void`: Tests: makes every pixel within *radius* of *center* a sealed hazard pocket of explosive gas (*explosive*) or poison gas, whatever lies there (paint stone first for a pocket in rock). Applied after this tick's paints.
-- `place_vent(cell: Vector2i, gas: VentSpot.Gas, pocket_radius: float = 0.0) -> void`: Puts a vent of *gas* with its middle on pixel *cell*, over a sealed pocket of *pocket_radius* px (0 = none). It leaks for good, and nothing can be built on it. In rock it stays sealed until dug open. Applied after this tick's map and paints.
+- `place_vent(cell: Vector2i, gas: VentSpot.Gas, pocket_radius: float = 0.0) -> void`: Puts a vent of *gas* with its middle on pixel *cell*, over a sealed pocket of *pocket_radius* px (0 = none). It leaks for good, and only an extractor can be built on it. In rock it stays sealed until dug open. Applied after this tick's map and paints.
+- `tap_vent(at: Vector2, gas: VentSpot.Gas) -> void`: An extractor was finished on the vent of *gas* at *at*: the sealed pocket round it drains without bursting. (The leak stops by itself while a building stands on the vent.)
+- `burst_vent(at: Vector2, gas: VentSpot.Gas) -> void`: The extractor on the vent of *gas* at *at* was wrecked: a burst of the gas fills the open ground round it, and fades like what a vent leaks.
 - `debug_deco_spots(kinds: Array[int], cell: int = 32) -> Array[Vector2i]`: Where deco of *kinds* lies: the middle of each *cell* px square holding any, nearest the core first (sync readback: tests and playtests only, e.g. to find pockets).
 - `debug_deco(area: Rect2i) -> PackedByteArray`: Each pixel's floor decoration in *area* (DecoCatalog: kind in bits 0-4, variant in 5-7), row by row (sync readback: tests and debugging only).
 - `debug_canopy_share(area: Rect2i, biome: int = -1) -> float`: Share of the pixels in *area* under a tree crown (whose trunk still stands), only counting pixels of *biome* when it is 0 or more (sync readback: tests and playtests only).
@@ -232,7 +235,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Private methods
 
-`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_stage_record`, `_record_waits`, `_fold_adds`, `_record_runs`, `_queue_stroke`, `_take_paints`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_slot_groups`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
+`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_vent_deco`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_stage_record`, `_record_waits`, `_fold_adds`, `_record_runs`, `_queue_stroke`, `_take_paints`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_slot_groups`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
 
 ## class MarkOp
 
@@ -272,6 +275,19 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 ### Methods
 
 - `count() -> int`
+
+## class PocketStamp
+
+### Properties
+
+- `mode: int`
+- `at: Vector2`
+- `radius: float`
+- `deco: int`
+
+### Methods
+
+- `_init(new_mode: int, new_at: Vector2, new_radius: float, new_deco: int) -> void`
 
 ## class TickInput
 
@@ -328,7 +344,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 - `cursor: Vector3`
 - `pockets: bool`
 - `den_hints: Array[Vector3]`
-- `pocket_stamps: Array[Vector4]`
+- `pocket_stamps: Array[PocketStamp]`
 
 ## In scenes and resources
 

@@ -63,6 +63,12 @@ var store_cap: float = 0.0
 var has_output: bool = false
 var power_rate: float = 0.0
 
+## Extractors: the gas of the vent under them (VentSpot.Gas, or VentSpot.NONE) and the rubble per
+## second they make of it.
+var has_extraction: bool = false
+var vent_gas: int = VentSpot.NONE
+var rubble_rate: float = 0.0
+
 ## Relays (core, transmitters): build power per second they put into the work in their reach
 ## (0 while dark), and how many repairs and blueprints are in reach now.
 var is_relay: bool = false

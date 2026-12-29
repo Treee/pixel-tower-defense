@@ -10,14 +10,19 @@ One vent at an exact place on a map (TerrainSettings.vents; DESIGN.md "Gas vents
 - `@export gas: Gas = Gas.POISON`
 - `@export_range(0.0, 12.0) pocket_radius: float = 0.0`: Radius of the sealed pocket round it, in pixels (0 = only the vent).
 
+## Constants
+
+- `NONE: int = -1`: No vent (where a Gas is asked for).
+- `GAS_NAMES: PackedStringArray = ["explosive gas", "poison gas"]`: Per Gas, its name in texts.
+
 ## Enums
 
 - `Gas { EXPLOSIVE, POISON }`: What a vent leaks. Rates and how long the gas lasts live in pockets.glsl and world_step.glsl.
 
 ## Used by
 
-[GpuWorld](GpuWorld.md), [SurfaceLayout](SurfaceLayout.md), [TerrainSettings](TerrainSettings.md)
+[BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [GpuWorld](GpuWorld.md), [InspectorText](InspectorText.md), [Main](Main.md), [PlayerActions](PlayerActions.md), [SurfaceLayout](SurfaceLayout.md), [TerrainSettings](TerrainSettings.md), [WorldMasks](WorldMasks.md)
 
 ## Tested by
 
-[test_pocket_scenarios](test_pocket_scenarios.md), [test_surface_layout](test_surface_layout.md)
+[test_extractor_scenarios](test_extractor_scenarios.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_surface_layout](test_surface_layout.md)

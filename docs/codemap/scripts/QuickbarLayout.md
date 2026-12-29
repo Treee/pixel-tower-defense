@@ -2,7 +2,7 @@
 
 `game/ui/quickbar_layout.gd` · extends `RefCounted`
 
-Which tool sits in each quickbar slot: ROWS rows of ROW_SIZE slots, one of them active (the number keys pick its slots). Row 1 starts with every tool in key order, row 2 empty for the player's own choices. Kept by tool name (Preferences.quickbar), like pins, so tools added or reordered later don't scramble a player's layout. Pure data, unit tested.
+Which tool sits in each quickbar slot: ROWS rows of ROW_SIZE slots, one of them active (the number keys pick its slots). Row 1 starts with the first tools in key order, row 2 with those that don't fit there; the empty slots are for the player's own choices. Kept by tool name (Preferences.quickbar), like pins, so tools added or reordered later don't scramble a player's layout. Pure data, unit tested.
 
 ## Properties
 
@@ -18,7 +18,7 @@ Also: `ROWS: int = 2`, `ROW_SIZE: int = 10`, `EMPTY: int = BuildController.TOOL_
 ## Methods
 
 - `_init() -> void`
-- `reset() -> void`: Back to the default: row 1 every tool in key order, the other rows empty.
+- `reset() -> void`: Back to the default: the tools in key order, row after row, then empty slots.
 - `tool_at(row: int, index: int) -> int`
 - `active_tools() -> Array[int]`: The active row's tools, slot by slot (what the number keys pick).
 - `set_tool(row: int, index: int, tool: int) -> void`: Puts *tool* in a slot (EMPTY clears it).
@@ -38,4 +38,4 @@ Also: `ROWS: int = 2`, `ROW_SIZE: int = 10`, `EMPTY: int = BuildController.TOOL_
 
 ## Tested by
 
-[test_floating_hud](test_floating_hud.md), [test_phase5](test_phase5.md)
+[test_floating_hud](test_floating_hud.md), [test_phase5](test_phase5.md), [test_upgrades](test_upgrades.md)

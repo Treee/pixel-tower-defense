@@ -11,7 +11,7 @@ Phase 5 of the UI: the quickbar's rows and layout, number keys by slot, the pipe
 ## Methods
 
 - `before_each() -> void`
-- `test_default_layout_row_one_has_every_tool() -> void`
+- `test_default_layout_has_every_tool_in_order() -> void`
 - `test_swap_and_rows() -> void`
 - `test_layout_is_kept_by_name() -> void`
 - `test_quickbar_drop_swap_clear_and_rows() -> void`

@@ -19,7 +19,7 @@ Hazard pockets and den hints (surface world phase 5, 2026-12-22; DESIGN.md "Phas
 - `test_a_vent_leaks_for_good_and_its_cloud_stays_small() -> void`
 - `test_a_vent_outlasts_its_pocket() -> void`
 - `test_a_vent_in_rock_opens_when_dug() -> void`
-- `test_nothing_is_built_on_a_vent() -> void`
+- `test_only_an_extractor_is_built_on_a_vent() -> void`
 - `test_a_map_places_its_vents() -> void`
 - `test_surface_vents_are_whole_and_in_the_same_places() -> void`
 

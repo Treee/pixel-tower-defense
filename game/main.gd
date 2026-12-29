@@ -174,7 +174,9 @@ func _ready() -> void:
 	buildings.building_built.connect(gpu_world.set_turret)
 	# After set_turret: it would drop an element written before it.
 	buildings.building_built.connect(_on_building_built_element)
+	buildings.building_built.connect(_on_building_built_vent)
 	buildings.building_removed.connect(gpu_world.clear_turret)
+	buildings.building_ruined.connect(_on_building_ruined_vent)
 	buildings.ammo_delivered.connect(gpu_world.add_ammo)
 	buildings.element_delivered.connect(gpu_world.add_element_shots)
 	buildings.element_changed.connect(gpu_world.set_turret_element)
@@ -207,6 +209,7 @@ func _ready() -> void:
 	masks = WorldMasks.new(gpu_world.world_size)
 	gpu_world.masks_read.connect(masks.update)
 	player_actions.set_masks(masks)
+	buildings.set_masks(masks)
 	bot_player.set_masks(masks)
 	buildings.set_world_size(gpu_world.world_size)
 	player_actions.wall_painted.connect(_on_wall_painted)
@@ -343,6 +346,8 @@ func _show_resources() -> void:
 			ResourceCatalog.RUBBLE:
 				if buildings.overdrive:
 					limits.append("Overdrive burns up to %s/s" % _num(buildings.power_rate() * buildings.rubble_cost_per_power()))
+				if buildings.extract_rate() > 0.0:
+					limits.append("Extractors make %s/s" % _num(buildings.extract_rate()))
 				limits.append("Kills drop %d%% of their rubble (Debris efficiency)" % roundi(gpu_world.salvage_scale * 100.0))
 			ResourceCatalog.ESSENCE:
 				limits.append("Earned by destroying dens (%d on the map); no use yet" % [
@@ -930,6 +935,20 @@ func _make_noise(source: StringName, at: Vector2, amount: float) -> void:
 func _on_building_built_noise(_slot: int, at: Vector2, kind: int, _ammo: float, _ore: float, _xp: float,
 		_wear: float) -> void:
 	_make_noise(&"building", at, BuildingCatalog.COSTS[kind] * noise_per_build_power)
+
+
+# A finished (or moved) extractor drains the sealed pocket round its vent.
+func _on_building_built_vent(slot: int, at: Vector2, kind: int, _ammo: float, _ore: float, _xp: float,
+		_wear: float) -> void:
+	if kind == BuildingCatalog.EXTRACTOR and buildings.vent_gas_of(slot) != VentSpot.NONE:
+		gpu_world.tap_vent(at, buildings.vent_gas_of(slot))
+
+
+# A wrecked extractor lets out a burst of its vent's gas.
+func _on_building_ruined_vent(slot: int) -> void:
+	var gas: int = buildings.vent_gas_of(slot)
+	if gas != VentSpot.NONE:
+		gpu_world.burst_vent(buildings.layout.position_of(slot), gas)
 
 
 # The debug panel's turret element reaches turrets built after it was picked.

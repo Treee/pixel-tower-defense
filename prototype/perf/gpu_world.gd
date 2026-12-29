@@ -108,9 +108,15 @@ const SHADER_POCKETS: RDShaderFile = preload("res://prototype/perf/shaders/pocke
 const POCKETS_BURST: int = 0
 const POCKETS_DEN: int = 1
 const POCKETS_STAMP: int = 2
+const POCKETS_TAP: int = 3
+const POCKETS_RELEASE: int = 4
 const POCKET_TICKS: int = 2
 ## A vent is 5 px across. Mirrors VENT_RADIUS in deco.glslinc.
 const VENT_RADIUS: float = 2.5
+## How far round a vent an extractor drains its sealed pocket, in px (the generator's floor pockets
+## reach 7), and how far the gas of a wrecked one reaches at first.
+const VENT_TAP_RADIUS: float = 9.0
+const VENT_BURST_RADIUS: float = 6.0
 ## How far the cracks round a sleeping den reach, in px (pockets.glsl MODE_DEN).
 const DEN_HINT_RADIUS: float = 22.0
 ## World pixels per light map cell (CELL in light_map.glsl).
@@ -535,8 +541,8 @@ var _set_pockets: RID
 var _den_hints: Dictionary[int, Vector2] = {}
 ## Den crack stamps waiting for the next tick: x, y in world px, z = 1 asleep / 0 awake.
 var _den_hint_ops: Array[Vector3] = []
-## Pockets and vents to stamp on the next tick, in order: x, y, radius, deco kind.
-var _pocket_stamps: Array[Vector4] = []
+## Pockets and vents to stamp, tap or burst on the next tick, in order.
+var _pocket_stamps: Array[PocketStamp] = []
 var _p_probe: RID
 var _set_probe: RID
 # The enemy variant table: spawn counts per slot (VARIANT_HEADER), then VARIANT_SLOTS
@@ -750,6 +756,20 @@ class PaintBatch:
 		return centers.size() >> 1
 
 
+# One change to the pockets and vents round a spot (pockets.glsl POCKETS_STAMP, _TAP, _RELEASE).
+class PocketStamp:
+	var mode: int
+	var at: Vector2
+	var radius: float
+	var deco: int # A DecoCatalog pocket or vent kind.
+
+	func _init(new_mode: int, new_at: Vector2, new_radius: float, new_deco: int) -> void:
+		mode = new_mode
+		at = new_at
+		radius = new_radius
+		deco = new_deco
+
+
 class TickInput:
 	var dt: float
 	var paints: Array[PaintBatch]
@@ -805,7 +825,7 @@ class TickInput:
 	var cursor: Vector3 # Canopy reveal: x, y in world px, z = radius (0 = none).
 	var pockets: bool # Check hazard pockets for bursting this tick.
 	var den_hints: Array[Vector3] # Den cracks to stamp: x, y, z = 1 asleep / 0 awake.
-	var pocket_stamps: Array[Vector4] # Pockets and vents: x, y, radius, deco kind.
+	var pocket_stamps: Array[PocketStamp]
 
 
 func _ready() -> void:
@@ -1060,20 +1080,35 @@ func debug_set_heights(heights: PackedByteArray) -> void:
 ## explosive gas ([param explosive]) or poison gas, whatever lies there (paint stone first for a
 ## pocket in rock). Applied after this tick's paints.
 func debug_stamp_pocket(center: Vector2, radius: float, explosive: bool) -> void:
-	_pocket_stamps.append(Vector4(center.x, center.y, radius,
+	_pocket_stamps.append(PocketStamp.new(POCKETS_STAMP, center, radius,
 		DecoCatalog.POCKET_GAS if explosive else DecoCatalog.POCKET_POISON))
 
 
 ## Puts a vent of [param gas] with its middle on pixel [param cell], over a sealed pocket of
-## [param pocket_radius] px (0 = none). It leaks for good, and nothing can be built on it. In
+## [param pocket_radius] px (0 = none). It leaks for good, and only an extractor can be built on it. In
 ## rock it stays sealed until dug open. Applied after this tick's map and paints.
 func place_vent(cell: Vector2i, gas: VentSpot.Gas, pocket_radius: float = 0.0) -> void:
 	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
 	var explosive: bool = gas == VentSpot.Gas.EXPLOSIVE
 	if pocket_radius > 0.0:
 		debug_stamp_pocket(at, pocket_radius, explosive)
-	_pocket_stamps.append(Vector4(at.x, at.y, VENT_RADIUS,
-		DecoCatalog.VENT_GAS if explosive else DecoCatalog.VENT_POISON))
+	_pocket_stamps.append(PocketStamp.new(POCKETS_STAMP, at, VENT_RADIUS, _vent_deco(gas)))
+
+
+## An extractor was finished on the vent of [param gas] at [param at]: the sealed pocket round it
+## drains without bursting. (The leak stops by itself while a building stands on the vent.)
+func tap_vent(at: Vector2, gas: VentSpot.Gas) -> void:
+	_pocket_stamps.append(PocketStamp.new(POCKETS_TAP, at, VENT_TAP_RADIUS, _vent_deco(gas)))
+
+
+## The extractor on the vent of [param gas] at [param at] was wrecked: a burst of the gas fills the
+## open ground round it, and fades like what a vent leaks.
+func burst_vent(at: Vector2, gas: VentSpot.Gas) -> void:
+	_pocket_stamps.append(PocketStamp.new(POCKETS_RELEASE, at, VENT_BURST_RADIUS, _vent_deco(gas)))
+
+
+static func _vent_deco(gas: VentSpot.Gas) -> int:
+	return DecoCatalog.VENT_GAS if gas == VentSpot.Gas.EXPLOSIVE else DecoCatalog.VENT_POISON
 
 
 ## Where deco of [param kinds] lies: the middle of each [param cell] px square holding any,
@@ -2306,11 +2341,11 @@ func _gpu_frame(tick: TickInput) -> void:
 		var groups: int = ceili((reach * 2 + 1) / 8.0)
 		_dispatch(list, _p_pockets, _set_pockets, _push([ws, ws, POCKETS_DEN, _frame, floori(hint.x) - reach,
 			floori(hint.y) - reach, hint.x, hint.y, DEN_HINT_RADIUS, int(hint.z), 0, 0]), groups, groups)
-	for stamp: Vector4 in tick.pocket_stamps:
-		var reach: int = ceili(stamp.z) + 1
+	for stamp: PocketStamp in tick.pocket_stamps:
+		var reach: int = ceili(stamp.radius) + 1
 		var groups: int = ceili((reach * 2 + 1) / 8.0)
-		_dispatch(list, _p_pockets, _set_pockets, _push([ws, ws, POCKETS_STAMP, _frame, floori(stamp.x) - reach,
-			floori(stamp.y) - reach, stamp.x, stamp.y, stamp.z, int(stamp.w), 0, 0]), groups, groups)
+		_dispatch(list, _p_pockets, _set_pockets, _push([ws, ws, stamp.mode, _frame, floori(stamp.at.x) - reach,
+			floori(stamp.at.y) - reach, stamp.at.x, stamp.at.y, stamp.radius, stamp.deco, 0, 0]), groups, groups)
 	if tick.occupancy_dirty and tick.turrets > 0:
 		_dispatch(list, _p_occupancy, _set_occupancy, _push([ws, ws, tick.turrets, 0]),
 			_slot_groups(tick.turrets).x, _slot_groups(tick.turrets).y)

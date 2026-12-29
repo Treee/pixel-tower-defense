@@ -17,6 +17,10 @@ const SOLID: int = 2
 const BODY_ON_VENT: int = 4
 ## The pixel itself is a vent (no walls on it). Mirrors MASK_VENT.
 const VENT: int = 8
+## The pixel is an open vent's middle, where an extractor stands. Mirrors MASK_VENT_MIDDLE.
+const VENT_MIDDLE: int = 16
+## With VENT_MIDDLE: the vent leaks explosive gas (else poison). Mirrors MASK_VENT_EXPLOSIVE.
+const VENT_EXPLOSIVE: int = 32
 ## Any reason in the ground why a building can't be centered here.
 const BLOCKS_BUILDING: int = BODY_ON_ROCK | BODY_ON_VENT
 
@@ -50,6 +54,27 @@ func has(at: Vector2, bit: int) -> bool:
 	if x < 0 or y < 0 or x >= size or y >= size:
 		return true
 	return bytes[y * size + x] & bit != 0
+
+
+## The gas (VentSpot.Gas) of the vent whose middle pixel is [param at], or VentSpot.NONE.
+func vent_gas(at: Vector2) -> int:
+	if not is_ready() or not Rect2(0, 0, size, size).has_point(at) or not has(at, VENT_MIDDLE):
+		return VentSpot.NONE
+	return VentSpot.Gas.EXPLOSIVE if has(at, VENT_EXPLOSIVE) else VentSpot.Gas.POISON
+
+
+## The middle of the open vent nearest [param at], at most [param reach] px away on each axis, or
+## Vector2.INF when there is none.
+func vent_near(at: Vector2, reach: int) -> Vector2:
+	var best: Vector2 = Vector2.INF
+	var middle: Vector2 = at.floor() + Vector2(0.5, 0.5)
+	for dy: int in range(-reach, reach + 1):
+		for dx: int in range(-reach, reach + 1):
+			var cell: Vector2 = middle + Vector2(dx, dy)
+			if vent_gas(cell) != VentSpot.NONE and (best == Vector2.INF
+					or at.distance_squared_to(cell) < at.distance_squared_to(best)):
+				best = cell
+	return best
 
 
 ## The same masks worked out on the CPU from a world image (4 bytes a pixel, material in the

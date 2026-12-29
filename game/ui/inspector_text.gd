@@ -27,6 +27,10 @@ static func stats(info: BuildingInfo) -> Array[PackedStringArray]:
 		rows.append(PackedStringArray(["Level bonus", info.level_bonus]))
 	if info.has_output:
 		rows.append(PackedStringArray(["Makes", "%s build power/s" % num(info.power_rate)]))
+	if info.has_extraction:
+		rows.append(PackedStringArray(["Makes", "%s rubble/s" % num(info.rubble_rate)]))
+		if info.vent_gas != VentSpot.NONE:
+			rows.append(PackedStringArray(["Vent", VentSpot.GAS_NAMES[info.vent_gas].capitalize()]))
 	if info.is_relay:
 		rows.append(PackedStringArray(["Builds", "%s build power/s" % num(info.build_rate)]))
 		rows.append(PackedStringArray(["In reach", "%d to build or repair" % info.work_count]))
@@ -78,6 +82,8 @@ static func hover_lines(info: BuildingInfo) -> PackedStringArray:
 		lines.append("%d rubble, %d ore held" % [floori(info.store_rubble), floori(info.store_ore)])
 	if info.has_output:
 		lines.append("%s build power/s" % num(info.power_rate))
+	if info.has_extraction and info.is_built():
+		lines.append("%s rubble/s" % num(info.rubble_rate))
 	if info.is_relay:
 		lines.append("builds %s/s · %d in reach" % [num(info.build_rate), info.work_count])
 	return lines
@@ -111,6 +117,8 @@ static func placement(preview: Dictionary) -> Array:
 		lines.append("Then %d build power, up to %s/s here" % [preview["power"], num(preview.get("rate", 0.0))])
 	else:
 		lines.append("%d rubble each (you have %d)" % [preview.get("price", 0), preview["budget"]])
+	if preview.get("rubble_rate", 0.0) > 0.0:
+		lines.append("Makes %s rubble/s from %s" % [num(preview["rubble_rate"]), VentSpot.GAS_NAMES[preview["vent_gas"]]])
 	var plain: int = lines.size()
 	if placeable < count:
 		severity = BuildingInfo.Severity.WARNING if placeable > 0 else BuildingInfo.Severity.DANGER

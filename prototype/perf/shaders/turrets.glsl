@@ -169,7 +169,7 @@ const float IDLE_RETRY = 0.1;
 // body is a dim fill of that color. Gun: plus barrel; railgun: three rails; mortar: ring and
 // dot; pulse: diamond rings; transmitter: X mast; generator: bolt.
 // Mirrored from BuildingCatalog.GLYPHS (the UI's icons use the same masks): keep both in sync.
-const uint GLYPHS[8] = uint[8](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u, 33226062u);
+const uint GLYPHS[9] = uint[9](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u, 33226062u, 22506965u);
 
 // [param tag] says what drew the pixel (TAG_* in common.glslinc): beams and rings glow.
 void plot(ivec2 q, vec3 col, float tag) {
