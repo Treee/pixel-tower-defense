@@ -3,6 +3,13 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Surface world checks, #4)
+- New `test_grove_scenarios.gd` (4), a pocket test and `bench_surface_scenarios.gd`; no game code changed. Scenarios 131/133 (pending: #27, #41). GUT not rerun.
+- Trunks: 30 agents cross a grove as dense as the Forest's in about the time open ground takes (1 px: 5.6 s open, 6.4 s grove; 5 px: 14.7 and 13.7). The horde leaves no stack behind. A Drill hits an enemy behind a trunk and bores the trunk along its line.
+- Gas pocket under a base: three guns on two pockets lost 4.7 of 120 HP. Blast cells do buildings no damage, only the fire after them does: #41.
+- Bot, 24 pockets stamped round the core, 8 min, 2 seeds: it builds on them (2 and 5 buildings), nothing ruined, core untouched. It had fewer buildings than without pockets (22 against 62, 31 against 46), but two seeds can't tell that from the usual spread.
+- GPU, full map: a brush stroke every tick 2.78 ms a tick against 1.44 idle; making the map 47 ms with pockets, 41 without, once.
+
 ## 2026-12-28 (Overlay checks, #6)
 - New `test_overlay_scenarios.gd` (3) and `bench_overlay_scenarios.gd`. GUT 421/421; the overlay scenarios pass, the other scenarios weren't rerun.
 - Fixed: Firepower compared a sum of all turrets roughly, so one gun moved 4 px in a base of about 360 didn't update the picture. It compares a hash of the turrets now.

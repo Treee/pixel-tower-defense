@@ -45,7 +45,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **building_built**
   - emitted in: Buildings._emit_built
-  - connected in: Main._ready → `_on_building_built_element`, Main._ready → `_on_building_built_noise`, Main._ready → `den_director.on_building_built`, Main._ready → `gpu_world.set_turret`
+  - connected in: Main._ready → `_on_building_built_element`, Main._ready → `_on_building_built_noise`, Main._ready → `den_director.on_building_built`, Main._ready → `gpu_world.set_turret`, bench_surface_scenarios._bot_on_pockets → `(lambda)`
 - **building_removed**
   - emitted in: Buildings.ruin, Buildings.sell
   - connected in: Main._ready → `den_director.on_building_removed`, Main._ready → `gpu_world.clear_turret`
@@ -63,7 +63,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `_wave_log.add_repair`
 - **building_ruined**
   - emitted in: Buildings.ruin
-  - connected in: Main._ready → `_wave_log.add_ruin`
+  - connected in: Main._ready → `_wave_log.add_ruin`, bench_surface_scenarios._bot_on_pockets → `(lambda)`
 - **element_delivered**
   - emitted in: Buildings._feed_auras
   - connected in: Main._ready → `gpu_world.add_element_shots`
@@ -147,7 +147,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **gpu_time_measured** *(shared)*
   - emitted in: GpuWorld._report_gpu_time
-  - connected in: Main._ready → `debug_overlay.set_gpu_ms`, perf_prototype._ready → `overlay.set_gpu_ms`
+  - connected in: Main._ready → `debug_overlay.set_gpu_ms`, bench_surface_scenarios.test_brush_painting_cost → `(lambda)` (?), bench_surface_scenarios.test_generator_pocket_cost → `(lambda)` (?), perf_prototype._ready → `overlay.set_gpu_ms`
 - **tick_stats**
   - emitted in: GpuWorld._emit_tick_stats
   - connected in: Main._ready → `_on_tick_stats`, ScenarioTest.start_game → `_on_tick_stats`
@@ -212,7 +212,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: horde_prototype._ready → `_on_tick_read`
 - **gpu_time_measured** *(shared)*
   - emitted in: HordeField._report_gpu_time
-  - connected in: horde_prototype._ready → `(lambda)`
+  - connected in: bench_surface_scenarios.test_brush_painting_cost → `(lambda)` (?), bench_surface_scenarios.test_generator_pocket_cost → `(lambda)` (?), horde_prototype._ready → `(lambda)`
 - **flamers_read** *(shared)*
   - emitted in: HordeField._apply_flamers
   - connected in: horde_prototype._ready → `(lambda)`
@@ -350,7 +350,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: pixel_horde_prototype._ready → `_on_tick_read`
 - **gpu_time_measured** *(shared)*
   - emitted in: PixelHordeField._report_gpu_time
-  - connected in: pixel_horde_prototype._ready → `(lambda)`
+  - connected in: bench_surface_scenarios.test_brush_painting_cost → `(lambda)` (?), bench_surface_scenarios.test_generator_pocket_cost → `(lambda)` (?), pixel_horde_prototype._ready → `(lambda)`
 - **flamers_read** *(shared)*
   - emitted in: PixelHordeField._apply_flamers
   - connected in: pixel_horde_prototype._ready → `(lambda)`

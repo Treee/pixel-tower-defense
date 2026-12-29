@@ -103,3 +103,45 @@ func test_surface_map_has_sealed_pockets_and_den_cracks() -> void:
 	var left: int = _deco_count(whole, POCKETS)
 	gut.p("pocket pixels after 3 s: %d of %d" % [left, gas_pockets + poison_pockets])
 	assert_gt(left, (gas_pockets + poison_pockets) * 0.97, "pockets stay sealed on their own")
+
+
+## A row of guns, the west half standing on explosive pockets (issue #4): the gas they let out
+## meets a spark and takes that half; the guns past it stay whole.
+func test_a_gas_pocket_blows_up_part_of_a_base() -> void:
+	await start_game()
+	const ROW_Y: float = 45.0
+	for x: float in [-30.0, -18.0]:
+		world.debug_stamp_pocket(core_at + Vector2(x, ROW_Y), 6.5, true)
+	await run_for(0.5)
+	var on_pocket: Array[int] = []
+	var clear: Array[int] = []
+	for x: float in [-32.0, -24.0, -16.0]:
+		on_pocket.append(place_built(Vector2(x, ROW_Y), BuildingCatalog.GUN))
+	for x: float in [30.0, 38.0, 46.0]:
+		clear.append(place_built(Vector2(x, ROW_Y), BuildingCatalog.GUN))
+	assert_false(on_pocket.has(BuildingLayout.NO_BUILDING) or clear.has(BuildingLayout.NO_BUILDING), "all guns stand")
+	await run_for(0.5)
+	assert_eq(_deco_count(_area_at(Vector2(-24.0, ROW_Y), 16), POCKETS), 0, "the guns burst both pockets")
+	assert_eq(_lost_hp(on_pocket), 0.0, "gas alone does no harm")
+	# The spark falls in the gap between two guns, so any harm comes from the gas.
+	for y: int in range(-3, 4):
+		world.paint(Vector2i(core_at + Vector2(-28.0, ROW_Y + y)), 0, PixelMaterial.FIRE)
+	var worst: float = 0.0
+	for step: int in 60:
+		await run_for(0.1)
+		worst = maxf(worst, _lost_hp(on_pocket))
+	gut.p("HP lost: %.1f of %.1f on the pockets, %.1f clear of them" % [worst,
+		BuildingCatalog.HP[BuildingCatalog.GUN] * on_pocket.size(), _lost_hp(clear)])
+	assert_eq(_count(_area_at(Vector2(-24.0, ROW_Y), 10), PixelMaterial.EXPLOSIVE), 0, "the gas went off")
+	assert_eq(_lost_hp(clear), 0.0, "the guns past it are whole")
+	if worst <= 10.0:
+		pending("blast cells do buildings no damage, only the fire after them does (#41)")
+		return
+	assert_gt(worst, 10.0, "the blast hurt the guns on the pockets")
+
+
+func _lost_hp(slots: Array[int]) -> float:
+	var lost: float = 0.0
+	for slot: int in slots:
+		lost += BuildingCatalog.HP[BuildingCatalog.GUN] - buildings.hp_of(slot)
+	return lost

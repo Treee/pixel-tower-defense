@@ -174,6 +174,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [bench_noise_scenarios](scripts/bench_noise_scenarios.md) | ScenarioTest |  | What the `noise` step (Main._step_noise… |
 | [bench_overlay_scenarios](scripts/bench_overlay_scenarios.md) | ScenarioTest |  | What the map overlays cost, on the full map… |
 | [bench_scale_scenarios](scripts/bench_scale_scenarios.md) | ScenarioTest |  | Scale bench (user, 2026-12-23… |
+| [bench_surface_scenarios](scripts/bench_surface_scenarios.md) | ScenarioTest |  | What the surface world's trees and pockets cost, and what pockets do to the bot (issue #4). |
 | [ScenarioTest](scripts/ScenarioTest.md) | GutTest |  | Base for scenario tests (2026-12-16)… |
 | [test_boss_scenarios](scripts/test_boss_scenarios.md) | ScenarioTest |  | Boss ends (2026-12-23)… |
 | [test_building_scenarios](scripts/test_building_scenarios.md) | ScenarioTest |  | Building in a real game: what placing costs, what the network builds, what selling gives back, and where the player's rules refuse a spot. |
@@ -182,6 +183,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_chip_scenarios](scripts/test_chip_scenarios.md) | ScenarioTest |  | Misses chip rock (build order step 4; DESIGN.md "Erosion kept slow")… |
 | [test_combat_scenarios](scripts/test_combat_scenarios.md) | ScenarioTest |  | Fighting in a real game: turrets get ammo through the network and kill what comes, an undefended core gets hurt, kills drop rubble. |
 | [test_dig_scenarios](scripts/test_dig_scenarios.md) | ScenarioTest |  | Turrets dig the rock the player marks, and transmitters pick up what it drops (user, 2026-12-18… |
+| [test_grove_scenarios](scripts/test_grove_scenarios.md) | ScenarioTest |  | Forest groves in a fight (issue #4)… |
 | [test_hardness_scenarios](scripts/test_hardness_scenarios.md) | ScenarioTest |  | Rock hardness tiers (build order step 4, 2026-12-21; DESIGN.md "Hardness tiers"): stone comes as soft dirt (2 HP a pixel), stone (4) or hard rock (12). |
 | [test_horde_digger_scenarios](scripts/test_horde_digger_scenarios.md) | ScenarioTest |  | Pixel horde diggers (DESIGN.md "Phase E answers", "Horde layers")… |
 | [test_horde_element_scenarios](scripts/test_horde_element_scenarios.md) | ScenarioTest |  | Pixel horde phase E, element kinds (docs/pixel_horde_plan.md; DESIGN.md "Phase E answers")… |
