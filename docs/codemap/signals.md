@@ -278,7 +278,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._setup_lifetime → `_show_lifetime.unbind(2)`
 - **milestone_reached**
   - emitted in: LifetimeProgress.add_kills
-  - connected in: Main._setup_lifetime → `_on_milestone_reached`, test_milestones.test_each_milestone_is_announced_once → `(lambda)`
+  - connected in: Main._setup_lifetime → `_on_milestone_reached`, bench_pace_scenarios._campaign → `(lambda)`, test_milestones.test_each_milestone_is_announced_once → `(lambda)`
 - **tech_changed**
   - emitted in: LifetimeProgress.buy_tech, LifetimeProgress.load_from
   - connected in: Main._setup_lifetime → `_on_tech_changed`, TechWindow.setup → `_refresh.unbind(2)`

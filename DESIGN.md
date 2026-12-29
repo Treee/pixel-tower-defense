@@ -290,6 +290,7 @@ The milestone "Kills count for something" (#52 to #56): finish a run, spend what
   - **Damage:** a Charge's damage scale is its blast radius, so there it grows by the root (the area grows ×1.25).
   - **Economy:** rubble and ore picked up, extractors and build power; not refunds or essence. The bonus on pickups is its own income source, so piles are still counted once.
   - **Head start:** the skipped waves' full kill drops, which may pass the storage cap, and a first break longer by the skipped waves' breaks. The simulator's limit (never past half the best wave reached) is left out: the price keeps early players away from it.
+- **The simulator doesn't reflect a real run (user, 2026-12-29, #56):** it leaves out surges, nests and dens. Prices, tech and simulator settings stay as they are; first the rate at which enemies come for the player has to be defined (#61).
 
 ## Surface world and biomes (user, 2026-12-21; phases 1-3 built 2026-12-22)
 Moving away from the underground cave world to a "normal" surface world: standard terrain generation, so height (hills, cliffs, canyons, water) is a main feature again. Plan and build phases: `docs/surface_world_plan.md`.

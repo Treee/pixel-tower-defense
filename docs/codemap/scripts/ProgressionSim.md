@@ -100,4 +100,4 @@ The whole road: every run and every milestone reached.
 
 ## Tested by
 
-[test_progression_sim](test_progression_sim.md)
+[bench_pace_scenarios](bench_pace_scenarios.md), [test_progression_sim](test_progression_sim.md)
