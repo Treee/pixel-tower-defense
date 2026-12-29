@@ -160,9 +160,7 @@ void throw_debris(vec2 from, uint mat, uint amount, float speed, uint seed) {
 }
 
 // The mortar (slot + 1) whose recent blast covers [param pos], newest first; 0 = none.
-// [param element] gets that blast's element.
-uint blast_credit(vec2 pos, out uint element) {
-	element = 0u;
+uint blast_credit(vec2 pos) {
 	uint who = 0u;
 	uint newest = 0u;
 	for (uint i = 0u; i < BLAST_SLOTS; i++) {
@@ -170,7 +168,6 @@ uint blast_credit(vec2 pos, out uint element) {
 		if (b.who != 0u && p.frame - b.frame < BLAST_MEMORY && b.frame >= newest
 				&& distance(pos, b.pos) < b.radius + BLAST_REACH) {
 			who = b.who;
-			element = b.element;
 			newest = b.frame;
 		}
 	}
@@ -321,7 +318,7 @@ void sapper_blast(vec2 at, Variant v, uint building) {
 			}
 			uint c = imageLoad(world, g).r;
 			if (mat_of(c) != M_CORE && mat_of(c) != M_BEDROCK) { // Bedrock never breaks.
-				imageStore(world, g, uvec4(make_cell(M_BLAST, 5u, shade_of(c))));
+				imageStore(world, g, uvec4(with_blast_kind(make_cell(M_BLAST, 5u, shade_of(c)), BLAST_SPARING)));
 			}
 		}
 	}
@@ -992,12 +989,12 @@ void main() {
 		float burn = here_m == M_FIRE ? 2.0 * p.dt * v.color.a
 			: (here_m == M_LAVA ? LAVA_BURN * p.dt * v.color.a : (here_m == M_BLAST ? 20.0 * p.dt * v.resist.z : 0.0));
 		if (burn > 0.0 && a.hp > 0.0) {
-			uint element;
-			uint mortar = blast_credit(a.pos, element);
+			if (here_m == M_BLAST) {
+				uint cell = imageLoad(world, clamp(ivec2(a.pos), ivec2(0), p.world_size - 1)).r;
+				burn *= blast_element(idx, mat_of(cell) == M_BLAST ? blast_element_of(cell) : 0u, wet);
+			}
+			uint mortar = blast_credit(a.pos);
 			if (mortar > 0u) {
-				if (here_m == M_BLAST) {
-					burn *= blast_element(idx, element, wet);
-				}
 				atomicAdd(xp_gain[mortar - 1u], uint(min(burn, a.hp) * 100.0));
 			}
 		}

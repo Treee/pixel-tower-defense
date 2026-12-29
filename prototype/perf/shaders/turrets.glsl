@@ -139,15 +139,21 @@ bool blocks_sight(ivec2 q) {
 const float FIRE_BURN = 0.25;
 const float ACID_BURN = 0.1;
 const uint HAZARD_EVERY = 4u;
+// The same for each cell of gas going off (a wild blast; our own shells spare buildings), at any
+// wave: a pocket under a building costs it about 20 HP, half a Riveter (user, 2026-12-29).
+const float GAS_BLAST_HURT = 7.0;
 
-// Damage per second from fire and acid on the ground under [param t]'s footprint.
-float hazard_damage(Turret t) {
+// Damage per second from the ground under [param t]'s footprint: x from fire and acid, y from
+// gas going off.
+vec2 hazard_damage(Turret t) {
 	ivec2 c = ivec2(t.pos);
-	float burn = 0.0;
+	vec2 burn = vec2(0.0);
 	for (int y = -FOOTPRINT_HALF; y <= FOOTPRINT_HALF; y++) {
 		for (int x = -FOOTPRINT_HALF; x <= FOOTPRINT_HALF; x++) {
-			uint m = mat_of(imageLoad(world, clamp(c + ivec2(x, y), ivec2(0), p.world_size - 1)).r);
-			burn += m == M_FIRE ? FIRE_BURN : (m == M_ACID ? ACID_BURN : 0.0);
+			uint cell = imageLoad(world, clamp(c + ivec2(x, y), ivec2(0), p.world_size - 1)).r;
+			uint m = mat_of(cell);
+			burn.x += m == M_FIRE ? FIRE_BURN : (m == M_ACID ? ACID_BURN : 0.0);
+			burn.y += m == M_BLAST && blast_kind(cell) == BLAST_WILD ? GAS_BLAST_HURT : 0.0;
 		}
 	}
 	return burn;
@@ -190,8 +196,6 @@ void draw_line(vec2 a, vec2 b, vec3 col) {
 
 // --- Status and elements: the hit helpers are in hit.glslinc ---------------------------------
 // The tint of a turret's center pixel while its shots carry an element (EL_* order).
-const vec3 ELEMENT_TINT[6] = vec3[6](vec3(1.0), vec3(1.0, 0.4, 0.1), vec3(0.6, 0.85, 1.0),
-	vec3(1.0, 1.0, 0.6), vec3(0.4, 1.0, 0.3), vec3(0.6, 0.9, 0.2));
 // A combat shot spends one element charge with its ammo (the shot carried the element).
 void spend_element(inout Turret t) {
 	if (shot_element != 0u) {
@@ -738,10 +742,10 @@ void main() {
 	if (p.frozen == 0u) {
 		int bitten = atomicExchange(building_damage[idx], 0);
 		t.wear = clamp(t.wear + float(bitten) / 1000.0, 0.0, t.max_hp);
-		// Fire and acid on the ground under it.
+		// Fire, acid and exploding gas on the ground under it.
 		if (t.max_hp > 0.0 && (p.frame + idx) % HAZARD_EVERY == 0u) {
-			float burn = hazard_damage(t) * p.hazard_scale * p.dt * float(HAZARD_EVERY);
-			t.wear = min(t.wear + burn, t.max_hp);
+			vec2 burn = hazard_damage(t) * p.dt * float(HAZARD_EVERY);
+			t.wear = min(t.wear + burn.x * p.hazard_scale + burn.y, t.max_hp);
 		}
 	}
 	bool wrecked = is_wrecked(t);
@@ -1071,7 +1075,7 @@ void main() {
 		ivec2 g0 = ivec2(target);
 		float blast_r = 2.24 * damage_scale;
 		uint entry = atomicAdd(blast_head, 1u) % BLAST_SLOTS;
-		blasts[entry] = Blast(vec2(g0) + 0.5, blast_r, idx + 1u, p.frame, shot_element, 0u, 0u);
+		blasts[entry] = Blast(vec2(g0) + 0.5, blast_r, idx + 1u, p.frame, 0u, 0u, 0u);
 		int br = int(ceil(blast_r));
 		for (int y = -br; y <= br; y++) {
 			for (int x = -br; x <= br; x++) {
@@ -1081,7 +1085,8 @@ void main() {
 				}
 				uint cell = imageLoad(world, g).r;
 				if (mat_of(cell) != M_CORE && mat_of(cell) != M_BEDROCK) { // Bedrock never breaks.
-					imageStore(world, g, uvec4(make_cell(M_BLAST, 5u, shade_of(cell))));
+					imageStore(world, g, uvec4(with_blast_kind(make_cell(M_BLAST, 5u, shade_of(cell)),
+							shot_element != 0u ? shot_element : BLAST_SPARING)));
 				}
 			}
 		}

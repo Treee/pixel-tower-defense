@@ -127,17 +127,18 @@ func test_a_gas_pocket_blows_up_part_of_a_base() -> void:
 	for y: int in range(-3, 4):
 		world.paint(Vector2i(core_at + Vector2(-28.0, ROW_Y + y)), 0, PixelMaterial.FIRE)
 	var worst: float = 0.0
+	var lowest: float = INF # Any one gun's HP: a wrecked one is rebuilt within the test.
 	for step: int in 60:
 		await run_for(0.1)
 		worst = maxf(worst, _lost_hp(on_pocket))
+		for slot: int in on_pocket:
+			lowest = minf(lowest, buildings.hp_of(slot))
 	gut.p("HP lost: %.1f of %.1f on the pockets, %.1f clear of them" % [worst,
 		BuildingCatalog.HP[BuildingCatalog.GUN] * on_pocket.size(), _lost_hp(clear)])
 	assert_eq(_count(_area_at(Vector2(-24.0, ROW_Y), 10), PixelMaterial.EXPLOSIVE), 0, "the gas went off")
 	assert_eq(_lost_hp(clear), 0.0, "the guns past it are whole")
-	if worst <= 10.0:
-		pending("blast cells do buildings no damage, only the fire after them does (#41)")
-		return
 	assert_gt(worst, 10.0, "the blast hurt the guns on the pockets")
+	assert_gt(lowest, 0.0, "a pocket doesn't wreck a healthy gun")
 
 
 func _lost_hp(slots: Array[int]) -> float:

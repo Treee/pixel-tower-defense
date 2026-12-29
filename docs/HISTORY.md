@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Gas blasts hurt buildings, Charge colors: #41, #27)
+- A blast cell carries whose blast it is in bits 27-29 (`blast_kind` in `common.glslinc`): wild (gas, oil), a shell's element, or sparing (plain shells, sapper flashes). The element travels in the cell now, not in `struct Blast`.
+- `GAS_BLAST_HURT` 7 HP/s per wild blast cell under a building: 18 pocket blasts (radius 4 to 7) cost a Riveter 16-22 of its 40 HP. 14 nearly wrecked it, 2 did about 4.
+- Frost, Lightning, Acid and Poison Charges leave smoke in their color, no fire.
+- GUT 470/470, scenarios 151/151. Seen in a test picture, not yet in a real run.
+
 ## 2026-12-29 (Scenario tests as a merge gate: #43, #27)
 - **Flow:** pull requests into `main` merge themselves once GUT passes; the nightly build runs at 09:00 UTC from `main`.
 - **#43:** not ammo. The spawn count is random (3-6 for a group of 5), and running alone shifts the first frames, so 4 came instead of 3; one Riveter kills about 3 before the rest reach the core. The test now uses two guns: 5 solo runs and 8 start moments (groups of 3 to 6) without a leak.

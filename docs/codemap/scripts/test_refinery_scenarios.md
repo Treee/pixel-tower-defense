@@ -21,6 +21,7 @@ Also: `TURRET_SPOT: Vector2 = Vector2(20, 0)`, `TARGET: Vector2 = Vector2(28, 0)
 - `test_a_lightning_aura_hits_wet_enemies_harder() -> void`
 - `test_the_drill_carries_a_refinerys_element() -> void`
 - `test_the_charge_carries_a_refinerys_element() -> void`
+- `test_a_frost_charge_leaves_no_fire_and_spares_our_buildings() -> void`
 - `test_a_plain_charge_leaves_no_element() -> void`
 - `test_a_lightning_charge_hits_wet_enemies_harder() -> void`
 - `test_the_charge_carries_its_element_to_the_horde() -> void`
@@ -30,7 +31,7 @@ Also: `TURRET_SPOT: Vector2 = Vector2(20, 0)`, `TARGET: Vector2 = Vector2(28, 0)
 
 ## Private methods
 
-`_fuelled_refinery`, `_armed`, `_target`, `_charged`, `_check_status`
+`_fuelled_refinery`, `_armed`, `_target`, `_charged`, `_check_status`, `_most_fire`
 
 ## Uses
 
