@@ -3,6 +3,13 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Pixel horde checks, #3)
+- Five new scenario tests, no game code changed. Scenarios 124/125 (one pending on #27).
+- EMP doesn't stun-lock: 2,400 electric swarm in 20 s through 8 Riveters left the worst gun dark ~23% of the time, 1.5 s at most in one go, never all 8 at once.
+- Diggers pass under a rock bar and come up at an outpost, where its guns hit them. Flyers cross the walls of an armed base: 273 of 300 got past 4 Riveters at level 1.
+- Horde GPU pass, full map, all in sight, spread out: 100k hidden diggers 1.94 ms/tick, 100k walkers 1.41.
+- The old "Riveter lets 135 of a 400 stream through" was read when that test stopped at 20 kills. To the end of a 400 pack: 1 Riveter kills 32, 2 kill 61, 4 kill 111. Fine as is (user): it is the single-target gun. The user also passed the by hand checks (stream feel, colors at low counts, stack tooltip).
+
 ## 2026-12-28 (Digging uphill, #33)
 - Turrets dig marked rock up to one terrace above their own (`dig_ceiling` in `turret_common.glslinc`), no longer by the shooting sight line; the Emitter, which ignored height, follows the same rule. Probe stage 2 checks the turrets in range of a hovered marked cell: "Too high for the turrets in range". The probe now also runs with no enemies on the map (the ground hover needed one before).
 - Cave seeds 9218256 and 1717, 0 kills in 25 min before: 90 and 175 kills in the first 3 min (`digger_stops`, now 180 s with kills). GUT 421/421, scenarios 119/120 (one pending on #27).

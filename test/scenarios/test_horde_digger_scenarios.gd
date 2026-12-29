@@ -163,3 +163,76 @@ func test_a_dozen_riveters_round_the_core_stop_a_w11_digger_group() -> void:
 		world.horde_core_total, world.horde_killed_total])
 	assert_true(gone, "the group is dealt with")
 	assert_lte(world.horde_core_total, 1, "hardly any reach the core")
+
+
+# A base away from the core, behind rock: diggers on their way come up at it, not only at the core.
+func test_diggers_tunnel_to_an_outpost_and_come_up_there() -> void:
+	arena = 352
+	await start_game()
+	_tough_core()
+	var outpost: Vector2 = Vector2(0, -80)
+	var guns: Array[int] = []
+	for offset: Vector2 in [Vector2(-12, 0), Vector2.ZERO, Vector2(12, 0)]:
+		guns.append(place_built(outpost + offset, BuildingCatalog.GUN))
+	assert_does_not_have(guns, BuildingLayout.NO_BUILDING, "the outpost fits")
+	var bar: Rect2i = Rect2i(Vector2i(core_at) + Vector2i(-40, -125), Vector2i(81, 8))
+	for y: int in bar.size.y:
+		for x: int in bar.size.x:
+			world.paint(bar.position + Vector2i(x, y), 0, PixelMaterial.STONE)
+	await run_until(func() -> bool: return buildings.info(guns[2]).ammo > 0.0, 20.0)
+	await run_for(1.5)
+	var before: int = _stone_in(bar)
+	spawn_horde_of(_digger(), 200, Vector2(0, -150))
+	var near: Rect2i = Rect2i(Vector2i(core_at + outpost) - Vector2i(30, 22), Vector2i(61, 45))
+	var up: int = 0
+	for i: int in 80:
+		await run_for(0.5)
+		up = world.debug_horde(near)["ground"]
+		await next_frame()
+		if up > 0:
+			break
+	await run_for(6.0)
+	var worn: int = 0
+	for slot: int in guns:
+		var info: BuildingInfo = buildings.info(slot)
+		worn += int(info.hp < info.max_hp)
+	gut.p("outpost: %d up near it at first sight, 6 s later %d killed, %d of 3 guns bitten, %d at the core; bar stone %d -> %d"
+		% [up, world.horde_killed_total, worn, world.horde_core_total, before, _stone_in(bar)])
+	assert_gt(up, 0, "diggers came up at the outpost")
+	assert_gt(world.horde_killed_total, 0, "and its guns shot them")
+	assert_eq(_stone_in(bar), before, "they passed under the rock in front of it")
+
+
+# Hidden diggers cost the same passes as walkers plus the bulge drawn over them.
+func test_many_hidden_diggers_stay_in_the_gpu_budget() -> void:
+	arena = 0 # At scale: the full map.
+	await start_game()
+	_tough_core()
+	world.fog_of_war = false # The bulge is only drawn on ground in sight.
+	world.time_passes = true
+	# Spread over the whole map, the most ground bulging at once, but far from the core.
+	var spots: Array[Vector2] = []
+	for x: int in range(-448, 449, 64):
+		for y: int in range(-448, 449, 64):
+			if Vector2(x, y).length() > 120.0:
+				spots.append(Vector2(x, y))
+	for hidden: bool in [false, true]:
+		for count: int in [20000, 100000]:
+			world.kill_all()
+			await run_for(0.2)
+			for offset: Vector2 in spots:
+				if hidden:
+					spawn_horde_of(_digger(), int(count / float(spots.size())), offset)
+				else:
+					spawn_horde(int(count / float(spots.size())), offset)
+			await run_for(6.0) # pass_ms averages over about a second.
+			var horde_ms: float = world.pass_ms.get("horde", -1.0)
+			var census: Dictionary[String, int] = world.debug_horde()
+			gut.p("%s %d: %d under, %d on the ground, %d stacks, GPU %.2f ms/tick"
+				% ["diggers" if hidden else "walkers", count, census["under"], census["ground"], census["stacks"], horde_ms])
+			if hidden:
+				assert_gt(float(census["under"]), count * 0.7, "most of the %d are hidden" % count)
+			assert_between(horde_ms, 0.0, 3.0, "horde passes under budget")
+	look_at(Vector2(200, 0), 100.0)
+	await run_for(0.1)
+	await snap("bulges")

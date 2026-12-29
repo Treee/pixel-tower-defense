@@ -17,6 +17,7 @@ Also: `RING_RADIUS: float = 30.0`, `SPAWN: Vector2 = Vector2(0, -90)`, `FLOCK_SP
 - `test_flyers_pass_over_a_packed_ground_stream() -> void`
 - `test_rock_stops_flyers() -> void`
 - `test_the_sprayer_cannot_reach_flyers_the_riveter_can() -> void`
+- `test_flyers_cross_the_walls_of_an_armed_base() -> void`
 
 ## Private methods
 

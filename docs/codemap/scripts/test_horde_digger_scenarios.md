@@ -21,6 +21,8 @@ Also: `SPAWN: Vector2 = Vector2(0, -75)`, `RING_OUTER: float = 22.0`, `EAST_SPAW
 - `test_plain_stacks_walk_round_the_rock() -> void`
 - `test_a_fuller_stack_digs_faster() -> void`
 - `test_a_dozen_riveters_round_the_core_stop_a_w11_digger_group() -> void`
+- `test_diggers_tunnel_to_an_outpost_and_come_up_there() -> void`
+- `test_many_hidden_diggers_stay_in_the_gpu_budget() -> void`
 
 ## Private methods
 
@@ -28,4 +30,4 @@ Also: `SPAWN: Vector2 = Vector2(0, -75)`, `RING_OUTER: float = 22.0`, `EAST_SPAW
 
 ## Uses
 
-[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [EnemyCatalog](EnemyCatalog.md), [EnemyVariant](EnemyVariant.md), [PixelMaterial](PixelMaterial.md), [ScenarioTest](ScenarioTest.md)
+[BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [BuildingLayout](BuildingLayout.md), [EnemyCatalog](EnemyCatalog.md), [EnemyVariant](EnemyVariant.md), [PixelMaterial](PixelMaterial.md), [ScenarioTest](ScenarioTest.md)

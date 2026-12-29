@@ -116,3 +116,24 @@ func test_the_sprayer_cannot_reach_flyers_the_riveter_can() -> void:
 	gut.p("flyers killed: Riveter %d, Sprayer %d" % [by_riveter, by_sprayer])
 	assert_gt(by_riveter, 3, "the Riveter shoots flyers down")
 	assert_eq(by_sprayer, 0, "the Sprayer can't reach the air")
+
+
+func test_flyers_cross_the_walls_of_an_armed_base() -> void:
+	await start_game()
+	_tough_core()
+	_ring(PixelMaterial.WALL, 1)
+	var guns: Array[int] = []
+	for offset: Vector2 in [Vector2(16, 0), Vector2(-16, 0), Vector2(0, 16), Vector2(0, -16)]:
+		guns.append(place_built(offset, BuildingCatalog.GUN))
+	assert_does_not_have(guns, BuildingLayout.NO_BUILDING, "the base fits")
+	await run_until(func() -> bool: return buildings.info(guns[3]).ammo > 0.0, 20.0)
+	var box: Rect2i = Rect2i(Vector2i(core_at) - Vector2i(34, 34), Vector2i(69, 69))
+	var before: int = world.debug_materials(box).count(PixelMaterial.WALL)
+	spawn_horde_of(_flyer(), 300, SPAWN)
+	await run_for(15.0)
+	var after: int = world.debug_materials(box).count(PixelMaterial.WALL)
+	gut.p("walled base with 4 Riveters: %d of 300 flyers killed, %d reached the core, wall %d -> %d"
+		% [world.horde_killed_total, world.horde_core_total, before, after])
+	assert_gt(world.horde_core_total, 0, "flyers got in over the walls")
+	assert_gt(world.horde_killed_total, 0, "the guns inside shot some down")
+	assert_gt(float(after), before * 0.95, "they flew over the walls, not through them")

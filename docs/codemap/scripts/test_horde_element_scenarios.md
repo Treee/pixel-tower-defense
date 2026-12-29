@@ -15,6 +15,7 @@ Pixel horde phase E, element kinds (docs/pixel_horde_plan.md; DESIGN.md "Phase E
 - `test_two_kinds_at_one_spot_both_come_out_whole() -> void`
 - `test_fire_kills_light_some_ground_not_all() -> void`
 - `test_electric_kills_set_off_emps() -> void`
+- `test_an_electric_stream_does_not_stun_lock_a_base() -> void`
 
 ## Private methods
 
