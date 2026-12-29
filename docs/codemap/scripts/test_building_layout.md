@@ -11,6 +11,7 @@
 - `before_each() -> void`
 - `test_add_returns_increasing_slots() -> void`
 - `test_removed_slot_is_reused() -> void`
+- `test_every_freed_slot_is_reused_before_a_new_one() -> void`
 - `test_can_place_respects_core_and_spacing() -> void`
 - `test_bodies_need_a_one_pixel_gap() -> void`
 - `test_can_place_ignores_given_slots() -> void`

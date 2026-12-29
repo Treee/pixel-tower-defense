@@ -39,8 +39,8 @@ func rebuild(layout: BuildingLayout) -> void:
 	_layout = layout
 	_built_grid = {_cell_of(core_position): [CORE]}
 	_planned_grid = {_cell_of(core_position): [CORE]}
-	for slot: int in layout.slots():
-		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
+	for slot: int in layout.slot_end():
+		if layout.has(slot) and layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
 			_insert(_planned_grid, slot)
 			if layout.is_built(slot):
 				_insert(_built_grid, slot)

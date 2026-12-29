@@ -22,7 +22,7 @@ Also: `NO_BUILDING: int = -1`
 ## Methods
 
 - `_init(layout_center: Vector2 = Vector2.ZERO, clearance: float = 0.0) -> void`
-- `add(at: Vector2, kind: int, cost: int = 0) -> int`: Adds a blueprint that needs *cost* build power and returns its slot (a freed slot if there is one). A cost of 0 makes it built at once. Returns `NO_BUILDING` when every slot is taken (see `max_slots`).
+- `add(at: Vector2, kind: int, cost: int = 0) -> int`: Adds a blueprint that needs *cost* build power and returns its slot (the last freed slot if there is one). A cost of 0 makes it built at once. Returns `NO_BUILDING` when every slot is taken (see `max_slots`).
 - `is_full() -> bool`: True when every slot up to `max_slots` is in use, so no new building fits anywhere.
 - `remove(slot: int) -> void`
 - `move(slot: int, at: Vector2) -> void`
@@ -36,9 +36,10 @@ Also: `NO_BUILDING: int = -1`
 - `remaining(slot: int) -> int`: Build power still missing.
 - `add_progress(slot: int, amount: int) -> bool`: Delivers *amount* build power; returns true when this finished the building.
 - `ruin(slot: int) -> void`: Turns a built building back into a blueprint with no progress (destroyed: a ruin that is rebuilt like any blueprint). Keeps its slot, position and kind.
+- `count() -> int`: How many buildings stand, blueprints and ruins included.
 - `count_of(kind: int) -> int`: How many buildings of *kind* stand, blueprints and ruins included.
 - `built_count_of(kind: int) -> int`: How many buildings of *kind* are built.
-- `slots() -> Array[int]`: All slots in use, lowest first.
+- `slots() -> Array[int]`: All slots in use, lowest first. Builds the whole list (slow with 100k buildings): in code that runs often use `count()`, `built_count_of()`, `slots_in_rect()` or a walk up to `slot_end()`.
 - `slot_end() -> int`: One past the highest slot ever used: every slot lies below it (freed ones included, see has), for walking all slots without building a list.
 - `slot_at(at: Vector2) -> int`: The slot whose body covers *at*, or NO_BUILDING.
 - `slots_in_rect(rect: Rect2) -> Array[int]`: The slots whose centers lie in *rect*, lowest first. Looks only at the buckets the rect covers (a scan of every slot when the rect spans more buckets than there are buildings).

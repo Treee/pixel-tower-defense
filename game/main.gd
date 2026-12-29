@@ -325,7 +325,7 @@ func _log_spike(frame_usec: int) -> void:
 	if spike_ms <= 0.0 or frame_usec < spike_ms * 1000.0 or wave_director.wave == 0:
 		return
 	print("Spike %.0f ms at W%d (%d enemies, %d buildings): %s" % [frame_usec / 1000.0, wave_director.wave,
-		wave_director.alive(), buildings.layout.slots().size(), FrameCosts.describe(costs)])
+		wave_director.alive(), buildings.layout.count(), FrameCosts.describe(costs)])
 
 
 # Hands the HUD each resource's amount, cap, flows and limits.
@@ -1062,10 +1062,8 @@ func debug_noise() -> Dictionary:
 
 func debug_snapshot() -> Dictionary:
 	var built: int = 0
-	var slots: Array[int] = buildings.layout.slots()
-	for slot: int in slots:
-		if buildings.layout.is_built(slot):
-			built += 1
+	for kind: int in BuildingCatalog.NAMES.size():
+		built += buildings.layout.built_count_of(kind)
 	return {
 		"rubble": run_state.amount_of(ResourceCatalog.RUBBLE),
 		"ore": run_state.amount_of(ResourceCatalog.ORE),
@@ -1077,7 +1075,7 @@ func debug_snapshot() -> Dictionary:
 		"phase": wave_director.phase,
 		"speed": SPEEDS[_speed_index],
 		"paused": _paused,
-		"buildings": "%d/%d built" % [built, slots.size()],
+		"buildings": "%d/%d built" % [built, buildings.layout.count()],
 		"turrets": _built_turrets(),
 		"waves": _wave_log.recent_lines(2),
 		"nests": nest_director.placed(),
@@ -1089,19 +1087,15 @@ func debug_snapshot() -> Dictionary:
 # Built turrets per kind.
 func _turret_mix() -> Array[int]:
 	var mix: Array[int] = []
-	mix.resize(BuildingCatalog.TURRET_KINDS)
-	for slot: int in buildings.layout.slots():
-		var kind: int = buildings.layout.kind_of(slot)
-		if BuildingCatalog.is_turret(kind) and buildings.layout.is_built(slot):
-			mix[kind] += 1
+	for kind: int in BuildingCatalog.TURRET_KINDS:
+		mix.append(buildings.layout.built_count_of(kind))
 	return mix
 
 
 func _built_turrets() -> int:
 	var count: int = 0
-	for slot: int in buildings.layout.slots():
-		if BuildingCatalog.is_turret(buildings.layout.kind_of(slot)) and buildings.layout.is_built(slot):
-			count += 1
+	for kind: int in BuildingCatalog.TURRET_KINDS:
+		count += buildings.layout.built_count_of(kind)
 	return count
 
 

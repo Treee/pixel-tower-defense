@@ -42,7 +42,7 @@ func field() -> Image:
 		return null
 	var turrets: Array[Vector4] = []
 	var layout: BuildingLayout = _buildings.layout
-	for slot: int in layout.slots():
+	for slot: int in layout.slot_end():
 		var kind: int = layout.kind_of(slot)
 		if not BuildingCatalog.is_turret(kind) or not layout.is_built(slot):
 			continue

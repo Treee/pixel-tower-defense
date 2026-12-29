@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (No more slot lists in running code, #12)
+- `BuildingLayout.add` takes the last freed slot instead of sorting all freed ones for the lowest, so reused slots no longer come lowest first.
+- Turret counts, the statistics window's kinds and the spike log read the running counts (`count()`, `built_count_of`). A ghost transmitter looks up only the buildings near it. The bot's census, `total_dps`, `Network.rebuild` and the Firepower and Build speed layers still walk every slot, but build no list. `slots()` is left in one debug panel action and the tests.
+- `bench_scale` 100k: frame median 6.8 ms idle, 8.3 in the fight (was 7 and 8.4), so no clear change there; the bench doesn't sell buildings, place by hand or run the bot, and those weren't timed.
+- GUT 431/431, scenarios 131/133 (pending: #27, #41). Ghost lines checked in the game.
+
 ## 2026-12-28 (Turret records in bulk, #11)
 - `bench_scale` 100k, the frame after setup: `gpu_world_cpu` max 462 -> 31 ms. Medians unchanged (0.3).
 - The records were only 78 ms of it. The rest: 231 ms of ground clearing (one paint dispatch per placed building), 74 ms of ammo deliveries (one `buffer_update` each), about 65 ms of notes about deliveries still on their way.

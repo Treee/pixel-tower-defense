@@ -1507,7 +1507,9 @@ func _census() -> void:
 		_kind_slots.append([])
 	_turret_at.clear()
 	var layout: BuildingLayout = _buildings.layout
-	for slot: int in layout.slots():
+	for slot: int in layout.slot_end():
+		if not layout.has(slot):
+			continue
 		var kind: int = layout.kind_of(slot)
 		_kind_slots[kind].append(slot)
 		if BuildingCatalog.is_turret(kind):

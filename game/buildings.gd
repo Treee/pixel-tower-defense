@@ -529,13 +529,12 @@ func has_power(slot: int) -> bool:
 ## ({from, to (names), rate (build power per second)}), busiest first.
 func network_stats(limit: int = 8) -> Dictionary:
 	var built: Dictionary[int, int] = {}
-	var blueprints: int = 0
-	for slot: int in layout.slots():
-		if layout.is_built(slot):
-			var kind: int = layout.kind_of(slot)
-			built[kind] = built.get(kind, 0) + 1
-		else:
-			blueprints += 1
+	var blueprints: int = layout.count()
+	for kind: int in BuildingCatalog.NAMES.size():
+		var standing: int = layout.built_count_of(kind)
+		if standing > 0:
+			built[kind] = standing
+			blueprints -= standing
 	var repairs: int = _worn.size()
 	var links: Array[Dictionary] = []
 	for key: Vector4 in _flow:
@@ -723,7 +722,7 @@ func turret_dps(slot: int) -> float:
 ## wave log, against WaveDirector.expected_dps).
 func total_dps() -> float:
 	var total: float = 0.0
-	for slot: int in layout.slots():
+	for slot: int in layout.slot_end():
 		if layout.is_built(slot):
 			total += turret_dps(slot)
 	return total

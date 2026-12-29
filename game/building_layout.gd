@@ -21,7 +21,9 @@ var _positions: PackedVector2Array = PackedVector2Array()
 var _kinds: PackedInt32Array = PackedInt32Array()
 var _progress: PackedInt32Array = PackedInt32Array()
 var _costs: PackedInt32Array = PackedInt32Array()
-var _free: Array[int] = []
+# Freed slots, the last one freed on top: add() takes that one, so reuse costs the same however
+# many are free (2026-12-28; it used to sort them all to take the lowest).
+var _free: PackedInt32Array = PackedInt32Array()
 # Kind -> how many stand (blueprints and ruins included), and how many of those are built. Kept
 # up to date on every change, so nothing walks every slot to count (100k buildings, 2026-12-28).
 var _kind_counts: Dictionary[int, int] = {}
@@ -50,8 +52,8 @@ func _init(layout_center: Vector2 = Vector2.ZERO, clearance: float = 0.0) -> voi
 	core_clearance = clearance
 
 
-## Adds a blueprint that needs [param cost] build power and returns its slot (a freed slot
-## if there is one). A cost of 0 makes it built at once. Returns [constant NO_BUILDING] when
+## Adds a blueprint that needs [param cost] build power and returns its slot (the last
+## freed slot if there is one). A cost of 0 makes it built at once. Returns [constant NO_BUILDING] when
 ## every slot is taken (see [member max_slots]).
 func add(at: Vector2, kind: int, cost: int = 0) -> int:
 	if is_full():
@@ -64,8 +66,8 @@ func add(at: Vector2, kind: int, cost: int = 0) -> int:
 		_progress.append(0)
 		_costs.append(cost)
 	else:
-		_free.sort()
-		slot = _free.pop_front()
+		slot = _free[-1]
+		_free.resize(_free.size() - 1)
 		_positions[slot] = at
 		_kinds[slot] = kind
 		_progress[slot] = 0
@@ -113,8 +115,9 @@ func enable_mask(world_size: int) -> void:
 	_mask_size = world_size
 	_crowd = PackedByteArray()
 	_crowd.resize(world_size * world_size)
-	for slot: int in slots():
-		_stamp(slot, 1)
+	for slot: int in slot_end():
+		if has(slot):
+			_stamp(slot, 1)
 
 
 # Adds [param change] at every pixel whose center is closer than spacing (on both axes) to
@@ -221,6 +224,11 @@ func ruin(slot: int) -> void:
 		_built_counts[_kinds[slot]] -= 1
 
 
+## How many buildings stand, blueprints and ruins included.
+func count() -> int:
+	return _kinds.size() - _free.size()
+
+
 ## How many buildings of [param kind] stand, blueprints and ruins included.
 func count_of(kind: int) -> int:
 	return _kind_counts.get(kind, 0)
@@ -231,7 +239,9 @@ func built_count_of(kind: int) -> int:
 	return _built_counts.get(kind, 0)
 
 
-## All slots in use, lowest first.
+## All slots in use, lowest first. Builds the whole list (slow with 100k buildings): in code that
+## runs often use [method count], [method built_count_of], [method slots_in_rect] or a walk up to
+## [method slot_end].
 func slots() -> Array[int]:
 	var result: Array[int] = []
 	for slot: int in _kinds.size():
@@ -263,8 +273,8 @@ func slots_in_rect(rect: Rect2) -> Array[int]:
 	var low: Vector2i = _bucket_of(area.position)
 	var high: Vector2i = _bucket_of(area.end)
 	if (high.x - low.x + 1) * (high.y - low.y + 1) > _kinds.size():
-		for slot: int in slots():
-			if area.has_point(_positions[slot]):
+		for slot: int in slot_end():
+			if has(slot) and area.has_point(_positions[slot]):
 				result.append(slot)
 		return result
 	for y: int in range(low.y, high.y + 1):

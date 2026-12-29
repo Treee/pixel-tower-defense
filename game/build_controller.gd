@@ -288,14 +288,17 @@ func _draw_aura(at: Vector2, element: int) -> void:
 # blueprints are built) and that they would speed up.
 func _draw_pickups(cells: PackedVector2Array) -> void:
 	var network: Network = _buildings.network
-	for slot: int in _buildings.layout.slots():
-		if network.is_planned_linked(slot):
-			continue
-		var pos: Vector2 = _buildings.layout.position_of(slot)
-		for at: Vector2 in cells:
-			if pos.distance_to(at) <= network.link_range:
+	var reach: Vector2 = Vector2.ONE * network.link_range
+	var seen: Dictionary[int, bool] = {} # Each building gets one line, from the first ghost in reach.
+	for at: Vector2 in cells:
+		# Grown a little: a rect leaves out points on its far edges.
+		for slot: int in _buildings.layout.slots_in_rect(Rect2(at - reach, reach * 2.0).grow(1.0)):
+			var pos: Vector2 = _buildings.layout.position_of(slot)
+			if seen.has(slot) or pos.distance_to(at) > network.link_range:
+				continue
+			seen[slot] = true
+			if not network.is_planned_linked(slot):
 				draw_dashed_line(at, pos, PICKUP_COLOR, 0.3, 1.0)
-				break
 
 
 # For each ghost in [param cells]: the nearest relay that would speed up its building ("to") and

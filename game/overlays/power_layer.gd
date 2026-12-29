@@ -77,8 +77,8 @@ func field() -> Image:
 	for relay: int in network.relays():
 		var at: Vector2 = network.position_of(relay)
 		relays.append(Vector3(at.x, at.y, Cover.DARK if dark.has(relay) else Cover.POWERED))
-	for slot: int in layout.slots():
-		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER and not layout.is_built(slot):
+	for slot: int in layout.slot_end():
+		if layout.has(slot) and layout.kind_of(slot) == BuildingCatalog.TRANSMITTER and not layout.is_built(slot):
 			var at: Vector2 = layout.position_of(slot)
 			relays.append(Vector3(at.x, at.y, Cover.PLANNED))
 	var size: int = ceili(_world_size / CELL)
