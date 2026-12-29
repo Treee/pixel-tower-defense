@@ -902,7 +902,9 @@ void apply(ivec2 c, bool inside) {
 // --- Damage and kills (phase B) ---------------------------------------------------
 
 // The Charge (slot + 1) whose recent blast covers pixel [param c], newest first; 0 = none.
-uint blast_credit(ivec2 c) {
+// [param element] gets that blast's element.
+uint blast_credit(ivec2 c, out uint element) {
+	element = 0u;
 	vec2 pos = vec2(c) + 0.5;
 	uint who = 0u;
 	uint newest = 0u;
@@ -911,6 +913,7 @@ uint blast_credit(ivec2 c) {
 		if (b.who != 0u && p.frame - b.frame < BLAST_MEMORY && b.frame >= newest
 				&& distance(pos, b.pos) < b.radius + BLAST_REACH) {
 			who = b.who;
+			element = b.element;
 			newest = b.frame;
 		}
 	}
@@ -999,6 +1002,32 @@ uint tick_down(uint w, bool push_word) {
 	return out_w;
 }
 
+// Raises status [param k] of the pixel whose status words start at [param si] to at least
+// [param seconds].
+void raise_status(uint si, uint k, float seconds) {
+	uint at = si + hstatus_word(k);
+	uint shift = hstatus_shift(k);
+	uint ticks = max((horde_status[at] >> shift) & 0xFFu, hstatus_ticks_for(seconds, p.dt));
+	horde_status[at] = (horde_status[at] & ~(0xFFu << shift)) | (ticks << shift);
+}
+
+// What a Charge blast of [param element] does to the stack standing in it besides the damage (as
+// horde_element in horde_hit.glslinc does for the other turrets); returns the damage multiplier.
+float blast_element(uint si, uint element, bool wet) {
+	if (element == EL_FIRE && !wet) {
+		raise_status(si, ST_BURNING, FIRE_BURN_SECONDS);
+	} else if (element == EL_FROST) {
+		raise_status(si, wet ? ST_FROZEN : ST_CHILLED, wet ? FROST_FREEZE_SECONDS : FROST_CHILL_SECONDS);
+	} else if (element == EL_ACID) {
+		raise_status(si, ST_CORRODED, ACID_CORRODE_SECONDS);
+	} else if (element == EL_POISON) {
+		raise_status(si, ST_POISONED, POISON_SECONDS);
+	} else if (element == EL_ELECTRIC && wet) {
+		return LIGHTNING_WET;
+	}
+	return 1.0;
+}
+
 void take_damage(ivec2 c, bool inside) {
 	uint killed = 0u;
 	// Underground nothing hurts them and nothing marks them: no work at all.
@@ -1035,15 +1064,20 @@ void take_damage(ivec2 c, bool inside) {
 			float ground = m == M_BLAST ? BLAST_DPS * k.resist.z
 				: (m == M_FIRE ? FIRE_DPS * k.fire : (m == M_LAVA ? LAVA_DPS * k.fire : (m == M_POISON && !digger ? POISON_DPS : 0.0)));
 			ground *= p.dt * float(n);
+			uint charge = 0u; // The Charge whose blast or fire this is (it earns the XP).
+			if (ground > 0.0 && m != M_POISON) {
+				uint element;
+				charge = blast_credit(c, element);
+				if (m == M_BLAST) {
+					ground *= blast_element(si, element, hstatus_ticks(w0, w1, ST_WET) > 0u);
+				}
+			}
 			float dot_loss = (burning && !is_hot(m) ? BURN_DPS * k.fire : 0.0) + (poisoned && !digger ? POISONED_DPS : 0.0);
 			float dealt = float(raw) / 1000.0 + ground + dot_loss * p.dt * float(n);
 			if (dealt > 0.0) {
 				float pool = hp * float(n);
-				if (ground > 0.0 && m != M_POISON) {
-					uint charge = blast_credit(c);
-					if (charge > 0u) {
-						atomicAdd(xp_gain[charge - 1u], uint(min(ground, pool) * 100.0));
-					}
+				if (charge > 0u) {
+					atomicAdd(xp_gain[charge - 1u], uint(min(ground, pool) * 100.0));
 				}
 				add_heat(c, min(dealt, pool));
 				float total = float(wound_of(cell)) / 65536.0 * hp + dealt;

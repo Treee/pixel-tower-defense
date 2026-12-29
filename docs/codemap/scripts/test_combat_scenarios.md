@@ -6,13 +6,14 @@ Fighting in a real game: turrets get ammo through the network and kill what come
 
 ## Constants
 
+- `SECOND_GUN_SPOT: Vector2 = Vector2(20, 10)`: A second gun beside it: one alone kills about 3 of a group before the rest get past it.
 - `SPAWN_SPOT: Vector2 = Vector2(36, 0)`: Where test enemies appear: east of the core, in the gun's reach (gun range 20).
 
 Also: `GUN_SPOT: Vector2 = Vector2(20, 0)`
 
 ## Methods
 
-- `test_a_gun_gets_ammo_and_kills_a_group() -> void`
+- `test_guns_get_ammo_and_kill_a_group() -> void`
 - `test_an_undefended_core_gets_hurt() -> void`
 
 ## Private methods

@@ -160,7 +160,9 @@ void throw_debris(vec2 from, uint mat, uint amount, float speed, uint seed) {
 }
 
 // The mortar (slot + 1) whose recent blast covers [param pos], newest first; 0 = none.
-uint blast_credit(vec2 pos) {
+// [param element] gets that blast's element.
+uint blast_credit(vec2 pos, out uint element) {
+	element = 0u;
 	uint who = 0u;
 	uint newest = 0u;
 	for (uint i = 0u; i < BLAST_SLOTS; i++) {
@@ -168,6 +170,7 @@ uint blast_credit(vec2 pos) {
 		if (b.who != 0u && p.frame - b.frame < BLAST_MEMORY && b.frame >= newest
 				&& distance(pos, b.pos) < b.radius + BLAST_REACH) {
 			who = b.who;
+			element = b.element;
 			newest = b.frame;
 		}
 	}
@@ -633,6 +636,23 @@ void clear_status(uint idx) {
 	}
 }
 
+// What a Charge blast of [param element] does to agent [param idx] standing in it besides the
+// damage (as element_hit in hit.glslinc does for the other turrets); returns the damage multiplier.
+float blast_element(uint idx, uint element, bool wet) {
+	if (element == EL_FIRE && !wet) {
+		set_status(idx, ST_BURNING, status_ticks(FIRE_BURN_SECONDS));
+	} else if (element == EL_FROST) {
+		set_status(idx, wet ? ST_FROZEN : ST_CHILLED, status_ticks(wet ? FROST_FREEZE_SECONDS : FROST_CHILL_SECONDS));
+	} else if (element == EL_ACID) {
+		set_status(idx, ST_CORRODED, status_ticks(ACID_CORRODE_SECONDS));
+	} else if (element == EL_POISON) {
+		set_status(idx, ST_POISONED, status_ticks(POISON_SECONDS));
+	} else if (element == EL_ELECTRIC && wet) {
+		return LIGHTNING_WET;
+	}
+	return 1.0;
+}
+
 // Spawns a dead agent as [param variant]; false if no spot was found (the closed underground
 // world has no outer land or open map edge to fall back on, so it stays dead).
 bool respawn(inout Agent a, uint idx, uint variant) {
@@ -972,8 +992,12 @@ void main() {
 		float burn = here_m == M_FIRE ? 2.0 * p.dt * v.color.a
 			: (here_m == M_LAVA ? LAVA_BURN * p.dt * v.color.a : (here_m == M_BLAST ? 20.0 * p.dt * v.resist.z : 0.0));
 		if (burn > 0.0 && a.hp > 0.0) {
-			uint mortar = blast_credit(a.pos);
+			uint element;
+			uint mortar = blast_credit(a.pos, element);
 			if (mortar > 0u) {
+				if (here_m == M_BLAST) {
+					burn *= blast_element(idx, element, wet);
+				}
 				atomicAdd(xp_gain[mortar - 1u], uint(min(burn, a.hp) * 100.0));
 			}
 		}

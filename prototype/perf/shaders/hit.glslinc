@@ -8,14 +8,8 @@
 // bullet carries; 0 = plain shots). Each element's hit leaves a status (a refinery's aura
 // gives Fire charges, step 3; the debug panel gives any element): fire burns a dry enemy,
 // frost chills and freezes a wet one, acid corrodes, poison poisons; lightning hits a wet
-// enemy LIGHTNING_WET times as hard.
+// enemy LIGHTNING_WET times as hard (seconds and strengths: common.glslinc).
 uint shot_element = 0u;
-const float FIRE_BURN_SECONDS = 2.0;
-const float FROST_CHILL_SECONDS = 2.0;
-const float FROST_FREEZE_SECONDS = 1.5;
-const float ACID_CORRODE_SECONDS = 3.0;
-const float POISON_SECONDS = 3.0;
-const float LIGHTNING_WET = 1.5;
 
 // Damage types (the columns of Variant.resist), one per turret kind: gun bludgeon, railgun
 // pierce, mortar blast (applied in the agents pass), pulse area.

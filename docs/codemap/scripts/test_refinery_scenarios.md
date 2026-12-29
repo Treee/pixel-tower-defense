@@ -21,6 +21,9 @@ Also: `TURRET_SPOT: Vector2 = Vector2(20, 0)`, `TARGET: Vector2 = Vector2(28, 0)
 - `test_a_lightning_aura_hits_wet_enemies_harder() -> void`
 - `test_the_drill_carries_a_refinerys_element() -> void`
 - `test_the_charge_carries_a_refinerys_element() -> void`
+- `test_a_plain_charge_leaves_no_element() -> void`
+- `test_a_lightning_charge_hits_wet_enemies_harder() -> void`
+- `test_the_charge_carries_its_element_to_the_horde() -> void`
 - `test_the_emitter_carries_a_refinerys_element() -> void`
 - `test_the_sprayer_with_frost_freezes_what_it_wets() -> void`
 - `test_changing_the_refinerys_element_changes_the_shots() -> void`
