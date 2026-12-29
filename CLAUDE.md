@@ -37,9 +37,9 @@ The generated map (`docs/codemap/index.md`) has every script: what it is, who us
 - Testable game logic gets a GUT unit test. Behavior across systems (costs, combat, element effects) and CPU performance at scale get a scenario test. Feel and visuals get an MCP playtest.
 
 ## Branches and releases
-- **Feature branch → PR → `main` → PR → `nightly` → build** (DESIGN.md "Releases and in-game updates"). Never commit or push straight to `main` or `nightly`; start each piece of work on a new branch from `main`. The user decides when to merge and when to promote.
+- **Feature branch → PR → `main` → PR → `nightly` → build** (DESIGN.md "Releases and in-game updates"). Never commit or push straight to `main` or `nightly`; start each piece of work on a new branch from `main`. Pull requests into `main` merge themselves once the unit tests pass (auto-merge); commit, open them and delete the merged local branch without asking (`backlog` skill, "From card to merge"). The user decides when to promote.
 - **Promote:** run the scenario tests on `main`, then open a PR from `main` into `nightly` that lists what testers get. Merge it with a **merge commit**, never squash or rebase, or the two branches drift apart. Fixes go into `main` first too.
-- **Build:** the "Nightly build" workflow, started by hand, always builds `nightly`. PRs into either branch run the GUT tests (`.github/workflows/tests.yml`).
+- **Build:** the "Nightly build" workflow runs every night at 09:00 UTC (or by hand), always builds `nightly`, and skips when it has nothing new. PRs into either branch run the GUT tests (`.github/workflows/tests.yml`).
 
 ## Addons
 - `addons/gut`: GUT 9.7.1, **locally patched** for Godot 4.8: `gui/GutBottomPanel.gd` `_on_resized` returns early while `_ctrls` is null. Re-apply if GUT is updated and still lacks the fix.
