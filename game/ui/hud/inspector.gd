@@ -148,7 +148,7 @@ func _show_group(infos: Array[BuildingInfo]) -> void:
 	var summary: SelectionSummary = SelectionSummary.of(infos)
 	icon.texture = UiIcons.building(summary.kinds.keys()[0]) if summary.kinds.size() == 1 else UiIcons.symbol(&"build")
 	title_label.text = "%d selected" % summary.total
-	var trouble: bool = summary.ruins + summary.dark + summary.disconnected > 0
+	var trouble: bool = summary.ruins + summary.dark > 0
 	var worry: bool = summary.blueprints + summary.damaged + summary.low_ammo > 0
 	_show_status("%d kinds" % summary.kinds.size() if summary.kinds.size() > 1 else BuildingCatalog.NAMES[summary.kinds.keys()[0]],
 		BuildingInfo.Severity.DANGER if trouble else (BuildingInfo.Severity.WARNING if worry else BuildingInfo.Severity.OK))

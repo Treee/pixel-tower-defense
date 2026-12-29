@@ -23,6 +23,21 @@ func test_removed_slot_is_reused() -> void:
 	assert_eq(layout.slots(), [0, 1] as Array[int])
 
 
+func test_every_freed_slot_is_reused_before_a_new_one() -> void:
+	for i: int in 5:
+		layout.add(Vector2(100 + i * 10, 64), 0)
+	for slot: int in [3, 0, 2]:
+		layout.remove(slot)
+	assert_eq(layout.count(), 2)
+	assert_eq(layout.slots(), [1, 4] as Array[int])
+	var reused: Array[int] = []
+	for i: int in 3:
+		reused.append(layout.add(Vector2(100 + i * 10, 90), 1))
+	assert_eq(reused, [2, 0, 3] as Array[int], "the last freed comes first")
+	assert_eq(layout.add(Vector2(200, 90), 1), 5, "then a new slot")
+	assert_eq(layout.count(), 6)
+
+
 func test_can_place_respects_core_and_spacing() -> void:
 	layout.add(Vector2(80, 64), 0)
 	assert_true(layout.can_place(Vector2(80, 70)), "far enough from the other building")

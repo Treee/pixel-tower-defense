@@ -64,7 +64,7 @@ func test_quickbar_row_one_has_every_tool_in_key_order() -> void:
 	var first: QuickbarSlot = bar.slot_at(0, 0)
 	assert_eq(first.tool_id, BuildController.TOOL_ORDER[0])
 	assert_eq(first.key_label.text, "1")
-	assert_eq(bar.slot_at(1, 0).tool_id, QuickbarLayout.EMPTY, "row 2 starts empty")
+	assert_eq(bar.slot_at(1, 0).tool_id, BuildController.TOOL_ORDER[QuickbarLayout.ROW_SIZE], "row 2 goes on with the rest")
 	assert_eq(bar.slot_at(1, 0).key_label.text, "", "keys only on the active row")
 
 

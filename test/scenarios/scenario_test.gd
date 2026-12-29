@@ -256,10 +256,10 @@ func build_at(offset: Vector2, kind: int) -> int:
 
 
 ## Puts a [param kind] at [param offset] from the core and finishes it at once, free: for
-## setting a scene up, not for testing costs.
+## setting a scene up, not for testing costs or sight.
 func place_built(offset: Vector2, kind: int) -> int:
 	var at: Vector2 = (core_at + offset).floor() + Vector2(0.5, 0.5)
-	if not actions.can_place(at):
+	if not buildings.layout.can_place(at) or not actions.open_ground(at, kind):
 		return BuildingLayout.NO_BUILDING
 	var slot: int = buildings.place(at, kind)
 	buildings.debug_complete(slot)

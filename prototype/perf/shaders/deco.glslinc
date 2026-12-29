@@ -38,9 +38,22 @@
 #define DECO_STAIN_POISON 21u
 // Cracks round a den: variant 0-3 = dark crack depth; 4-7 = the same, glowing (the den sleeps).
 #define DECO_DEN_CRACK 22u
+// Vents (user, 2026-12-28): a fixed opening that leaks its material for good (pockets.glsl).
+// Variant 0 = the throat (leaks), 1 = its rim. In rock it is sealed and looks like the stain
+// until dug open. Nothing is built on one (masks.glsl).
+#define DECO_VENT_GAS 23u
+#define DECO_VENT_POISON 24u
+#define VENT_THROAT 0u
+#define VENT_RIM 1u
+// Measured from the vent's middle pixel: the throat is 3x3 px, the whole vent 5 px across.
+#define VENT_THROAT_RADIUS 1.5
+#define VENT_RADIUS 2.5
 
 uint deco_kind(uint d) { return d & 31u; }
 uint deco_variant(uint d) { return d >> 5; }
 uint make_deco(uint kind, uint variant) { return kind | (min(variant, 7u) << 5); }
 bool is_pocket_deco(uint kind) { return kind == DECO_POCKET_GAS || kind == DECO_POCKET_POISON; }
+bool is_vent_deco(uint kind) { return kind == DECO_VENT_GAS || kind == DECO_VENT_POISON; }
+// The vent's pixel [param dist] px from its middle (dist < VENT_RADIUS).
+uint make_vent(uint kind, float dist) { return make_deco(kind, dist < VENT_THROAT_RADIUS ? VENT_THROAT : VENT_RIM); }
 bool is_stain_deco(uint kind) { return kind == DECO_STAIN_GAS || kind == DECO_STAIN_POISON; }

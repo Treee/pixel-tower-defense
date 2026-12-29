@@ -20,6 +20,7 @@ const SITE_BYTES: int = 16
 ## Site kinds in the GPU record.
 const NEST: int = 0
 const DEN: int = 1
+const VENT: int = 2
 ## How far a seed may sit from its cell's middle, as a share of the cell.
 const JITTER: float = 0.4
 ## Smoothing: rounds, and the chance a region takes its neighbors' commonest biome in a round.
@@ -30,6 +31,12 @@ const FIRST_NEST_ANGLE: float = deg_to_rad(50.0)
 ## How wide the band of the first nests is (share of half the map past nest_near).
 const FIRST_BAND: float = 0.1
 const SITE_TRIES: int = 2000
+## Meadow vents: their clearing's radius (no tree crown reaches the vent), the sealed pocket round
+## each, least distance from the hollow, and how far round them the ground must be Meadow (px).
+const VENT_CLEARING: float = 10.0
+const VENT_POCKET: float = 5.0
+const VENT_FROM_HOLLOW: float = 25.0
+const VENT_MEADOW: float = 20.0
 ## Claiming: a radian off in direction weighs like this many px farther out.
 const PX_PER_RADIAN: float = 120.0
 
@@ -55,6 +62,9 @@ var side: int
 var seeds: PackedVector2Array = PackedVector2Array()
 var biomes: PackedInt32Array = PackedInt32Array()
 var sites: Array[Site] = []
+## Vents every map gets in its Meadow (user, 2026-12-28), offsets counted from the core. They
+## stand in small clearings of their own; GpuWorld places them after the map is made.
+var vents: Array[VentSpot] = []
 # Site index -> the structure slot that took it.
 var _claimed: Dictionary[int, int] = {}
 # Least distance between two sites (TerrainSettings.site_spacing).
@@ -75,6 +85,7 @@ static func generate(settings: TerrainSettings, map_seed: int, size: int, hollow
 	layout._place_regions(settings, rng)
 	layout._smooth(settings, rng)
 	layout._place_sites(settings, rng, hollow_radius)
+	layout._place_vents(settings, map_seed, hollow_radius)
 	return layout
 
 
@@ -115,12 +126,20 @@ func regions_to_bytes() -> PackedByteArray:
 	return bytes
 
 
-## The sites as the GPU buffer (SITE_BYTES each), at most [param max_sites] of them.
+## The clearings as the GPU buffer (SITE_BYTES each), at most [param max_sites] of them: the sites,
+## then the vents.
 func sites_to_bytes(max_sites: int) -> PackedByteArray:
-	var count: int = mini(sites.size(), max_sites)
+	var count: int = mini(sites.size() + vents.size(), max_sites)
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(count * SITE_BYTES)
 	for i: int in count:
+		if i >= sites.size():
+			var at: Vector2 = center + Vector2(vents[i - sites.size()].offset)
+			bytes.encode_float(i * SITE_BYTES, at.x)
+			bytes.encode_float(i * SITE_BYTES + 4, at.y)
+			bytes.encode_float(i * SITE_BYTES + 8, VENT_CLEARING)
+			bytes.encode_u32(i * SITE_BYTES + 12, VENT)
+			continue
 		bytes.encode_float(i * SITE_BYTES, sites[i].position.x)
 		bytes.encode_float(i * SITE_BYTES + 4, sites[i].position.y)
 		bytes.encode_float(i * SITE_BYTES + 8, sites[i].radius)
@@ -248,6 +267,40 @@ func _scatter(count: int, near: float, far: float, nest: bool, radius: float, rn
 			continue
 		sites.append(Site.new(at, radius, nest))
 		placed += 1
+
+
+# The Meadow's own vents, on different sides of the core, poison and explosive in turn. Their own
+# dice, so the nests and dens of a seed stay where they were.
+func _place_vents(settings: TerrainSettings, map_seed: int, hollow_radius: float) -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([map_seed, "vents"])
+	var near: float = hollow_radius + VENT_FROM_HOLLOW
+	var far: float = maxf(settings.meadow_share * map_size * 0.5, near)
+	for attempt: int in SITE_TRIES:
+		if vents.size() >= settings.meadow_vents:
+			return
+		var angle: float = rng.randf_range(-PI, PI)
+		var offset: Vector2i = Vector2i((Vector2.from_angle(angle) * rng.randf_range(near, far)).round())
+		var at: Vector2 = center + Vector2(offset)
+		if not _fits(at, VENT_CLEARING) or not _meadow_around(at):
+			continue
+		var apart: bool = true
+		for other: VentSpot in vents:
+			apart = apart and absf(angle_difference(angle, Vector2(other.offset).angle())) >= PI / settings.meadow_vents
+		if not apart:
+			continue
+		var spot: VentSpot = VentSpot.new()
+		spot.offset = offset
+		spot.gas = VentSpot.Gas.POISON if vents.size() % 2 == 0 else VentSpot.Gas.EXPLOSIVE
+		spot.pocket_radius = VENT_POCKET
+		vents.append(spot)
+
+
+func _meadow_around(at: Vector2) -> bool:
+	for step: Vector2 in [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		if biome_at(at + step * VENT_MEADOW) != BiomeCatalog.MEADOW:
+			return false
+	return true
 
 
 func _fits(at: Vector2, radius: float) -> bool:

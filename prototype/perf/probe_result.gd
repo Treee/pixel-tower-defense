@@ -9,10 +9,11 @@ extends RefCounted
 const VIS_SEEN: int = 1
 const VIS_EXPLORED: int = 2
 ## Result layout, in 4-byte words (probe.glsl).
-const WORDS: int = 26
+const WORDS: int = 28
 const HOVERED_AT: int = 3
 const FOLLOWED_AT: int = 13
 const STACK_AT: int = 23
+const TOO_HIGH_AT: int = 27
 
 
 ## One enemy as the agents buffer holds it.
@@ -54,6 +55,8 @@ var life: int = 0
 ## Stone's hardness (PixelMaterial.HARD_*); HARD_STONE for anything else.
 var hardness: int = PixelMaterial.HARD_STONE
 var visibility: int = 0
+## Marked rock in range of a turret, but on ground too high for every turret in range to dig.
+var too_high: bool = false
 ## The nearest visible enemy to the point, or null.
 var hovered: Enemy
 ## The nearest visible horde stack to the point, or null.
@@ -79,6 +82,7 @@ static func decode(data: PackedByteArray, probe_at: Vector2) -> ProbeResult:
 	result.hovered = _enemy(data, HOVERED_AT)
 	result.followed = _enemy(data, FOLLOWED_AT)
 	result.stack = _stack(data)
+	result.too_high = data.decode_u32(TOO_HIGH_AT * 4) != 0
 	return result
 
 

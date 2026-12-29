@@ -9,6 +9,7 @@ The world probe's result (ground and enemies under the cursor) and the words sho
 - `test_a_pile_under_the_cursor_reads_its_units() -> void`
 - `test_ground_out_of_sight_and_unexplored() -> void`
 - `test_rock_names_its_hardness_and_hit_points() -> void`
+- `test_marked_rock_above_every_turret_says_so() -> void`
 - `test_a_hovered_enemy_decodes_with_its_variant_slot() -> void`
 - `test_statuses_decode_for_hovered_and_followed_enemies() -> void`
 - `test_enemy_text_names_its_statuses() -> void`

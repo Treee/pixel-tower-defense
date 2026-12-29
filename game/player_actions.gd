@@ -20,6 +20,9 @@ signal stone_marked(cells: Rect2i, on: bool)
 ## Share of a building's placement cost given back when it is sold.
 @export_range(0.0, 1.0) var sell_refund: float = 1.0
 
+## How far from a vent's middle, in px on each axis, an extractor still snaps onto it (see snap).
+const VENT_SNAP: int = 4
+
 var _run_state: RunState
 var _buildings: Buildings
 var _world_size: int = 0
@@ -34,24 +37,25 @@ func setup(run_state: RunState, buildings: Buildings, world_size: int) -> void:
 	_world_size = world_size
 
 
-## Takes the latest fog picture (see [signal GpuWorld.visibility_read]): until the first
-## masks arrive, building needs sight, and walls always do.
+## Takes the latest fog picture (see [signal GpuWorld.visibility_read]): buildings and walls may
+## only go where it shows the ground in sight.
 func set_visibility(data: PackedByteArray) -> void:
 	_visibility = data
 
 
 ## Hands down the world masks (main keeps them current from GpuWorld.masks_read): buildings
-## may go into fog but not onto rock.
+## may not stand on rock.
 func set_masks(masks: WorldMasks) -> void:
 	_masks = masks
 
 
 # --- Placement rules ---------------------------------------------------------------------
 
-## Whether a building may stand at [param at] (a cell center): spacing, core clearance and
-## open ground. Costs and unlocks are checked by build.
-func can_place(at: Vector2) -> bool:
-	return _buildings.layout.can_place(at) and open_ground(at)
+## Whether a building may stand at [param at] (a cell center): spacing, core clearance,
+## open ground and sight (user, 2026-12-28: build anywhere you can see). Costs and unlocks are checked by build.
+## An extractor ([param kind]) goes on a vent and nowhere else, every other kind anywhere but there.
+func can_place(at: Vector2, kind: int = -1) -> bool:
+	return _buildings.layout.can_place(at) and open_ground(at, kind) and is_visible(at)
 
 
 ## Whether the buildings in [param slots] may all move by [param offset].
@@ -59,14 +63,15 @@ func can_move(slots: Array[int], offset: Vector2) -> bool:
 	if slots.is_empty() or not _buildings.layout.can_move(slots, offset):
 		return false
 	for slot: int in slots:
-		if not open_ground(_buildings.layout.position_of(slot) + offset):
+		var to: Vector2 = _buildings.layout.position_of(slot) + offset
+		if not open_ground(to, _buildings.layout.kind_of(slot)) or not is_visible(to):
 			return false
 	return true
 
 
-## Why a building can't go at [param at] ("" when it can), ignoring the buildings in
+## Why a building (of [param kind]) can't go at [param at] ("" when it can), ignoring the buildings in
 ## [param ignore] (the ones being moved). Agrees with can_place and can_move.
-func refusal(at: Vector2, ignore: Array[int] = []) -> String:
+func refusal(at: Vector2, ignore: Array[int] = [], kind: int = -1) -> String:
 	var layout: BuildingLayout = _buildings.layout
 	if ignore.is_empty() and layout.is_full():
 		return "Building limit reached (%d)" % layout.max_slots
@@ -74,17 +79,42 @@ func refusal(at: Vector2, ignore: Array[int] = []) -> String:
 		return "Too close to the core"
 	if not layout.can_place(at, ignore):
 		return "Too close to another building"
+	if kind == BuildingCatalog.EXTRACTOR:
+		if not is_visible(at): # First, so fog doesn't give away where vents are.
+			return "Not in sight"
+		return "" if open_ground(at, kind) else "Only goes on a gas vent"
+	if _masks != null and _masks.is_ready() and not _masks.has(at, WorldMasks.BODY_ON_ROCK) \
+			and _masks.has(at, WorldMasks.BODY_ON_VENT):
+		return "Only an extractor goes on a vent"
 	if not open_ground(at):
 		return "Rock in the way" if _masks != null and _masks.is_ready() else "Not in sight"
+	if not is_visible(at):
+		return "Not in sight"
 	return ""
 
 
-## Open ground for a building's body: no rock under it, seen or not (sight is only needed
-## while no masks have arrived yet).
-func open_ground(at: Vector2) -> bool:
+## Open ground for a building's body: no rock or vent under it, seen or not (while no masks have
+## arrived yet, ground in sight). For an extractor ([param kind]): the middle of an open vent.
+func open_ground(at: Vector2, kind: int = -1) -> bool:
+	if kind == BuildingCatalog.EXTRACTOR:
+		return vent_gas(at) != VentSpot.NONE and not _masks.has(at, WorldMasks.BODY_ON_ROCK)
 	if _masks == null or not _masks.is_ready():
 		return is_visible(at)
-	return not _masks.has(at, WorldMasks.BODY_ON_ROCK)
+	return not _masks.has(at, WorldMasks.BLOCKS_BUILDING)
+
+
+## The gas (VentSpot.Gas) of the vent whose middle is at [param at], or VentSpot.NONE.
+func vent_gas(at: Vector2) -> int:
+	return _masks.vent_gas(at) if _masks != null else VentSpot.NONE
+
+
+## Where a [param kind] aimed at [param at] would go: an extractor snaps onto a vent in sight within
+## VENT_SNAP px, everything else stays put.
+func snap(at: Vector2, kind: int) -> Vector2:
+	if kind != BuildingCatalog.EXTRACTOR or _masks == null or not _masks.is_ready():
+		return at
+	var vent: Vector2 = _masks.vent_near(at, VENT_SNAP)
+	return vent if vent != Vector2.INF and is_visible(vent) else at
 
 
 ## True when the ground at [param at] is in sight (always true without fog data).
@@ -109,7 +139,7 @@ func refund_of(slot: int) -> int:
 ## BuildingLayout.NO_BUILDING.
 func build(at: Vector2, kind: int) -> int:
 	at = at.floor() + Vector2(0.5, 0.5)
-	if kind < 0 or kind >= BuildingCatalog.COSTS.size() or not _run_state.is_unlocked(kind) or not can_place(at):
+	if kind < 0 or kind >= BuildingCatalog.COSTS.size() or not _run_state.is_unlocked(kind) or not can_place(at, kind):
 		return BuildingLayout.NO_BUILDING
 	var cost: int = _buildings.placement_cost(kind)
 	var slot: int = _buildings.buy(at, kind)
@@ -143,9 +173,12 @@ func move(slots: Array[int], offset: Vector2) -> bool:
 	return true
 
 
-## Buys a wall pixel at [param cell] if it is in sight and the rubble is there.
+## Buys a wall pixel at [param cell] if it is in sight, not on a vent, and the rubble is there.
 func paint_wall(cell: Vector2i) -> bool:
-	if not is_visible(Vector2(cell) + Vector2(0.5, 0.5)) or not _run_state.spend(wall_cost, ResourceCatalog.RUBBLE, "Walls"):
+	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
+	if _masks != null and _masks.is_ready() and _masks.has(at, WorldMasks.VENT):
+		return false
+	if not is_visible(at) or not _run_state.spend(wall_cost, ResourceCatalog.RUBBLE, "Walls"):
 		return false
 	wall_painted.emit(cell)
 	acted.emit(&"wall", {"cell": cell})

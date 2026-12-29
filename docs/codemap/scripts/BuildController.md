@@ -26,13 +26,13 @@ Turns the player's mouse and tool input into buildings and walls. With a buildin
 
 ## Constants
 
-- `TOOL_ORDER: Array[int]`: Every tool, in key and tool-bar order (keys 1–9, 0; 0 is the refinery since 2026-12-21).
+- `TOOL_ORDER: Array[int]`: Every tool, in key and tool-bar order: keys 1–9 and 0 (the refinery) pick the first ten, the rest start on the quickbar's second row (QuickbarLayout).
 - `TOOL_ACTIONS: Array[StringName]`: The number-key actions 1-9, 0: each picks the tool in that slot of the quickbar's active row (slot_tools; by default TOOL_ORDER).
-- `LINK_NOW_COLOR: Color = Color(0.55, 1.0, 0.6, 0.85)`: Ghost link lines: to a built relay (connects at once), to a blueprint transmitter (connects once that is built), none in reach (dashed toward the nearest), and the unconnected buildings a ghost transmitter would pick up.
+- `LINK_NOW_COLOR: Color = Color(0.55, 1.0, 0.6, 0.85)`: Ghost link lines: to a built relay (speeds up building at once), to a blueprint transmitter (once that is built), and to the buildings only a ghost transmitter would speed up.
 - `MIN_FILL_DRAG: float = 2.0`: Drags shorter than this (world pixels) from open ground count as a click (deselect), not a fill.
 - `DEN_WAKE_COLOR: Color = Color(0.95, 0.7, 1.0, 0.5)`: A sleeping den's wake circle near a ghost (violet, like the den's twinkle), and the same circle when a ghost stands inside it (placing there wakes the den).
 
-Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SELECT_COLOR: Color = Color(1.0, 1.0, 1.0, 0.9)`, `INVALID_COLOR: Color = Color(1.0, 0.25, 0.2)`, `LINK_LATER_COLOR: Color = Color(0.55, 1.0, 0.6, 0.6)`, `NO_LINK_COLOR: Color = Color(1.0, 0.3, 0.25, 0.7)`, `PICKUP_COLOR: Color = Color(0.7, 0.9, 1.0, 0.6)`, `DEN_WAKES_COLOR: Color = Color(1.0, 0.3, 0.25, 0.85)`, `MARK_COLOR: Color = Color(1.0, 0.62, 0.2)`, `UNMARK_COLOR: Color = Color(0.8, 0.85, 0.9)`
+Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SELECT_COLOR: Color = Color(1.0, 1.0, 1.0, 0.9)`, `INVALID_COLOR: Color = Color(1.0, 0.25, 0.2)`, `LINK_LATER_COLOR: Color = Color(0.55, 1.0, 0.6, 0.6)`, `PICKUP_COLOR: Color = Color(0.7, 0.9, 1.0, 0.6)`, `DEN_WAKES_COLOR: Color = Color(1.0, 0.3, 0.25, 0.85)`, `MARK_COLOR: Color = Color(1.0, 0.62, 0.2)`, `UNMARK_COLOR: Color = Color(0.8, 0.85, 0.9)`
 
 ## Enums
 
@@ -55,12 +55,12 @@ Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SE
 - `start_relocate() -> void`: Picks the selection up to relocate it: it follows the mouse (centered on it) until a click puts it down where the move rules allow; Esc or right click cancels.
 - `is_relocating() -> bool`
 - `debug_place(kind: int, cells: PackedVector2Array) -> PackedVector2Array`: Playtest helper (MCP): buys a `kind` blueprint at each cell with the real placement rules and costs in one call (PlayerActions.build). Keeps the current tool. Returns the cells it refused.
-- `refusal(at: Vector2, ignore: Array[int] = []) -> String`: Why a building can't go at *at* ("" when it can), ignoring the buildings in *ignore* (the ones being moved): see PlayerActions.refusal.
-- `placement_preview() -> Dictionary`: What placing or relocating would do right now, for the cursor tooltip, or {} when nothing is being placed. Placing: kind, count (ghosts), placeable (how many would be bought, in order, until the rubble runs out), cost (their rubble), budget (rubble held), price (rubble for the next one), power (build power the network delivers afterwards), reasons (why the others are refused, with counts). Relocating: move true, count, kind (-1 when mixed), valid, reasons. Moves are free.
+- `refusal(at: Vector2, ignore: Array[int] = [], kind: int = -1) -> String`: Why a building can't go at *at* ("" when it can), ignoring the buildings in *ignore* (the ones being moved): see PlayerActions.refusal.
+- `placement_preview() -> Dictionary`: What placing or relocating would do right now, for the cursor tooltip, or {} when nothing is being placed. Placing: kind, count (ghosts), placeable (how many would be bought, in order, until the rubble runs out), vent_gas (an extractor: the gas under it, or VentSpot.NONE) with rubble_rate (what it would make a second), cost (their rubble), budget (rubble held), price (rubble for the next one), power (build power the network delivers afterwards), reasons (why the others are refused, with counts). Relocating: move true, count, kind (-1 when mixed), valid, reasons. Moves are free.
 
 ## Private methods
 
-`_input`, `_unhandled_input`, `_process`, `_draw`, `_draw_placements`, `_draw_aura`, `_draw_pickups`, `_plan_links`, `_draw_selection`, `_draw_den_circles`, `_draw_ghost`, `_draw_outline`, `_begin_drag`, `_end_drag`, `_begin_mark`, `_begin_fill`, `_place_fill`, `_placeable`, `_fill_cells`, `_update_preview`, `_move_offset`, `_set_selection`, `_move_preview`, `_wakes_den`, `_reason_lines`, `_update_hover`, `_can_move`, `_mouse_world`, `_mouse_cell_center`
+`_input`, `_unhandled_input`, `_process`, `_draw`, `_draw_placements`, `_draw_aura`, `_draw_pickups`, `_plan_links`, `_draw_selection`, `_draw_den_circles`, `_draw_ghost`, `_draw_outline`, `_begin_drag`, `_end_drag`, `_begin_mark`, `_begin_fill`, `_place_fill`, `_placeable`, `_fill_cells`, `_update_preview`, `_move_offset`, `_set_selection`, `_move_preview`, `_wakes_den`, `_reason_lines`, `_update_hover`, `_can_move`, `_mouse_world`, `_mouse_cell_center`, `_ghost_cell`
 
 ## In scenes and resources
 
@@ -68,7 +68,7 @@ Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SE
 
 ## Uses
 
-[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [ElementCatalog](ElementCatalog.md), [FrameCosts](FrameCosts.md), [Network](Network.md), [PlayerActions](PlayerActions.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md)
+[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [ElementCatalog](ElementCatalog.md), [FrameCosts](FrameCosts.md), [Network](Network.md), [PlayerActions](PlayerActions.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [VentSpot](VentSpot.md)
 
 ## Used by
 

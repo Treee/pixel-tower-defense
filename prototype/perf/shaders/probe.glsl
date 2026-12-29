@@ -5,8 +5,10 @@
 // visible enemy (not a nest or den) within reach of the probe point; stage 1 (one thread)
 // copies the world cell there, its visibility bits, that enemy's record and the followed
 // enemy's record into the result words the CPU reads back, then resets the search. Stage 1
-// also finds the nearest visible pixel horde stack within reach.
+// also finds the nearest visible pixel horde stack within reach. Stage 2 runs first, over every
+// turret slot: when the cell is marked rock, can the turrets in range dig that high (dig_ceiling)?
 #include "common.glslinc"
+#include "turret_common.glslinc"
 
 layout(local_size_x = 256) in;
 
@@ -27,7 +29,8 @@ layout(set = 0, binding = 2, r32ui) uniform restrict readonly uimage2D vis;
 // all ones = none), 1 world cell, 2 visibility bits, 3 hovered index + 1, 4-11 its record,
 // 12 its status bits (bit k = status k active), 13 followed index + 1, 14-21 its record, 22 its
 // status bits, 23 the nearest horde stack's cell (0 = none), 24 its pixel (x | y << 16), 25 the
-// status bits of its ground.
+// status bits of its ground, 26 stage 2's scratch (DIG_* bits), 27 1 = marked rock in range of a
+// turret but too high for every one of them.
 layout(set = 0, binding = 3, std430) restrict buffer Probe {
 	uint words[];
 };
@@ -49,6 +52,11 @@ layout(set = 0, binding = 6, std430) restrict readonly buffer HordeCells { uint 
 layout(set = 0, binding = 7, std430) restrict readonly buffer HordeStatus { uint horde_status[]; };
 const uint PROBE_HORDE_STATUS_WORDS = 2u;
 
+layout(set = 0, binding = 8, std430) restrict readonly buffer Turrets { Turret turrets[]; };
+layout(set = 0, binding = 9, rg32f) uniform restrict readonly image2D height;
+const uint DIG_REACHED = 1u; // A turret in range can dig the cell.
+const uint DIG_TOO_HIGH = 2u; // A turret in range stands too low for it.
+
 layout(push_constant, std430) uniform Params {
 	ivec2 size;
 	vec2 at; // The probe point in world pixels.
@@ -58,8 +66,8 @@ layout(push_constant, std430) uniform Params {
 	uint stage;
 	int follow; // The followed agent's index, or -1.
 	uint horde; // 1 = the pixel horde is on (its buffers are world sized).
-	uint pad1;
-	uint pad2;
+	uint turret_count; // Turret slots in use.
+	float range_scale[5]; // Range upgrades per turret kind.
 } p;
 
 const uint NONE = 0xFFFFFFFFu;
@@ -122,8 +130,30 @@ void find_stack(uint r) {
 	}
 }
 
+// Stage 2 for turret slot [param i].
+void check_dig(uint i) {
+	ivec2 cell = ivec2(floor(p.at));
+	if (i >= p.turret_count || any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, p.size))) {
+		return;
+	}
+	uint c = imageLoad(world, cell).r;
+	if (!is_marked(c) || !is_wearable(mat_of(c))) {
+		return;
+	}
+	Turret t = turrets[i];
+	if (t.kind >= T_UTILITY || is_wrecked(t) || distance(t.pos, vec2(cell) + 0.5) > t.range * p.range_scale[t.kind]) {
+		return;
+	}
+	float own_h = imageLoad(height, clamp(ivec2(t.pos), ivec2(0), p.size - 1)).r;
+	atomicOr(words[26], imageLoad(height, cell).r <= dig_ceiling(own_h) ? DIG_REACHED : DIG_TOO_HIGH);
+}
+
 void main() {
 	uint i = gl_GlobalInvocationID.x;
+	if (p.stage == 2u) {
+		check_dig(i);
+		return;
+	}
 	if (p.stage == 0u) {
 		if (i < p.structures || i >= p.agent_count) {
 			return;
@@ -156,6 +186,8 @@ void main() {
 		copy_agent(key & 0xFFFFu, 4u);
 	}
 	find_stack(4u);
+	words[27] = words[26] == DIG_TOO_HIGH ? 1u : 0u;
+	words[26] = 0u; // Ready for the next probe.
 	bool follows = p.follow >= 0 && uint(p.follow) < p.agent_count;
 	words[13] = follows ? uint(p.follow) + 1u : 0u;
 	if (follows) {

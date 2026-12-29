@@ -136,17 +136,25 @@ func test_an_empty_gun_is_reported_only_after_a_grace() -> void:
 	assert_eq(_buildings.problem_of(slot), -1, "it may refill in a moment")
 	_buildings._clock += Buildings.AMMO_ALERT_SECONDS
 	assert_eq(_buildings.problem_of(slot), Buildings.Problem.NO_AMMO)
-	_buildings._ammo[slot] = 10.0
+	var levels: PackedVector4Array = PackedVector4Array()
+	levels.resize(slot + 1)
+	levels[slot] = Vector4(10.0, 0.0, 0.0, 0.0)
+	_buildings.set_ammo_levels(levels)
 	_buildings._process(0.1)
 	assert_eq(_buildings.problem_of(slot), -1, "not once it holds shots again")
 
 
-func test_a_building_out_of_reach_is_disconnected() -> void:
+func test_a_building_out_of_every_transmitters_reach_is_no_trouble() -> void:
 	var slot: int = _buildings.buy(Vector2(64, 64) + Vector2(200, 0), BuildingCatalog.GUN)
-	assert_eq(_buildings.problem_of(slot), Buildings.Problem.DISCONNECTED)
-	var problems: Array[Dictionary] = _buildings.problems()
-	assert_eq(problems.size(), 1)
-	assert_eq(problems[0]["slot"], slot)
+	assert_eq(_buildings.problem_of(slot), -1)
+	assert_eq(_buildings.problems().size(), 0)
+
+
+func test_every_problem_has_a_name_picture_and_urgency() -> void:
+	for problem: int in Buildings.Problem.values():
+		assert_lt(problem, Buildings.PROBLEM_NAMES.size())
+		assert_true(AlertBoard.PROBLEM_SYMBOLS[problem] in UiIcons.SYMBOL_ROWS, "a picture for problem %d" % problem)
+		assert_lt(problem, AlertBoard.PROBLEM_SEVERITY.size())
 
 
 func test_an_unpaid_ruin_is_the_most_urgent() -> void:

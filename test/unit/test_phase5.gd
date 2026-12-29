@@ -30,13 +30,11 @@ func _key(action: StringName) -> InputEventAction:
 
 # --- Quickbar layout ---
 
-func test_default_layout_row_one_has_every_tool() -> void:
+func test_default_layout_has_every_tool_in_order() -> void:
 	var layout: QuickbarLayout = QuickbarLayout.new()
-	var count: int = BuildController.TOOL_ORDER.size()
-	assert_eq(layout.active_tools().slice(0, count), BuildController.TOOL_ORDER)
-	for index: int in range(count, QuickbarLayout.ROW_SIZE):
-		assert_eq(layout.tool_at(0, index), QuickbarLayout.EMPTY, "slots past the tools start empty")
-	assert_eq(layout.tool_at(1, 3), QuickbarLayout.EMPTY)
+	for index: int in QuickbarLayout.ROWS * QuickbarLayout.ROW_SIZE:
+		var expected: int = BuildController.TOOL_ORDER[index] if index < BuildController.TOOL_ORDER.size() else QuickbarLayout.EMPTY
+		assert_eq(layout.tool_at(floori(index / float(QuickbarLayout.ROW_SIZE)), index % QuickbarLayout.ROW_SIZE), expected, "slot %d" % index)
 
 
 func test_swap_and_rows() -> void:
@@ -83,12 +81,34 @@ func test_quickbar_drop_swap_clear_and_rows() -> void:
 	assert_signal_emitted(bar, "layout_changed")
 
 
+func test_every_tool_can_be_put_on_the_quickbar() -> void:
+	var catalog: BuildCatalog = add_child_autofree(preload("res://game/ui/build_catalog.tscn").instantiate())
+	var bar: Quickbar = add_child_autofree(preload("res://game/ui/hud/quickbar.tscn").instantiate())
+	watch_signals(bar)
+	for kind: int in BuildingCatalog.NAMES.size():
+		assert_has(UiContent.tool_ids(), kind, "%s is in the build catalog" % BuildingCatalog.NAMES[kind])
+	for tool_id: int in UiContent.tool_ids():
+		var label: String = UiContent.tool_name(tool_id)
+		var slot: QuickbarSlot = bar.slot_at(1, 3)
+		assert_true(catalog._tiles.has(tool_id), label + " has a catalog tile to drag")
+		# What BuildCatalog._drag_tile hands over (Godot only allows its preview in a real drag).
+		var data: Dictionary = {QuickbarSlot.DRAG_KEY: tool_id}
+		assert_true(slot._can_drop_data(Vector2.ZERO, data), label + " can be dropped")
+		slot._drop_data(Vector2.ZERO, data)
+		assert_eq(slot.tool_id, tool_id, label + " sits in the slot")
+		var loaded: QuickbarLayout = QuickbarLayout.new()
+		loaded.from_names(bar.names())
+		assert_eq(loaded.tool_at(1, 3), tool_id, label + " is still there after saving and loading")
+		slot.pressed.emit()
+		assert_signal_emitted_with_parameters(bar, "tool_selected", [tool_id])
+
+
 func test_slot_drag_data() -> void:
 	var bar: Quickbar = add_child_autofree(preload("res://game/ui/hud/quickbar.tscn").instantiate())
 	var slot: QuickbarSlot = bar.slot_at(0, 1)
 	assert_true(slot._can_drop_data(Vector2.ZERO, {QuickbarSlot.DRAG_KEY: BuildingCatalog.GUN}))
 	assert_false(slot._can_drop_data(Vector2.ZERO, "text"))
-	assert_null(bar.slot_at(1, 0)._get_drag_data(Vector2.ZERO), "an empty slot drags nothing")
+	assert_null(bar.slot_at(1, 5)._get_drag_data(Vector2.ZERO), "an empty slot drags nothing")
 
 
 # --- Keys and pipette ---
@@ -161,12 +181,12 @@ func test_network_stats_and_rows() -> void:
 	_built(BuildingCatalog.GUN)
 	_buildings.buy(AT + Vector2(10, 0), BuildingCatalog.GUN)
 	for i: int in 3:
-		_buildings._process(0.1) # The built gun refills, the blueprint is built: both draw power.
+		_buildings._process(0.1) # The built gun refills from the pool, the core helps build the blueprint.
 	var stats: Dictionary = _buildings.network_stats()
 	assert_eq(stats["built"][BuildingCatalog.GUN], 1)
 	assert_eq(stats["blueprints"], 1)
 	var busiest: Array = stats["busiest"]
-	assert_eq(busiest.size(), 2, "power flows out to both guns from the core")
+	assert_eq(busiest.size(), 1, "the core works on the blueprint")
 	assert_true(busiest[0]["from"] == "Core" or busiest[0]["to"] == "Core")
 	var rows: Array[PackedStringArray] = StatisticsText.network_rows(stats)
 	assert_eq(rows[0], PackedStringArray(["Riveter", "1"]))

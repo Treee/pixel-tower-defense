@@ -352,11 +352,14 @@ bool solid_rock_at(vec2 q) {
 // pocket and its hint never spill into the next cell (a pixel only looks at its own cell).
 // A rock pocket is a cavity of radius r inside a POCKET_SHELL px shell of solid rock (both forced
 // to stone), stained over the whole patch; a floor pocket is the open floor within r, with a
-// faint stain POCKET_STAIN px further out.
+// stain POCKET_STAIN px further out. In the middle of each is a vent
+// (deco.glslinc): it leaks from a floor pocket, and from a rock pocket once that is dug open.
+// No tree stands within VENT_CLEAR px of a floor vent, so its crown never hides it.
 const float POCKET_CELL = 56.0;
 const float POCKET_MARGIN = 15.0;
 const float POCKET_SHELL = 3.0;
 const float POCKET_STAIN = 3.0;
+const float VENT_CLEAR = 10.0; // VENT_RADIUS + the widest crown (canopy.glsl), rounded up.
 const uint POCKET_NONE = 0u;
 const uint POCKET_ROCK = 1u;
 const uint POCKET_FLOOR = 2u;
@@ -377,6 +380,7 @@ Pocket pocket_of(vec2 q) {
 	uint h = hash3(uint(cell.x), uint(cell.y), p.seed + 6100u);
 	pk.pos = (vec2(cell) + vec2(rand01(h), rand01(hash(h + 1u))) * (1.0 - 2.0 * POCKET_MARGIN / POCKET_CELL))
 		* POCKET_CELL + POCKET_MARGIN;
+	pk.pos = floor(pk.pos) + 0.5; // On a pixel's middle, so every vent has the same shape.
 	if (distance(q, pk.pos) > POCKET_MARGIN) {
 		return pk; // Too far to be part of it: skip the costly checks.
 	}
@@ -603,24 +607,23 @@ uint deco_at(ivec2 g, uint biome) {
 }
 
 // The deco of pixel [param g] (material [param m], deco so far [param deco]) near [param pk]:
-// pocket pixels (variant = how strongly the hint shows) and the stain round them. The hint is
-// patchy: a broad noise decides where it shows, a fine one thins it out.
+// the vent in its middle, its pocket pixels (variant = how strongly the hint shows) and the
+// stain round them. One whole patch with a slightly ragged edge (#42).
 uint pocket_deco(ivec2 g, Pocket pk, uint m, uint deco) {
 	float dist = distance(vec2(g) + 0.5, pk.pos);
 	uint pocket_kind = pk.explosive ? DECO_POCKET_GAS : DECO_POCKET_POISON;
 	uint stain_kind = pk.explosive ? DECO_STAIN_GAS : DECO_STAIN_POISON;
-	float spots = patchy(vec2(g), 5.0, p.seed + 6200u);
-	float grain = rand01(hash3(uint(g.x), uint(g.y), p.seed + 6300u));
+	float edge = dist + (value_noise(vec2(g), 3.0) - 0.5) * 2.5;
+	uint v = 5u + (hash3(uint(g.x), uint(g.y), p.seed + 6300u) & 1u);
 	bool floor_px = m == M_EMPTY || m == M_GRASS || m == M_BRUSH || m == M_SNOW || m == M_MUD;
 	if (pk.place == POCKET_ROCK) {
-		float reach = pk.radius + POCKET_SHELL;
-		// Fades out toward the patch's edge.
-		float strength = clamp(spots * 1.3 - dist / (reach + POCKET_STAIN) * 0.7, 0.0, 1.0);
-		uint v = grain < 0.75 ? uint(strength * 7.0) : 0u;
+		if (dist < VENT_RADIUS && m == M_STONE) {
+			return make_vent(pk.explosive ? DECO_VENT_GAS : DECO_VENT_POISON, dist);
+		}
 		if (dist < pk.radius && m == M_STONE) {
 			return make_deco(pocket_kind, v);
 		}
-		if (dist < reach + POCKET_STAIN && (m == M_STONE || floor_px) && v > 0u) {
+		if (edge < pk.radius + POCKET_SHELL && (m == M_STONE || floor_px)) {
 			return make_deco(stain_kind, v);
 		}
 		return deco;
@@ -628,13 +631,14 @@ uint pocket_deco(ivec2 g, Pocket pk, uint m, uint deco) {
 	if (!floor_px) {
 		return deco;
 	}
-	float strength = clamp(spots * 1.4 - dist / (pk.radius + POCKET_STAIN) * 0.6, 0.0, 1.0);
-	uint v = grain < 0.7 ? uint(strength * 7.0) : 0u;
+	if (dist < VENT_RADIUS) {
+		return make_vent(pk.explosive ? DECO_VENT_GAS : DECO_VENT_POISON, dist);
+	}
 	if (dist < pk.radius) {
 		return make_deco(pocket_kind, v);
 	}
-	if (dist < pk.radius + POCKET_STAIN && v > 1u) {
-		return make_deco(stain_kind, v - 1u);
+	if (edge < pk.radius + POCKET_STAIN) {
+		return make_deco(stain_kind, v - 2u);
 	}
 	return deco;
 }
@@ -765,6 +769,12 @@ void main() {
 		pocket = pocket_of(q);
 		if (pocket.place == POCKET_ROCK && distance(q + 0.5, pocket.pos) < pocket.radius + POCKET_SHELL) {
 			m = M_STONE;
+		}
+		if (pocket.place == POCKET_FLOOR) {
+			float to_vent = distance(q + 0.5, pocket.pos);
+			if (to_vent < VENT_RADIUS || (to_vent < VENT_CLEAR && m == M_WOOD)) {
+				m = M_EMPTY;
+			}
 		}
 	}
 

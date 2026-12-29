@@ -26,6 +26,7 @@ Also: `HORDE_SPOT: Vector2 = Vector2(64, 0)`, `TURRET_NAMES: Dictionary[int, Str
 - `test_a_waves_swarm_pours_out_of_its_nest_as_horde() -> void`
 - `test_horde_swarm_counts_as_alive_for_the_waves() -> void`
 - `test_a_dens_swarm_pours_out_round_it_as_horde() -> void`
+- `test_more_riveters_kill_more_of_a_pack() -> void`
 
 ## Private methods
 

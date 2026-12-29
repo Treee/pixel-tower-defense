@@ -41,4 +41,4 @@ Also: `TOOL_COLORS: Dictionary[int, Color]`, `MISSING_COLOR: Color = Color(0.65,
 
 ## Tested by
 
-[test_ui_foundation](test_ui_foundation.md)
+[test_alerts](test_alerts.md), [test_ui_foundation](test_ui_foundation.md)

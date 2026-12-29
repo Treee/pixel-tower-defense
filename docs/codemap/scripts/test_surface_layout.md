@@ -21,6 +21,7 @@ The surface world's plan (SurfaceLayout, user 2026-12-21): biome regions by dist
 - `test_dens_lie_farther_out_than_the_near_band() -> void`
 - `test_sites_are_claimed_once_by_kind_nearest_first() -> void`
 - `test_a_nest_claims_a_near_site_in_its_direction() -> void`
+- `test_every_map_has_two_vents_in_its_meadow() -> void`
 
 ## Private methods
 
@@ -28,4 +29,4 @@ The surface world's plan (SurfaceLayout, user 2026-12-21): biome regions by dist
 
 ## Uses
 
-[BiomeCatalog](BiomeCatalog.md), [SurfaceLayout](SurfaceLayout.md), [TerrainSettings](TerrainSettings.md)
+[BiomeCatalog](BiomeCatalog.md), [SurfaceLayout](SurfaceLayout.md), [TerrainSettings](TerrainSettings.md), [VentSpot](VentSpot.md)

@@ -50,7 +50,7 @@ static func tool_category(tool_id: int) -> String:
 	match tool_id:
 		BuildingCatalog.TRANSMITTER:
 			return "Network"
-		BuildingCatalog.GENERATOR:
+		BuildingCatalog.GENERATOR, BuildingCatalog.EXTRACTOR:
 			return "Economy"
 	return "Tools"
 

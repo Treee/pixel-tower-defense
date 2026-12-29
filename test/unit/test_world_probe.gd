@@ -64,6 +64,15 @@ func test_rock_names_its_hardness_and_hit_points() -> void:
 	assert_eq(WorldText.ground(ore)["lines"], PackedStringArray(["8 HP a pixel"]))
 
 
+func test_marked_rock_above_every_turret_says_so() -> void:
+	var bytes: PackedByteArray = _probe_bytes(PixelMaterial.STONE, ProbeResult.VIS_SEEN, -1, 0.0, 0)
+	assert_eq(WorldText.ground(ProbeResult.decode(bytes, Vector2.ZERO))["status"], "", "in reach, or not marked")
+	bytes.encode_u32(ProbeResult.TOO_HIGH_AT * 4, 1)
+	var text: Dictionary = WorldText.ground(ProbeResult.decode(bytes, Vector2.ZERO))
+	assert_eq(text["status"], "Too high for the turrets in range")
+	assert_eq(text["severity"], BuildingInfo.Severity.WARNING)
+
+
 func test_a_hovered_enemy_decodes_with_its_variant_slot() -> void:
 	var result: ProbeResult = ProbeResult.decode(_probe_bytes(0, ProbeResult.VIS_SEEN, 1234, 5.5, 99), Vector2.ZERO)
 	assert_not_null(result.hovered)

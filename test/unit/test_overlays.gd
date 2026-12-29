@@ -129,6 +129,15 @@ func test_power_coverage_marks_what_relays_reach() -> void:
 	assert_eq(grid[9 * 10 + 9], PowerLayer.Cover.NONE, "far corner out of reach")
 
 
+func test_build_speed_adds_up_where_transmitters_overlap() -> void:
+	var relays: Array[Vector3] = [Vector3(8, 8, 10.0), Vector3(16, 8, 10.0)]
+	var rates: PackedFloat32Array = PowerLayer.rate_grid(relays, 8.0, 10, 4.0)
+	assert_eq(rates[1 * 10 + 0], 10.0, "one reaches it")
+	assert_eq(rates[1 * 10 + 2], 20.0, "both reach it")
+	assert_eq(rates[9 * 10 + 9], 0.0)
+	assert_eq(PowerLayer.cover_text(PowerLayer.Cover.POWERED, 25.0), "Build speed: 25/s")
+
+
 func test_power_coverage_powered_wins_over_dark_and_planned() -> void:
 	var relays: Array[Vector3] = [
 		Vector3(8, 8, PowerLayer.Cover.PLANNED), Vector3(8, 8, PowerLayer.Cover.POWERED),
@@ -169,10 +178,11 @@ func test_power_tooltip_names_each_cover() -> void:
 	var power: PowerLayer = PowerLayer.new(null, 8)
 	power.grid = PackedByteArray([PowerLayer.Cover.POWERED, PowerLayer.Cover.DARK,
 		PowerLayer.Cover.PLANNED, PowerLayer.Cover.NONE])
-	assert_eq(power.value_at(Vector2(1, 1)), "Power: powered")
-	assert_eq(power.value_at(Vector2(5, 1)), "Power: relay dark (EMP)")
-	assert_eq(power.value_at(Vector2(1, 5)), "Power: once blueprints are built")
-	assert_eq(power.value_at(Vector2(5, 5)), "Power: no relay reaches")
+	power.rates = PackedFloat32Array([10.0, 0.0, 0.0, 0.0])
+	assert_eq(power.value_at(Vector2(1, 1)), "Build speed: 10/s")
+	assert_eq(power.value_at(Vector2(5, 1)), "Build speed: 0/s (transmitter dark)")
+	assert_eq(power.value_at(Vector2(1, 5)), "Build speed: 0/s (faster once blueprints are built)")
+	assert_eq(power.value_at(Vector2(5, 5)), "Build speed: 0/s")
 
 
 func test_noise_tooltip_reads_the_noise_map() -> void:

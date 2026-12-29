@@ -23,7 +23,8 @@ Phase 4 of the UI: the wave carousel's tile states, the alert board, the excepti
 - `test_edge_arrows_sit_inside_the_screen_toward_the_target() -> void`
 - `test_a_healthy_built_gun_has_no_problem() -> void`
 - `test_an_empty_gun_is_reported_only_after_a_grace() -> void`
-- `test_a_building_out_of_reach_is_disconnected() -> void`
+- `test_a_building_out_of_every_transmitters_reach_is_no_trouble() -> void`
+- `test_every_problem_has_a_name_picture_and_urgency() -> void`
 - `test_an_unpaid_ruin_is_the_most_urgent() -> void`
 
 ## Private methods
@@ -32,4 +33,4 @@ Phase 4 of the UI: the wave carousel's tile states, the alert board, the excepti
 
 ## Uses
 
-[AlertBoard](AlertBoard.md), [BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [EnemyCatalog](EnemyCatalog.md), [EnemyVariant](EnemyVariant.md), [ExceptionOverlay](ExceptionOverlay.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md), [WaveTile](WaveTile.md)
+[AlertBoard](AlertBoard.md), [BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [EnemyCatalog](EnemyCatalog.md), [EnemyVariant](EnemyVariant.md), [ExceptionOverlay](ExceptionOverlay.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [UiIcons](UiIcons.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md), [WaveTile](WaveTile.md)

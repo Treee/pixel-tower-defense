@@ -11,15 +11,15 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [ActivityMap](scripts/ActivityMap.md) | RefCounted | 3 | Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. |
 | [BuildController](scripts/BuildController.md) | Node2D | 7 | Turns the player's mouse and tool input into buildings and walls. |
 | [BuildingInfo](scripts/BuildingInfo.md) | RefCounted | 9 | A snapshot of one building (or the core) for the UI: what it is, what state it is in and the capabilities it has, as plain fields. |
-| [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 12 | The player's buildings as numbered slots: position, kind and build progress per slot. |
-| [Buildings](scripts/Buildings.md) | Node2D | 12 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
+| [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 13 | The player's buildings as numbered slots: position, kind and build progress per slot. |
+| [Buildings](scripts/Buildings.md) | Node2D | 13 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
 | [CaveLayout](scripts/CaveLayout.md) | StructureSites | 1 | The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [DayCycle](scripts/DayCycle.md) | Node | 1 | Time of day and the light it gives. |
-| [DenDirector](scripts/DenDirector.md) | Node | 2 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
-| [Main](scripts/Main.md) | Node2D | 1 | The playable slice. |
-| [MapSetup](scripts/MapSetup.md) | RefCounted | 1 | The map the next run starts on, picked in the debug map builder. |
+| [DenDirector](scripts/DenDirector.md) | Node | 3 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
+| [Main](scripts/Main.md) | Node2D | 2 | The playable slice. |
+| [MapSetup](scripts/MapSetup.md) | RefCounted | 2 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
-| [Network](scripts/Network.md) | RefCounted | 5 | The power field (DESIGN.md "Power grid", user, 2026-12-23… |
+| [Network](scripts/Network.md) | RefCounted | 5 | Who speeds up work where (DESIGN.md "Remote build power", user, 2026-12-28)… |
 | [NoiseMap](scripts/NoiseMap.md) | RefCounted | 4 | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player does makes noise (breaking rock and mining loud, shots quiet, construction). |
 | [PlayerActions](scripts/PlayerActions.md) | Node | 3 | Everything a player can change in a run, with the player's rules: build, sell, move, walls, stone marks, upgrades, overdrive and supply order. |
 | [ResourceFlow](scripts/ResourceFlow.md) | RefCounted | 1 | Measures how fast each resource comes in and goes out, per source (RunState's resource_flowed… |
@@ -30,7 +30,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [WaveDirector](scripts/WaveDirector.md) | Node | 2 | Runs the wave loop: a build break, then a wave that spawns over a few seconds, and the next break once every enemy of the wave is gone. |
 | [WaveLog](scripts/WaveLog.md) | RefCounted | 6 | The per-wave tuning readout: what each wave brought and how the run did against it. |
 | [WavePlan](scripts/WavePlan.md) | RefCounted | 7 | Exactly what one wave spawns: its enemy variants (base kind, level, size, element, affixes, count) and how much tougher than at wave 1 they are. |
-| [WorldMasks](scripts/WorldMasks.md) | RefCounted | 4 | The world's masks on the CPU (user, 2026-12-16)… |
+| [WorldMasks](scripts/WorldMasks.md) | RefCounted | 5 | The world's masks on the CPU (user, 2026-12-16)… |
 
 ## game/bot/
 
@@ -44,18 +44,19 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [BiomeCatalog](scripts/BiomeCatalog.md) | RefCounted | 2 | Biomes of the surface world (user, 2026-12-21; DESIGN.md "Surface world and biomes")… |
-| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 21 | Building kinds for the playable slice. |
+| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 22 | Building kinds for the playable slice. |
 | [DecoCatalog](scripts/DecoCatalog.md) | RefCounted | 1 | Floor decoration of the surface world (phase 2; DESIGN.md "Surface world, phase 2 as built"): looks only. |
 | [ElementCatalog](scripts/ElementCatalog.md) | RefCounted | 11 | Elemental affinities an enemy variant can roll (shown by its color). |
 | [EnemyCatalog](scripts/EnemyCatalog.md) | RefCounted | 9 | Enemy kinds (base bodies) and their base numbers. |
 | [EnemyVariant](scripts/EnemyVariant.md) | RefCounted | 9 | One kind of enemy in a wave: a base body (EnemyCatalog kind) with a level, a size, an element and affixes, and how many of it come. |
 | [ProgressionSettings](scripts/ProgressionSettings.md) | Resource | 3 | Knobs for ProgressionSim, the model that paces the road to a billion kills (DESIGN.md "Progression"). |
 | [RelayLevels](scripts/RelayLevels.md) | RefCounted | 1 | Transmitter levels earned by building (DESIGN.md "Power grid", 2026-12-23)… |
-| [ResourceCatalog](scripts/ResourceCatalog.md) | RefCounted | 12 | The materials the player collects and spends, in display order. |
+| [ResourceCatalog](scripts/ResourceCatalog.md) | RefCounted | 13 | The materials the player collects and spends, in display order. |
 | [StatusCatalog](scripts/StatusCatalog.md) | RefCounted | 2 | Statuses an enemy can carry (user, 2026-12-21; build order step 2). |
-| [TerrainSettings](scripts/TerrainSettings.md) | Resource | 8 | Map generator settings: the shape of the land and how much water it holds. |
+| [TerrainSettings](scripts/TerrainSettings.md) | Resource | 9 | Map generator settings: the shape of the land and how much water it holds. |
 | [TurretLevels](scripts/TurretLevels.md) | RefCounted | 1 | Turret levels earned from XP: the damage a turret has dealt, capped at what each target had left (so overkill earns nothing). |
 | [UpgradeCatalog](scripts/UpgradeCatalog.md) | RefCounted | 7 | Global upgrades for the current run: economy tracks are bought with rubble (Core repair with essence), combat tracks and unlocks with ore (see currency). |
+| [VentSpot](scripts/VentSpot.md) | Resource | 10 | One vent at an exact place on a map (TerrainSettings.vents; DESIGN.md "Gas vents"). |
 
 ## game/overlays/
 
@@ -67,7 +68,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [MapOverlays](scripts/MapOverlays.md) | Node2D | 1 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
 | [NoiseLayer](scripts/NoiseLayer.md) | OverlayLayer | 1 | Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the land, which makes nests stream harder and wakes dens. |
 | [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 10 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
-| [PowerLayer](scripts/PowerLayer.md) | OverlayLayer | 1 | Power coverage (DESIGN.md "Overlays", "Power grid"): where the relays reach. |
+| [PowerLayer](scripts/PowerLayer.md) | OverlayLayer | 1 | Build speed (DESIGN.md "Overlays", "Remote build power"): where the relays speed up building and repair. |
 | [RoutesLayer](scripts/RoutesLayer.md) | OverlayLayer | 1 | Enemy routes (DESIGN.md "Overlays")… |
 
 ## game/tools/
@@ -81,6 +82,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [progression_sim_runner](scripts/progression_sim_runner.md) | EditorScript |  | Runs ProgressionSim on a ProgressionSettings preset and prints the road to a billion: one line per run, one per milestone. |
 | [ProgressionSim](scripts/ProgressionSim.md) | RefCounted | 2 | A pure-math model of the road to a billion kills (DESIGN.md "Progression")… |
 | [SandboxInput](scripts/SandboxInput.md) | Node | 1 | World clicks for the debug sandbox tools… |
+| [ScaleBase](scripts/ScaleBase.md) | Node2D |  | A packed base of `building_count` buildings to look at by hand (issue #13; run it with F6): the real game on a blank 2048² map, without waves. |
 | [SpawnPoints](scripts/SpawnPoints.md) | Node2D | 1 | Debug sandbox: spots on the map where the spawn controller sends its group ("Where: Spawn points" in the debug panel's Spawns tab). |
 | [unit_scale](scripts/unit_scale.md) | Node2D |  | Unit scale sheet… |
 
@@ -88,7 +90,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
-| [AlertBoard](scripts/AlertBoard.md) | RefCounted | 4 | What the alert strip shows. |
+| [AlertBoard](scripts/AlertBoard.md) | RefCounted | 5 | What the alert strip shows. |
 | [BuildCatalog](scripts/BuildCatalog.md) | Control | 1 | The centered build catalog… |
 | [DebugPanel](scripts/DebugPanel.md) | CanvasLayer | 1 | Lists the debug tools… |
 | [Hud](scripts/Hud.md) | CanvasLayer | 1 | The run's HUD. |
@@ -153,7 +155,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [DebugOverlay](scripts/DebugOverlay.md) | CanvasLayer | 2 | Shows performance numbers and controls for the perf prototype, and the max-FPS slider. |
-| [GpuWorld](scripts/GpuWorld.md) | Node | 5 | Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in compute shaders on the main RenderingDevice. |
+| [GpuWorld](scripts/GpuWorld.md) | Node | 6 | Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in compute shaders on the main RenderingDevice. |
 | [HordeLayer](scripts/HordeLayer.md) | RefCounted | 3 | The pixel horde inside GpuWorld (docs/pixel_horde_plan.md)… |
 | [perf_prototype](scripts/perf_prototype.md) | Node2D |  | Performance prototype: wires the GPU world, camera, brush painting and the stats overlay. |
 | [PixelMaterial](scripts/PixelMaterial.md) | RefCounted | 8 | Material ids of world cells. |
@@ -170,23 +172,32 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
+| [bench_bot_scenarios](scripts/bench_bot_scenarios.md) | ScenarioTest |  | Whole bot runs in stream mode (issue #8), for what one playtest can't show… |
+| [bench_noise_scenarios](scripts/bench_noise_scenarios.md) | ScenarioTest |  | What the `noise` step (Main._step_noise… |
+| [bench_overlay_scenarios](scripts/bench_overlay_scenarios.md) | ScenarioTest |  | What the map overlays cost, on the full map… |
 | [bench_scale_scenarios](scripts/bench_scale_scenarios.md) | ScenarioTest |  | Scale bench (user, 2026-12-23… |
+| [bench_surface_scenarios](scripts/bench_surface_scenarios.md) | ScenarioTest |  | What the surface world's trees and pockets cost, and what pockets do to the bot (issue #4). |
 | [ScenarioTest](scripts/ScenarioTest.md) | GutTest |  | Base for scenario tests (2026-12-16)… |
 | [test_boss_scenarios](scripts/test_boss_scenarios.md) | ScenarioTest |  | Boss ends (2026-12-23)… |
 | [test_building_scenarios](scripts/test_building_scenarios.md) | ScenarioTest |  | Building in a real game: what placing costs, what the network builds, what selling gives back, and where the player's rules refuse a spot. |
 | [test_canopy_scenarios](scripts/test_canopy_scenarios.md) | ScenarioTest |  | Tree crowns (surface world phase 4, 2026-12-22; DESIGN.md "Phase 4 as built")… |
+| [test_cave_scenarios](scripts/test_cave_scenarios.md) | ScenarioTest |  | The cave world's rock rules in play (DESIGN.md "Enemies and rock in the closed world")… |
 | [test_chip_scenarios](scripts/test_chip_scenarios.md) | ScenarioTest |  | Misses chip rock (build order step 4; DESIGN.md "Erosion kept slow")… |
 | [test_combat_scenarios](scripts/test_combat_scenarios.md) | ScenarioTest |  | Fighting in a real game: turrets get ammo through the network and kill what comes, an undefended core gets hurt, kills drop rubble. |
 | [test_dig_scenarios](scripts/test_dig_scenarios.md) | ScenarioTest |  | Turrets dig the rock the player marks, and transmitters pick up what it drops (user, 2026-12-18… |
+| [test_extractor_scenarios](scripts/test_extractor_scenarios.md) | ScenarioTest |  | Extractors on gas vents (#45; DESIGN.md "Extractor on gas vents")… |
+| [test_grove_scenarios](scripts/test_grove_scenarios.md) | ScenarioTest |  | Forest groves in a fight (issue #4)… |
 | [test_hardness_scenarios](scripts/test_hardness_scenarios.md) | ScenarioTest |  | Rock hardness tiers (build order step 4, 2026-12-21; DESIGN.md "Hardness tiers"): stone comes as soft dirt (2 HP a pixel), stone (4) or hard rock (12). |
 | [test_horde_digger_scenarios](scripts/test_horde_digger_scenarios.md) | ScenarioTest |  | Pixel horde diggers (DESIGN.md "Phase E answers", "Horde layers")… |
 | [test_horde_element_scenarios](scripts/test_horde_element_scenarios.md) | ScenarioTest |  | Pixel horde phase E, element kinds (docs/pixel_horde_plan.md; DESIGN.md "Phase E answers")… |
 | [test_horde_flyer_scenarios](scripts/test_horde_flyer_scenarios.md) | ScenarioTest |  | Pixel horde phase E, flyers (DESIGN.md "Phase E answers")… |
 | [test_horde_scenarios](scripts/test_horde_scenarios.md) | ScenarioTest |  | The pixel horde (docs/pixel_horde_plan.md). |
 | [test_material_scenarios](scripts/test_material_scenarios.md) | ScenarioTest |  | The surface materials (phase 3, 2026-12-22; DESIGN.md "Phase 3 as built")… |
+| [test_overlay_scenarios](scripts/test_overlay_scenarios.md) | ScenarioTest |  | Map overlays in the whole game (DESIGN.md "Overlays")… |
 | [test_perf_scenarios](scripts/test_perf_scenarios.md) | ScenarioTest |  | Performance at scale: CPU cost per part (FrameCosts) of a big built network, measured in the real game. |
 | [test_pickup_scenarios](scripts/test_pickup_scenarios.md) | ScenarioTest |  | Transmitters picking up drops (2026-12-17, user: "a resource dropped should never be duplicated"; extractors until 2026-12-21). |
 | [test_pocket_scenarios](scripts/test_pocket_scenarios.md) | ScenarioTest |  | Hazard pockets and den hints (surface world phase 5, 2026-12-22; DESIGN.md "Phase 5 decisions")… |
+| [test_power_scenarios](scripts/test_power_scenarios.md) | ScenarioTest |  | Remote build power in the whole game (DESIGN.md "Remote build power", user, 2026-12-28)… |
 | [test_refinery_scenarios](scripts/test_refinery_scenarios.md) | ScenarioTest |  | The Fire refinery's aura (user, 2026-12-21; roster step 3), across the whole game… |
 | [test_status_scenarios](scripts/test_status_scenarios.md) | ScenarioTest |  | Enemy status (user, 2026-12-21; build order step 2)… |
 | [test_surface_scenarios](scripts/test_surface_scenarios.md) | ScenarioTest |  | The surface world (main.tscn's default map since 2026-12-22; DESIGN.md "Surface world and biomes")… |
@@ -206,6 +217,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_day_cycle](scripts/test_day_cycle.md) | GutTest |  | The day cycle: the sun rises in the west and sets in the east, the moon lights the night. |
 | [test_debug_panel](scripts/test_debug_panel.md) | GutTest |  | The debug panel's text helpers and the core heal cheat. |
 | [test_dens](scripts/test_dens.md) | GutTest |  | Dens (user, 2026-12-15)… |
+| [test_extractor](scripts/test_extractor.md) | GutTest |  | Extractors (user, 2026-12-28; #45)… |
 | [test_floating_hud](scripts/test_floating_hud.md) | GutTest |  | The floating HUD's modules: what each shows for the state it's given. |
 | [test_frame_costs](scripts/test_frame_costs.md) | GutTest |  | FrameCosts (2026-12-15): per-frame CPU totals for the lag spike log. |
 | [test_frame_stats](scripts/test_frame_stats.md) | GutTest |  | FrameStats: per-part percentiles over frames, for the scenario tests' performance checks. |
@@ -229,6 +241,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_supply](scripts/test_supply.md) | GutTest |  | The power grid (DESIGN.md "Power grid", 2026-12-23)… |
 | [test_surface_layout](scripts/test_surface_layout.md) | GutTest |  | The surface world's plan (SurfaceLayout, user 2026-12-21)… |
 | [test_turret_levels](scripts/test_turret_levels.md) | GutTest |  | Turret levels from XP (damage dealt): thresholds, bonuses, and XP surviving a move. |
+| [test_turret_upload](scripts/test_turret_upload.md) | GutTest |  | How GpuWorld groups a tick's turret records and brush strokes, so a big base goes to the GPU in a few calls instead of one per building (2026-12-28). |
 | [test_ui_foundation](scripts/test_ui_foundation.md) | GutTest |  | The UI groundwork: preferences (display settings saved between runs) and code-made icons. |
 | [test_update_version](scripts/test_update_version.md) | GutTest |  | UpdateVersion: build numbers, which build is newer, and picking the download from a release. |
 | [test_upgrades](scripts/test_upgrades.md) | GutTest |  | Upgrade tracks: costs and effects from UpgradeCatalog, levels bought in RunState (economy with rubble, combat and unlocks with ore). |

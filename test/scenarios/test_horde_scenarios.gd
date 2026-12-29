@@ -325,3 +325,25 @@ func test_a_dens_swarm_pours_out_round_it_as_horde() -> void:
 	gut.p("den at %s: %d spawned, %d near it" % [at, world.horde_spawned_total, near])
 	assert_between(world.horde_spawned_total, 250, 350, "about 300 came as horde stacks")
 	assert_gt(near, 200, "round the den")
+
+
+# How much of a 400 pack gets past Riveters beside its lane: a Riveter is a single-target gun, one
+# kills only about 30 of them on the way past and each further one adds about as many.
+func test_more_riveters_kill_more_of_a_pack() -> void:
+	var killed: Array[int] = []
+	for count: int in [1, 2, 4]:
+		await start_game()
+		_tough_core()
+		for offset: Vector2 in [TURRET_SPOT, Vector2(18, -8), Vector2(30, 8), Vector2(30, -8)].slice(0, count):
+			await _armed(BuildingCatalog.GUN, offset)
+		spawn_horde(400, HORDE_SPOT)
+		await run_for(1.0)
+		await run_until(func() -> bool: return world.horde_alive == 0, 40.0)
+		killed.append(world.horde_killed_total)
+		gut.p("%d Riveters vs %d swarm: %d killed, %d reached the core, %d still alive"
+			% [count, world.horde_spawned_total, world.horde_killed_total, world.horde_core_total, world.horde_alive])
+		main.queue_free()
+		main = null
+		await get_tree().process_frame
+		await get_tree().process_frame
+	assert_clearly_more(killed[2], killed[0], 2.0, "four Riveters kill far more than one")

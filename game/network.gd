@@ -1,11 +1,9 @@
 class_name Network
 extends RefCounted
-## The power field (DESIGN.md "Power grid", user, 2026-12-23: power field, no connection rule):
-## the core and every built transmitter are relays, and each powers whatever stands within its
-## link range, wherever it stands. Nothing has to lead back to the core: a building has power
-## when a working relay is in reach. The only rule about distance is placement: a new building
-## goes where a planned relay (the core, or a transmitter built or blueprint) reaches, so a base
-## still creeps outward one transmitter at a time.
+## Who speeds up work where (DESIGN.md "Remote build power", user, 2026-12-28): the core and every
+## built transmitter are relays, and each adds its build rate to the building and repairing
+## within its link range. Nothing needs a relay: buildings work, refill and get built anywhere,
+## only slower out of every relay's reach.
 ##
 ## Pure data over a BuildingLayout, so it can be tested. Relays are bucketed by link_range cells
 ## so "the relays in reach" looks at the 3x3 cells round a point. rebuild() sorts them again (a
@@ -16,8 +14,7 @@ extends RefCounted
 const CORE: int = -2
 const NONE: int = -1
 
-## How far a relay reaches: to the buildings it powers, builds and repairs, and to where a new
-## building may go.
+## How far a relay reaches: to the buildings it helps build and repair.
 var link_range: float = 24.0
 var core_position: Vector2 = Vector2.ZERO
 ## Goes up by one whenever the relays change, so callers can tell their cached views went stale.
@@ -42,8 +39,8 @@ func rebuild(layout: BuildingLayout) -> void:
 	_layout = layout
 	_built_grid = {_cell_of(core_position): [CORE]}
 	_planned_grid = {_cell_of(core_position): [CORE]}
-	for slot: int in layout.slots():
-		if layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
+	for slot: int in layout.slot_end():
+		if layout.has(slot) and layout.kind_of(slot) == BuildingCatalog.TRANSMITTER:
 			_insert(_planned_grid, slot)
 			if layout.is_built(slot):
 				_insert(_built_grid, slot)
@@ -83,13 +80,12 @@ func remove_building(slot: int) -> void:
 		version += 1
 
 
-## The planned relay a new building at [param at] would hang off: the nearest one in reach, or
-## NONE (then nothing may be placed there).
+## The nearest planned relay that would speed up a building at [param at], or NONE.
 func planned_anchor_at(at: Vector2) -> int:
 	return _nearest_in(at, _planned_grid, NONE)
 
 
-## The nearest planned relay at any distance (to show how far off a building out of reach is).
+## The nearest planned relay at any distance.
 func nearest_planned_relay(at: Vector2) -> int:
 	var best: int = CORE
 	var best_distance: float = core_position.distance_to(at)

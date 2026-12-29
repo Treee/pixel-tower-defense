@@ -94,6 +94,12 @@ const TIER_LEVELS: float = 4.0
 @export_range(0.1, 1.0) var nest_near: float = 0.32
 @export_range(0.2, 1.4) var nest_far: float = 0.9
 @export_range(0.1, 1.4) var den_near: float = 0.42
+## Gas vents every map gets in its Meadow, so the player meets one near the core.
+@export_range(0, 6) var meadow_vents: int = 2
+@export_group("Vents")
+## Vents at exact places, on top of the ones the surface generator makes: for handmade and test
+## maps that need the same vent in the same spot whatever the seed.
+@export var vents: Array[VentSpot] = []
 @export_group("")
 
 ## How far explosions may dig below the original ground, in levels.

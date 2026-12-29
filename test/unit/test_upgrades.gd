@@ -197,5 +197,5 @@ func test_flame_is_a_turret_with_its_own_tracks_and_unlock() -> void:
 	assert_eq(UpgradeCatalog.NAMES[unlock], "Unlock sprayer")
 	assert_eq(UpgradeCatalog.kind_of(UpgradeCatalog.combat_track(BuildingCatalog.FLAME, UpgradeCatalog.Stat.RANGE)), BuildingCatalog.FLAME)
 	assert_eq(UpgradeCatalog.required_unlock(UpgradeCatalog.combat_track(BuildingCatalog.FLAME, UpgradeCatalog.Stat.DAMAGE)), unlock)
-	assert_lte(BuildController.TOOL_ORDER.size(), BuildController.TOOL_ACTIONS.size(), "a number key for every tool")
+	assert_lte(BuildController.TOOL_ORDER.size(), QuickbarLayout.ROWS * QuickbarLayout.ROW_SIZE, "a quickbar slot for every tool")
 	assert_eq(BuildController.key_of(BuildController.TOOL_ORDER.find(BuildingCatalog.FLAME)), 9)

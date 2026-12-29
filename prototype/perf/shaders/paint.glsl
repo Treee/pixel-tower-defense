@@ -1,24 +1,30 @@
 #[compute]
 #version 450
-// Paints a filled circle of one material into the world (player brush). Never overwrites the
+// Paints filled circles of one radius and material into the world (player brush, the ground under
+// new buildings), one per workgroup layer (z); circles may overlap. Never overwrites the
 // core, and bedrock only when the material carries PAINT_FORCE (the map builder).
 #include "common.glslinc"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, r32ui) uniform restrict uimage2D world;
+// Centers of all of this tick's strokes (GpuWorld.MAX_PAINTS).
+layout(set = 0, binding = 1, std430) restrict readonly buffer Paints {
+	ivec2 centers[];
+};
 
 layout(push_constant, std430) uniform Params {
 	ivec2 size;
-	ivec2 center;
+	uint first; // This batch's first center.
 	int radius;
 	uint material;
 	uint frame;
 	uint pad0;
+	uint pad1;
 } p;
 
 void main() {
 	ivec2 offs = ivec2(gl_GlobalInvocationID.xy) - ivec2(p.radius);
-	ivec2 g = p.center + offs;
+	ivec2 g = centers[p.first + gl_WorkGroupID.z] + offs;
 	if (g.x < 0 || g.y < 0 || g.x >= p.size.x || g.y >= p.size.y || dot(offs, offs) > p.radius * p.radius) {
 		return;
 	}

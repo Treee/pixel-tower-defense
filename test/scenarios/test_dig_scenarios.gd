@@ -124,3 +124,80 @@ func test_a_transmitter_picks_up_rubble_and_ships_it_to_the_core() -> void:
 	gut.p("dropped %d, left %d, core gained %d" % [dropped, left, gained])
 	assert_lt(float(left), dropped * 0.25, "the transmitter picked up most of the patch")
 	assert_gt(float(gained), dropped * 0.5, "and shipped it to the core")
+
+
+## Digging uphill (user, 2026-12-28, #33): a turret digs marked rock on its own terrace and one
+## terrace (TerrainSettings.TIER_LEVELS) up, whatever its sight line says; higher rock is too high.
+## The turret's ground, in levels: the bottom of tier 1.
+const LOW: float = 4.0
+## The ground rises here (px east of the core), between the turret and the block.
+const RISE_AT: float = 25.0
+
+
+# Ground at LOW, and from RISE_AT east at [param near] levels, climbing evenly to [param far] at
+# the block's far edge.
+func _raise_ground(near: float, far: float) -> void:
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(world_px * world_px * 8)
+	var block_end: float = BLOCK_AT.x + BLOCK_HALF
+	for x: int in world_px:
+		var out: float = x + 0.5 - core_at.x
+		var h: float = LOW if out < RISE_AT else lerpf(near, far, clampf(inverse_lerp(RISE_AT, block_end, out), 0.0, 1.0))
+		for y: int in world_px:
+			var at: int = (y * world_px + x) * 8
+			bytes.encode_float(at, h)
+			bytes.encode_float(at + 4, h)
+	world.debug_set_heights(bytes)
+
+
+# A turret of [param kind] below the marked block on ground from [param near] to [param far]
+# levels: the damage it did to the rock in 8 s, in rock hit points (the Sprayer takes longer than
+# that to break a pixel).
+func _dug_uphill_by(kind: int, near: float, far: float) -> float:
+	await start_game()
+	_raise_ground(near, far)
+	var block: Rect2i = _paint_block()
+	await run_for(0.2)
+	actions.mark_stone(block, true)
+	var before: int = _count(block, PixelMaterial.STONE)
+	var close: bool = kind != BuildingCatalog.GUN and kind != BuildingCatalog.MORTAR
+	var at: Vector2 = BLOCK_AT - Vector2(BLOCK_HALF + 6.0, 0.0) if close else GUN_AT
+	assert_gt(place_built(at, kind), BuildingLayout.NO_BUILDING, "%s stands" % BuildingCatalog.NAMES[kind])
+	await run_for(8.0)
+	var left: int = _count(block, PixelMaterial.STONE)
+	var dug: float = (before - left) * PixelMaterial.rock_hp(PixelMaterial.STONE) + world.debug_rock_wear(block)
+	gut.p("%s, ground %.1f to %.1f: marked stone %d -> %d, %.1f HP dug" % [BuildingCatalog.NAMES[kind], near, far,
+		before, left, dug])
+	return dug
+
+
+# What the hover readout says about the marked rock at the block's far (east) edge.
+func _hover_block() -> ProbeResult:
+	main.probe_by_mouse = false
+	world.probe_at = (core_at + BLOCK_AT + Vector2(BLOCK_HALF, 0.0)).floor() + Vector2(0.5, 0.5)
+	world.probing = true
+	await run_for(0.3)
+	world.probing = false
+	return main._last_probe
+
+
+func test_every_turret_digs_through_ground_rising_one_terrace() -> void:
+	for kind: int in [BuildingCatalog.GUN, BuildingCatalog.RAIL, BuildingCatalog.MORTAR, BuildingCatalog.PULSE,
+			BuildingCatalog.FLAME]:
+		assert_gt(await _dug_uphill_by(kind, LOW + 2.0, LOW + 7.5), 0.0, "%s digs uphill" % BuildingCatalog.NAMES[kind])
+
+
+func test_no_turret_digs_two_terraces_up() -> void:
+	const UP: float = LOW + 2.0 * TerrainSettings.TIER_LEVELS
+	for kind: int in [BuildingCatalog.GUN, BuildingCatalog.RAIL, BuildingCatalog.MORTAR, BuildingCatalog.PULSE,
+			BuildingCatalog.FLAME]:
+		assert_eq(await _dug_uphill_by(kind, UP, UP), 0.0, "%s leaves it" % BuildingCatalog.NAMES[kind])
+
+
+func test_marked_rock_out_of_reach_says_it_is_too_high() -> void:
+	await _dug_uphill_by(BuildingCatalog.GUN, LOW + 8.0, LOW + 8.0)
+	assert_true((await _hover_block()).too_high, "two terraces up")
+	await _dug_uphill_by(BuildingCatalog.FLAME, LOW + 7.5, LOW + 7.5)
+	var reached: ProbeResult = await _hover_block()
+	assert_eq(reached.material, PixelMaterial.STONE, "the weak digger has not got that far")
+	assert_false(reached.too_high, "one terrace up")

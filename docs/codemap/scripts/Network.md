@@ -2,13 +2,13 @@
 
 `game/network.gd` · extends `RefCounted`
 
-The power field (DESIGN.md "Power grid", user, 2026-12-23: power field, no connection rule): the core and every built transmitter are relays, and each powers whatever stands within its link range, wherever it stands. Nothing has to lead back to the core: a building has power when a working relay is in reach. The only rule about distance is placement: a new building goes where a planned relay (the core, or a transmitter built or blueprint) reaches, so a base still creeps outward one transmitter at a time.
+Who speeds up work where (DESIGN.md "Remote build power", user, 2026-12-28): the core and every built transmitter are relays, and each adds its build rate to the building and repairing within its link range. Nothing needs a relay: buildings work, refill and get built anywhere, only slower out of every relay's reach.
 
 Pure data over a BuildingLayout, so it can be tested. Relays are bucketed by link_range cells so "the relays in reach" looks at the 3x3 cells round a point. rebuild() sorts them again (a building moved, a new link range); add_building / remove_building / relay_built / relay_lost change only what one placed, sold, finished or wrecked building touches.
 
 ## Properties
 
-- `link_range: float = 24.0`: How far a relay reaches: to the buildings it powers, builds and repairs, and to where a new building may go.
+- `link_range: float = 24.0`: How far a relay reaches: to the buildings it helps build and repair.
 - `core_position: Vector2 = Vector2.ZERO`
 - `version: int = 0`: Goes up by one whenever the relays change, so callers can tell their cached views went stale.
 
@@ -26,8 +26,8 @@ Also: `NONE: int = -1`
 - `relay_built(slot: int) -> void`: The transmitter in *slot* finished: it relays from now on. Touches only its own cell, so finishing thousands of transmitters stays cheap (a rebuild scans every building).
 - `relay_lost(slot: int) -> void`: The transmitter in *slot* was wrecked: it stays planned (a ruin is a blueprint) but no longer relays.
 - `remove_building(slot: int) -> void`: Takes out *slot*. Call it before the layout forgets where the slot stood.
-- `planned_anchor_at(at: Vector2) -> int`: The planned relay a new building at *at* would hang off: the nearest one in reach, or NONE (then nothing may be placed there).
-- `nearest_planned_relay(at: Vector2) -> int`: The nearest planned relay at any distance (to show how far off a building out of reach is).
+- `planned_anchor_at(at: Vector2) -> int`: The nearest planned relay that would speed up a building at *at*, or NONE.
+- `nearest_planned_relay(at: Vector2) -> int`: The nearest planned relay at any distance.
 - `is_planned_linked(slot: int) -> bool`: Whether *slot* will have a relay in reach once every blueprint is built (a built transmitter always has: itself).
 - `is_planned_relay(id: int) -> bool`: Whether *id* is a planned relay: the core or any transmitter, built or blueprint.
 - `position_of(id: int) -> Vector2`: Where relay or building *id* stands (the core for CORE).
@@ -52,4 +52,4 @@ Also: `NONE: int = -1`
 
 ## Tested by
 
-[test_inspector](test_inspector.md), [test_network](test_network.md), [test_supply](test_supply.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [test_inspector](test_inspector.md), [test_network](test_network.md), [test_supply](test_supply.md)

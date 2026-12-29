@@ -6,18 +6,21 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **World:** main.tscn starts on the surface (`surface_terrain.tres`); surface plan phases 1-5 done. Cave world: `cave_terrain.tres` (tests: `start_cave_game()`).
 - **Enemies:** nests, and dens with a den boss. Waves 1-10 plain swarm, specials from 11, stream mode in the debug panel. Everything but bosses is 1 px (`WaveDirector.multipixels = false`).
 - **Bosses and surges:** medium boss every 5 waves from W10, big every 25; HP follows `expected_dps(wave)`; they drop essence only when killed. A living boss holds surges up to `boss_hold_seconds` 60. Surge size grows with wave and kills, capped at 5x.
-- **Power grid** (steps 1, 3, 4): one pool, no packets. The core and every built transmitter power, build and repair within reach; no chain back to the core.
+- **Remote build power** (2026-12-28, DESIGN.md): build on any open ground in sight; every site builds and repairs itself (5/s), the core and each transmitter in reach add 10/s. One pool feeds ammo everywhere. An EMP on a transmitter only stops its help.
 - **Turrets:** Riveter/Drill/Charge/Emitter/Sprayer, element statuses, the Refinery aura. Transmitters pick up piles.
-- **Overlays:** Firepower, Power, Noise, Routes, Fighting heat, Bot; drawer on M, value under the cursor, active field on the minimap.
+- **Overlays:** Firepower, Build speed (`PowerLayer`), Noise, Routes, Fighting heat, Bot; drawer on M, value under the cursor, active field on the minimap.
 - **Terrain depth:** shading, terraces, hill shadows in `light.glsl` (+0.15 ms/tick; `GpuWorld.terrain_depth` switches it). Lighting off is flat. Eyes stay at 1 level (user).
+- **Gas vents** (2026-12-28, #42, DESIGN.md): floor pockets leak from a fixed vent for good; only an **Extractor** (#45) builds on one: it stops the leak and pays rubble straight to the core (2/s explosive, 1/s poison); the bot doesn't build them yet. Exact spots: `TerrainSettings.vents`, `GpuWorld.place_vent`.
 - **UI** redesign done, paused. **Progression pacing** accepted (`progression_default.tres`).
-- **Tests:** GUT 417/417, scenarios 102/102 (2026-12-23). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
+- **Tests:** GUT 439/439; scenarios 140/142 (2026-12-28; pending on #27 and #41; `test_combat` fails when run alone, #43). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
-On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Now: the milestone "Clear the testing list" (#1-#9), then "Scale to 100k turrets" (#10-#13; bench: `.\test\scenarios\run_scenarios.ps1 -Bench -Test scale_10k`).
+On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). The milestone "Scale to 100k turrets" is finished; the next one isn't picked yet (#16).
 
 ## Known costs
+- 100k buildings: frame median ~8 ms in a fight, p95 ~21. `Buildings` takes GPU levels in by slices (`level_sweep_ms`), so there ammo, wear and stores lag about a second. A wrecked building's alert takes 2-5 s there (user: fine). See it by hand: `game/tools/scale_base.tscn` (F6).
 - GPU ~3.6 ms/tick on the full 1024² surface with lighting; ~4.5 ms with ~10k horde on 3 layers. Bot ~3 ms a decision at ~240 buildings.
+- Enemy routes overlay: 22 ms in one frame every 2 s while shown (#38). Firepower: 11 ms per rebuild at 500 turrets.
 - Old cocoon code (`cocoon.glslinc`, `NEST_SETTLE_TICKS`) is used only by cocoon/open layouts.
 
 ## Lasting gotchas
@@ -27,6 +30,7 @@ On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backl
 - **Hazards in tests:** at 3x, fire burns out between MCP calls; read hazards at 1x.
 - `debug_place` takes BuildingCatalog kinds (flame 4, transmitter 5, generator 6). Test pile: `GpuWorld.paint(cell, 0, material + units * 256)`.
 - D3D12 lost the device under load; the project uses Vulkan.
-- **Bot runs vary a lot** on the same seed: one run is not a trend.
+- **Bot runs vary a lot** on the same seed: one run is not a trend. Whole-run bench: `-Bench -Select bench_bot -Test surface` (minutes; one at a time).
+- **Digging reaches one terrace (4 levels) above the turret's own**, not by sight line (`dig_ceiling`, #33); higher marked rock says "Too high" on hover.
 - **Code map:** use its own venv; the system Python's tree-sitter 0.26 crashes on our files.
 - **Releases:** export from a copy, never in the project folder with the editor open. Read the build logs with `gh run view --log-failed`.

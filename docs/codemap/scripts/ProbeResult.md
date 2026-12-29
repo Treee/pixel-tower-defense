@@ -11,6 +11,7 @@ What the world probe (shaders/probe.glsl) found under the cursor: the world cell
 - `life: int = 0`
 - `hardness: int = PixelMaterial.HARD_STONE`: Stone's hardness (PixelMaterial.HARD_*); HARD_STONE for anything else.
 - `visibility: int = 0`
+- `too_high: bool = false`: Marked rock in range of a turret, but on ground too high for every turret in range to dig.
 - `hovered: Enemy`: The nearest visible enemy to the point, or null.
 - `stack: Stack`: The nearest visible horde stack to the point, or null.
 - `followed: Enemy`: The followed enemy as it is now (null when nothing is followed).
@@ -19,9 +20,9 @@ What the world probe (shaders/probe.glsl) found under the cursor: the world cell
 ## Constants
 
 - `VIS_SEEN: int = 1`: Visibility bits of a cell (fog_sight.glsl): seen now, seen at some point.
-- `WORDS: int = 26`: Result layout, in 4-byte words (probe.glsl).
+- `WORDS: int = 28`: Result layout, in 4-byte words (probe.glsl).
 
-Also: `VIS_EXPLORED: int = 2`, `HOVERED_AT: int = 3`, `FOLLOWED_AT: int = 13`, `STACK_AT: int = 23`
+Also: `VIS_EXPLORED: int = 2`, `HOVERED_AT: int = 3`, `FOLLOWED_AT: int = 13`, `STACK_AT: int = 23`, `TOO_HIGH_AT: int = 27`
 
 ## Methods
 
@@ -75,4 +76,4 @@ A pixel horde stack: how many enemies of which horde kind stand on one pixel.
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_world_probe](test_world_probe.md)
+[ScenarioTest](ScenarioTest.md), [test_dig_scenarios](test_dig_scenarios.md), [test_world_probe](test_world_probe.md)

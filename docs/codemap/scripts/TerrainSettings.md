@@ -49,6 +49,8 @@ Map generator settings: the shape of the land and how much water it holds. One R
 - `@export_range(0.1, 1.0) nest_near: float = 0.32`: Distance bands from the core, as shares of half the map: nests between nest_near and nest_far (the first ones near nest_near), dens from den_near out.
 - `@export_range(0.2, 1.4) nest_far: float = 0.9`
 - `@export_range(0.1, 1.4) den_near: float = 0.42`
+- `@export_range(0, 6) meadow_vents: int = 2`: Gas vents every map gets in its Meadow, so the player meets one near the core.
+- `@export vents: Array[VentSpot] = []`: Vents at exact places, on top of the ones the surface generator makes: for handmade and test maps that need the same vent in the same spot whatever the seed.
 - `@export_range(0.0, 16.0) dig_limit: float = 4.0`: How far explosions may dig below the original ground, in levels.
 - `@export_range(0, 1024) settle_passes: int = 256`: Material sim passes run at generation so liquids and gases start at rest.
 
@@ -63,10 +65,14 @@ Map generator settings: the shape of the land and how much water it holds. One R
 - `game/data/surface_terrain.tres` (resource)
 - `test/scenarios/blank_terrain.tres` (resource)
 
+## Uses
+
+[VentSpot](VentSpot.md)
+
 ## Used by
 
-[CaveLayout](CaveLayout.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapFile](MapFile.md), [MapSetup](MapSetup.md), [MapTools](MapTools.md), [SurfaceLayout](SurfaceLayout.md), [unit_scale](unit_scale.md)
+[CaveLayout](CaveLayout.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapFile](MapFile.md), [MapSetup](MapSetup.md), [MapTools](MapTools.md), [ScaleBase](ScaleBase.md), [SurfaceLayout](SurfaceLayout.md), [unit_scale](unit_scale.md)
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_cave_layout](test_cave_layout.md), [test_sandbox_tools](test_sandbox_tools.md), [test_surface_layout](test_surface_layout.md), [test_terrain_scenarios](test_terrain_scenarios.md)
+[ScenarioTest](ScenarioTest.md), [test_cave_layout](test_cave_layout.md), [test_dig_scenarios](test_dig_scenarios.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_surface_layout](test_surface_layout.md), [test_terrain_scenarios](test_terrain_scenarios.md)

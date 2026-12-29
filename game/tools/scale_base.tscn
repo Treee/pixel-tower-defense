@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/tools/scale_base.gd" id="1_scale"]
+
+[node name="ScaleBase" type="Node2D"]
+script = ExtResource("1_scale")
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+layer = 100
+
+[node name="Status" type="Label" parent="Overlay"]
+unique_name_in_owner = true
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_top = 130.0
+offset_bottom = 153.0
+grow_horizontal = 2
+horizontal_alignment = 1

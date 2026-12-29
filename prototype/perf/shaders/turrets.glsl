@@ -60,6 +60,13 @@ layout(set = 0, binding = 12, std430) restrict buffer BuildingDamage {
 	int building_damage[];
 };
 
+// What the CPU reads back every few ticks (GpuWorld._on_ammo_read), packed so it can be copied
+// into arrays without decoding turret by turret (2026-12-28). One block after the other for the
+// first turret_count slots: vec4(ammo, ore, xp, wear), element charges, seconds left dark.
+layout(set = 0, binding = 10, std430) restrict writeonly buffer Report {
+	float report[];
+};
+
 // Chill and EMP frames per building, written by the agents pass (STATUS_CHILL in common.glslinc).
 layout(set = 0, binding = 17, std430) restrict readonly buffer BuildingStatus {
 	uint building_status[];
@@ -162,7 +169,7 @@ const float IDLE_RETRY = 0.1;
 // body is a dim fill of that color. Gun: plus barrel; railgun: three rails; mortar: ring and
 // dot; pulse: diamond rings; transmitter: X mast; generator: bolt.
 // Mirrored from BuildingCatalog.GLYPHS (the UI's icons use the same masks): keep both in sync.
-const uint GLYPHS[8] = uint[8](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u, 33226062u);
+const uint GLYPHS[9] = uint[9](4357252u, 32537631u, 15259182u, 4543812u, 15710404u, 18157905u, 6716620u, 33226062u, 22506965u);
 
 // [param tag] says what drew the pixel (TAG_* in common.glslinc): beams and rings glow.
 void plot(ivec2 q, vec3 col, float tag) {
@@ -213,7 +220,8 @@ const uint DRILL_ROCK = 0xFFFFFFFFu;
 // target it follows the sight line; past it the beam runs level at the aim height, so on flat
 // ground it reaches full range. Ground rising above the beam (a ledge) stops it; rock uses up
 // the rock power of a shot of [param damage] (see RAIL_ROCK_POWER).
-// With [param marked_only] (a dig shot) the beam also stops at the first rock that isn't marked.
+// With [param marked_only] (a dig shot) the beam also stops at the first rock that isn't marked;
+// dig shots pass the dig_ceiling as both heights, so only ground above that stops them.
 float rail_beam(vec2 from, float eye, vec2 target, float aim, float max_len, float damage, bool marked_only) {
 	float power = damage * RAIL_ROCK_POWER;
 	float len = distance(from, target);
@@ -561,10 +569,10 @@ bool hit_rock(ivec2 q, float amount) {
 	return is_marked(c) && wear_rock(q, c, amount);
 }
 
-// Walks a sight line from [param from] (eye height [param eye]) at [param ang] for up to
-// [param reach] px. True when the first rock it meets is marked: [param face] is that pixel and
-// [param before] the last open point in front of it. Rising ground or unmarked rock: false.
-bool dig_ray(vec2 from, float eye, float ang, float reach, out ivec2 face, out vec2 before) {
+// Walks a line from [param from] at [param ang] for up to [param reach] px. True when the first
+// rock it meets is marked: [param face] is that pixel and [param before] the last open point in
+// front of it. Unmarked rock, or ground above [param ceiling] (dig_ceiling): false.
+bool dig_ray(vec2 from, float ceiling, float ang, float reach, out ivec2 face, out vec2 before) {
 	vec2 dir = vec2(cos(ang), sin(ang));
 	before = from;
 	face = ivec2(-1);
@@ -574,13 +582,13 @@ bool dig_ray(vec2 from, float eye, float ang, float reach, out ivec2 face, out v
 		if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, p.world_size))) {
 			return false;
 		}
+		if (height_at(q) > ceiling) {
+			return false;
+		}
 		uint c = imageLoad(world, q).r;
 		if (is_opaque(mat_of(c)) || mat_of(c) == M_WOOD) {
 			face = q;
 			return mat_of(c) != M_BEDROCK && is_marked(c);
-		}
-		if (height_at(q) > eye) {
-			return false;
 		}
 		before = at;
 	}
@@ -599,8 +607,10 @@ bool exposed(ivec2 q) {
 	return false;
 }
 
-// The pulse's dig: cracks every exposed marked rock pixel within its range. True if any.
-bool pulse_dig(Turret t, float damage) {
+// The pulse's dig: cracks every exposed marked rock pixel within its range, up to its
+// dig_ceiling from ground height [param own_h]. True if any.
+bool pulse_dig(Turret t, float own_h, float damage) {
+	float ceiling = dig_ceiling(own_h);
 	int r = int(t.range);
 	ivec2 c = ivec2(t.pos);
 	bool any_hit = false;
@@ -612,7 +622,7 @@ bool pulse_dig(Turret t, float damage) {
 			}
 			uint cell = imageLoad(world, q).r;
 			uint m = mat_of(cell);
-			if (is_wearable(m) && is_marked(cell) && exposed(q)) {
+			if (is_wearable(m) && is_marked(cell) && height_at(q) <= ceiling && exposed(q)) {
 				hit_rock(q, damage);
 				any_hit = true;
 			}
@@ -625,7 +635,7 @@ bool pulse_dig(Turret t, float damage) {
 // True if it fired (the caller spends the shot and starts the cooldown). The Sprayer's water
 // chips the face like a weak Riveter shot (DESIGN.md: it digs, but it isn't a digging tool).
 bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale, float cooldown) {
-	float eye = own_h + EYE_HEIGHT;
+	float ceiling = dig_ceiling(own_h);
 	ivec2 face;
 	vec2 before;
 	float ang = 0.0;
@@ -633,7 +643,7 @@ bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale, float c
 	for (int k = 0; k < DIG_RAYS && !found; k++) {
 		uint hk = hash3(idx, p.frame, uint(k) + 4441u);
 		ang = k == 0 ? t.ore + (rand01(hk) - 0.5) * 2.0 * DIG_JITTER : rand01(hk) * 6.2831853;
-		found = dig_ray(t.pos, eye, ang, t.range, face, before);
+		found = dig_ray(t.pos, ceiling, ang, t.range, face, before);
 	}
 	if (!found) {
 		return false;
@@ -653,7 +663,7 @@ bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale, float c
 		t.target = DRILL_ROCK;
 		float held = clamp(t.ramp / DRILL_RAMP_TIME, 0.0, 1.0);
 		float pulse = T_DAMAGE[T_RAIL] * damage_scale * (1.0 + (DRILL_RAMP_MAX - 1.0) * held);
-		float beam = rail_beam(t.pos, eye, target, eye, t.range, pulse, true);
+		float beam = rail_beam(t.pos, ceiling, target, ceiling, t.range, pulse, true);
 		draw_line(t.pos, t.pos + normalize(target - t.pos) * beam, vec3(0.6, 1.0, 1.0));
 	} else if (t.kind == T_MORTAR) {
 		// The shell lands on the face: every marked rock pixel within the blast radius cracks.
@@ -664,7 +674,7 @@ bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale, float c
 			for (int x = -br; x <= br; x++) {
 				ivec2 g = g0 + ivec2(x, y);
 				if (float(x * x + y * y) > blast_r * blast_r || any(lessThan(g, ivec2(0)))
-						|| any(greaterThanEqual(g, p.world_size))) {
+						|| any(greaterThanEqual(g, p.world_size)) || height_at(g) > ceiling) {
 					continue;
 				}
 				hit_rock(g, MORTAR_ROCK_DAMAGE * damage_scale);
@@ -677,6 +687,22 @@ bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale, float c
 	return true;
 }
 
+void write_report(uint idx, vec4 levels, float charges, float dark_seconds) {
+	for (uint i = 0u; i < 4u; i++) {
+		report[idx * 4u + i] = levels[i];
+	}
+	report[p.turret_count * 4u + idx] = charges;
+	report[p.turret_count * 5u + idx] = dark_seconds;
+}
+
+// Writes the turret back, and what the CPU wants to know of it.
+void store(uint idx, Turret t) {
+	turrets[idx] = t;
+	uint until = building_status[idx * 2u + STATUS_DARK];
+	write_report(idx, vec4(t.ammo, t.ore, t.xp, t.wear), t.element_shots,
+		until > p.frame ? float(until - p.frame) * p.dt : 0.0);
+}
+
 void main() {
 	uint idx = gl_GlobalInvocationID.x;
 	if (idx >= p.turret_count) {
@@ -684,6 +710,7 @@ void main() {
 	}
 	Turret t = turrets[idx];
 	if (t.kind == T_NONE) {
+		write_report(idx, vec4(0.0), 0.0, 0.0);
 		building_damage[idx] = 0; // Bites that landed as it went don't carry over to the next one.
 		return; // Empty slot: the turret was sold.
 	}
@@ -746,7 +773,7 @@ void main() {
 		}
 	}
 	if (t.timer > 0.0 || t.kind >= T_UTILITY || empty || wrecked || dark || p.frozen != 0u) {
-		turrets[idx] = t; // Cooling down, a utility building (never fires), out of ammo, wrecked, dark or paused.
+		store(idx, t); // Cooling down, a utility building (never fires), out of ammo, wrecked, dark or paused.
 		return;
 	}
 
@@ -808,7 +835,7 @@ void main() {
 		}
 		// No one in range: crack marked rock around it, or wait a moment before scanning again
 		// (idle scans dominate the cost).
-		bool dug = hits == 0u && (p.flags & TF_DIG) != 0u && pulse_dig(t, T_DAMAGE[T_PULSE] * damage_scale);
+		bool dug = hits == 0u && (p.flags & TF_DIG) != 0u && pulse_dig(t, own_h, T_DAMAGE[T_PULSE] * damage_scale);
 		t.timer = hits > 0u || dug ? cooldown : IDLE_RETRY * (0.75 + 0.5 * rand01(h));
 		if (hits > 0u) {
 			spend_element(t);
@@ -821,7 +848,7 @@ void main() {
 			}
 		}
 		t.range = turrets[idx].range; // Keep the base range stored.
-		turrets[idx] = t;
+		store(idx, t);
 		return;
 	}
 
@@ -882,7 +909,7 @@ void main() {
 			t.timer = IDLE_RETRY * (0.75 + 0.5 * rand01(h));
 		}
 		t.range = turrets[idx].range;
-		turrets[idx] = t;
+		store(idx, t);
 		return;
 	}
 	vec2 target = on_horde ? horde_at : agents[best].pos;
@@ -1094,5 +1121,5 @@ void main() {
 		}
 	}
 	t.range = turrets[idx].range;
-	turrets[idx] = t;
+	store(idx, t);
 }

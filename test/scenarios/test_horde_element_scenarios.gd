@@ -76,3 +76,48 @@ func test_electric_kills_set_off_emps() -> void:
 	var darkened: bool = await run_until(func() -> bool: return buildings.is_dark(slot), 20.0)
 	gut.p("electric horde: %d killed" % world.horde_killed_total)
 	assert_true(darkened, "an electric kill near the gun knocked it out")
+
+
+# An EMP darkens a building for 1.5 s, then it shrugs EMPs off for 5 s, so even a steady electric
+# stream through a base may only keep a gun dark for about a quarter of the fight.
+func test_an_electric_stream_does_not_stun_lock_a_base() -> void:
+	await start_game()
+	_tough_core()
+	var guns: Array[int] = []
+	for x: int in [18, 30, 42, 54]:
+		for y: int in [-8, 8]:
+			guns.append(await _armed(BuildingCatalog.GUN, Vector2(x, y)))
+	var dark_frames: Dictionary[int, int] = {}
+	var dark_run: Dictionary[int, int] = {}
+	var longest: int = 0
+	var frames: int = 0
+	var half_dark: int = 0
+	var all_dark: int = 0
+	for step: int in 40:
+		spawn_horde(60, Vector2(110, 0), 1, ElementCatalog.ELECTRIC)
+		for i: int in 30:
+			await next_frame()
+			frames += 1
+			var dark: int = 0
+			for slot: int in guns:
+				if buildings.is_dark(slot):
+					dark += 1
+					dark_frames[slot] = dark_frames.get(slot, 0) + 1
+					dark_run[slot] = dark_run.get(slot, 0) + 1
+					longest = maxi(longest, dark_run[slot])
+				else:
+					dark_run[slot] = 0
+			half_dark += int(dark * 2 >= guns.size())
+			all_dark += int(dark == guns.size())
+	var worst: float = 0.0
+	var total: int = 0
+	for slot: int in dark_frames:
+		worst = maxf(worst, dark_frames[slot] / float(frames))
+		total += dark_frames[slot]
+	gut.p("electric stream, 20 s on 8 Riveters: %d spawned, %d killed, %d at the core; dark on average %.0f%%, worst gun %.0f%%, longest %.1f s; half the base dark %.0f%% of the time, all of it %.0f%%"
+		% [world.horde_spawned_total, world.horde_killed_total, world.horde_core_total,
+			100.0 * total / (frames * guns.size()), 100.0 * worst, longest / 60.0,
+			100.0 * half_dark / frames, 100.0 * all_dark / frames])
+	assert_gt(total, 0, "EMPs went off in the base")
+	assert_lt(worst, 0.4, "no gun is dark for most of the fight")
+	assert_lt(longest / 60.0, 3.0, "EMPs don't chain on one gun")

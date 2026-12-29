@@ -124,8 +124,8 @@ Also: `FIRST_SLOT: int = 8`, `GROUP_SIZE: int = 3`
 
 ## Used by
 
-[Main](Main.md), [WorldText](WorldText.md)
+[Main](Main.md), [ScaleBase](ScaleBase.md), [WorldText](WorldText.md)
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_noise](test_noise.md), [test_world_probe](test_world_probe.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_noise](test_noise.md), [test_world_probe](test_world_probe.md)

@@ -28,7 +28,7 @@ Instanced in: `game/main.tscn`
 - `SandboxInput` (Node): [SandboxInput](scripts/SandboxInput.md)
 - `PlayerActions` (Node): [PlayerActions](scripts/PlayerActions.md)
 
-Loaded by: [ScenarioTest](scripts/ScenarioTest.md), [unit_scale](scripts/unit_scale.md)
+Loaded by: [ScaleBase](scripts/ScaleBase.md), [ScenarioTest](scripts/ScenarioTest.md), [unit_scale](scripts/unit_scale.md)
 
 ## game/overlays/map_overlays.tscn
 
@@ -37,6 +37,10 @@ Loaded by: [ScenarioTest](scripts/ScenarioTest.md), [unit_scale](scripts/unit_sc
 Instanced in: `game/main.tscn`
 
 Loaded by: [test_overlays](scripts/test_overlays.md)
+
+## game/tools/scale_base.tscn
+
+- `.` (Node2D): [ScaleBase](scripts/ScaleBase.md)
 
 ## game/tools/unit_scale.tscn
 
@@ -48,7 +52,7 @@ Loaded by: [test_overlays](scripts/test_overlays.md)
 
 Instanced in: `game/ui/hud.tscn`
 
-Loaded by: [test_management](scripts/test_management.md)
+Loaded by: [test_management](scripts/test_management.md), [test_phase5](scripts/test_phase5.md)
 
 ## game/ui/debug_overlay.tscn
 

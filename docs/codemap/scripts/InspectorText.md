@@ -24,7 +24,7 @@ The words the inspector and the cursor tooltips show, made from BuildingInfo sna
 
 ## Uses
 
-[BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [SelectionSummary](SelectionSummary.md)
+[BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [SelectionSummary](SelectionSummary.md), [VentSpot](VentSpot.md)
 
 ## Used by
 
@@ -32,4 +32,4 @@ The words the inspector and the cursor tooltips show, made from BuildingInfo sna
 
 ## Tested by
 
-[test_inspector](test_inspector.md)
+[test_extractor](test_extractor.md), [test_inspector](test_inspector.md)

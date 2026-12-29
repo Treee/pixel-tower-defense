@@ -2,7 +2,7 @@
 
 `test/unit/test_network.gd` · extends `GutTest`
 
-Network, the power field: every built transmitter (and the core) powers its reach, with no chain back to the core; placement needs a planned relay in reach; add_building / remove_building match a full rebuild.
+Network, the power field: every built transmitter (and the core) powers its reach, with no chain back to the core; a relay only speeds up work in its reach; add_building / remove_building match a full rebuild.
 
 ## Properties
 

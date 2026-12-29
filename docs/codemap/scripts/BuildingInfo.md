@@ -17,7 +17,6 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 - `rebuild_rubble: int = 0`: Rubble a ruin waits for before it can be rebuilt.
 - `hp: float = 0.0`
 - `max_hp: float = 0.0`
-- `connected: bool = true`
 - `dark_seconds: float = 0.0`: Seconds left in the dark after an EMP (0 = not dark).
 - `has_ammo: bool = false`: Turrets: ammo.
 - `ammo: float = 0.0`
@@ -41,7 +40,10 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 - `store_cap: float = 0.0`
 - `has_output: bool = false`: Generators and the core: what they make.
 - `power_rate: float = 0.0`
-- `is_relay: bool = false`: Relays (core, transmitters): build power per second they put into the work in their reach (0 without power), and how many repairs and blueprints are in reach now.
+- `has_extraction: bool = false`: Extractors: the gas of the vent under them (VentSpot.Gas, or VentSpot.NONE) and the rubble per second they make of it.
+- `vent_gas: int = VentSpot.NONE`
+- `rubble_rate: float = 0.0`
+- `is_relay: bool = false`: Relays (core, transmitters): build power per second they put into the work in their reach (0 while dark), and how many repairs and blueprints are in reach now.
 - `build_rate: float = 0.0`
 - `work_count: int = 0`
 - `has_element: bool = false`: A refinery: the element it makes (ElementCatalog id), which the player can change.
@@ -71,7 +73,7 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 
 ## Uses
 
-[BuildingLayout](BuildingLayout.md)
+[BuildingLayout](BuildingLayout.md), [VentSpot](VentSpot.md)
 
 ## Used by
 
@@ -79,4 +81,4 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 
 ## Tested by
 
-[test_alerts](test_alerts.md), [test_horde_scenarios](test_horde_scenarios.md), [test_inspector](test_inspector.md), [test_world_probe](test_world_probe.md)
+[test_alerts](test_alerts.md), [test_extractor](test_extractor.md), [test_horde_digger_scenarios](test_horde_digger_scenarios.md), [test_horde_scenarios](test_horde_scenarios.md), [test_inspector](test_inspector.md), [test_world_probe](test_world_probe.md)

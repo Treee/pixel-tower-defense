@@ -6,7 +6,7 @@ What the alert strip shows. Two sources: building problems (Buildings.problems),
 
 ## Constants
 
-- `PROBLEM_SYMBOLS: Array[StringName]`: A problem's picture and urgency, by Buildings.Problem.
+- `PROBLEM_SYMBOLS: Array[StringName] = [&"ruin", &"emp", &"no_ammo", &"full", &"idle"]`: A problem's picture and urgency, by Buildings.Problem.
 - `MAX_ENTRIES: int = 12`: Entries kept per alert (the list shows these; the count stays exact).
 
 Also: `PROBLEM_SEVERITY: Array[BuildingInfo.Severity]`
@@ -36,7 +36,7 @@ Also: `PROBLEM_SEVERITY: Array[BuildingInfo.Severity]`
 
 ## Used by
 
-[AlertStrip](AlertStrip.md), [ExceptionOverlay](ExceptionOverlay.md), [Hud](Hud.md), [Minimap](Minimap.md)
+[AlertStrip](AlertStrip.md), [ExceptionOverlay](ExceptionOverlay.md), [Hud](Hud.md), [Minimap](Minimap.md), [ScaleBase](ScaleBase.md)
 
 ## Tested by
 

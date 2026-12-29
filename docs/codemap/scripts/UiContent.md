@@ -34,4 +34,4 @@ The UI's view of the game's content: resource and build-tool names, colors, icon
 
 ## Tested by
 
-[test_floating_hud](test_floating_hud.md)
+[test_floating_hud](test_floating_hud.md), [test_phase5](test_phase5.md)

@@ -12,6 +12,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **status_changed**
   - emitted in: BotPlayer._say
+  - connected in: bench_bot_scenarios._bot_run → `_on_bot_said`, bench_bot_scenarios.test_why_the_digger_stops → `_on_bot_said`
 
 ## [BuildCatalog](scripts/BuildCatalog.md)
 
@@ -44,7 +45,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **building_built**
   - emitted in: Buildings._emit_built
-  - connected in: Main._ready → `_on_building_built_element`, Main._ready → `_on_building_built_noise`, Main._ready → `den_director.on_building_built`, Main._ready → `gpu_world.set_turret`
+  - connected in: Main._ready → `_on_building_built_element`, Main._ready → `_on_building_built_noise`, Main._ready → `_on_building_built_vent`, Main._ready → `den_director.on_building_built`, Main._ready → `gpu_world.set_turret`, bench_surface_scenarios._bot_on_pockets → `(lambda)`
 - **building_removed**
   - emitted in: Buildings.ruin, Buildings.sell
   - connected in: Main._ready → `den_director.on_building_removed`, Main._ready → `gpu_world.clear_turret`
@@ -56,13 +57,13 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `_wave_log.add_ammo`
 - **repaired**
   - emitted in: Buildings._put_repair
-  - connected in: Main._ready → `gpu_world.add_repair`
+  - connected in: Main._ready → `gpu_world.add_repair`, test_power_scenarios._hold_the_gate → `(lambda)`
 - **repair_sent**
   - emitted in: Buildings._charge_pool
   - connected in: Main._ready → `_wave_log.add_repair`
 - **building_ruined**
   - emitted in: Buildings.ruin
-  - connected in: Main._ready → `_wave_log.add_ruin`
+  - connected in: Main._ready → `_on_building_ruined_vent`, Main._ready → `_wave_log.add_ruin`, bench_surface_scenarios._bot_on_pockets → `(lambda)`
 - **element_delivered**
   - emitted in: Buildings._feed_auras
   - connected in: Main._ready → `gpu_world.add_element_shots`
@@ -107,7 +108,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `gpu_world.queue_den_spawns`, test_dens._director → `(lambda)`
 - **den_woke**
   - emitted in: DenDirector.wake
-  - connected in: Main._ready → `_on_den_woke`, test_dens._director → `(lambda)`, test_noise._dens → `(lambda)`
+  - connected in: Main._ready → `_on_den_woke`, bench_bot_scenarios._bot_run → `(lambda)`, test_dens._director → `(lambda)`, test_noise._dens → `(lambda)`
 - **den_stirring**
   - emitted in: DenDirector.listen
   - connected in: Main._ready → `_on_den_stirring`, test_noise._dens → `(lambda)`
@@ -116,12 +117,12 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: test_dens._director → `(lambda)`
 - **boss_released**
   - emitted in: DenDirector._empty
-  - connected in: Main._ready → `_on_den_boss_released`, Main._ready → `gpu_world.release_den_boss`, test_dens._director → `(lambda)`
+  - connected in: Main._ready → `_on_den_boss_released`, Main._ready → `gpu_world.release_den_boss`, bench_bot_scenarios._bot_run → `(lambda)`, bench_bot_scenarios.test_den_boss_in_a_bot_run → `(lambda)`, test_dens._director → `(lambda)`
 
 ## [EdgeArrow](scripts/EdgeArrow.md)
 
 - **pressed**
-  - emitted in: EdgeArrow._gui_input, test_management.test_picking_a_tile_selects_the_tool_and_closes
+  - emitted in: EdgeArrow._gui_input, test_management.test_picking_a_tile_selects_the_tool_and_closes, test_phase5.test_every_tool_can_be_put_on_the_quickbar
   - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `overlays_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, OverlayDrawer._ready → `close`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
 
 ## [EnemyCard](scripts/EnemyCard.md)
@@ -146,7 +147,7 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **gpu_time_measured** *(shared)*
   - emitted in: GpuWorld._report_gpu_time
-  - connected in: Main._ready → `debug_overlay.set_gpu_ms`, perf_prototype._ready → `overlay.set_gpu_ms`
+  - connected in: Main._ready → `debug_overlay.set_gpu_ms`, bench_surface_scenarios.test_brush_painting_cost → `(lambda)` (?), bench_surface_scenarios.test_generator_pocket_cost → `(lambda)` (?), perf_prototype._ready → `overlay.set_gpu_ms`
 - **tick_stats**
   - emitted in: GpuWorld._emit_tick_stats
   - connected in: Main._ready → `_on_tick_stats`, ScenarioTest.start_game → `_on_tick_stats`
@@ -175,7 +176,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: GpuWorld._finish_ammo_read
   - connected in: Main._ready → `buildings.set_ammo_levels`
 - **dark_read**
-  - emitted in: GpuWorld._on_status_read
+  - emitted in: GpuWorld._finish_ammo_read
   - connected in: Main._ready → `buildings.set_dark`
 - **element_shots_read**
   - emitted in: GpuWorld._finish_ammo_read
@@ -194,10 +195,10 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `den_director.set_open`, Main._ready → `nest_director.set_open`
 - **essence_collected**
   - emitted in: GpuWorld._on_stats_read
-  - connected in: Main._ready → `_on_essence_collected`, test_pickup_scenarios.test_overlapping_transmitters_never_count_a_drop_twice → `(lambda)`
+  - connected in: Main._ready → `_on_essence_collected`, bench_bot_scenarios._bot_run → `(lambda)`, bench_bot_scenarios.test_den_boss_in_a_bot_run → `(lambda)`, test_pickup_scenarios.test_overlapping_transmitters_never_count_a_drop_twice → `(lambda)`
 - **boss_ended**
   - emitted in: GpuWorld._on_stats_read
-  - connected in: Main._ready → `_on_boss_ended`, test_boss_scenarios.test_a_boss_reaching_the_core_reports_its_hp_left → `_on_boss_ended`, test_boss_scenarios.test_a_killed_boss_reports_a_kill → `_on_boss_ended`, test_boss_scenarios.test_a_slow_boss_keeps_its_record_when_later_waves_load → `_on_boss_ended`
+  - connected in: Main._ready → `_on_boss_ended`, bench_bot_scenarios._bot_run → `_on_boss_ended`, bench_bot_scenarios.test_den_boss_in_a_bot_run → `_on_boss_ended`, test_boss_scenarios.test_a_boss_reaching_the_core_reports_its_hp_left → `_on_boss_ended`, test_boss_scenarios.test_a_killed_boss_reports_a_kill → `_on_boss_ended`, test_boss_scenarios.test_a_slow_boss_keeps_its_record_when_later_waves_load → `_on_boss_ended`, test_cave_scenarios._boss_against → `(lambda)`
 - **probe_read**
   - emitted in: GpuWorld._on_probe_read
   - connected in: Main._ready → `_on_probe_read`, ScenarioTest.follow_enemy → `look`, ScenarioTest.start_game → `_on_probe_read`
@@ -211,7 +212,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: horde_prototype._ready → `_on_tick_read`
 - **gpu_time_measured** *(shared)*
   - emitted in: HordeField._report_gpu_time
-  - connected in: horde_prototype._ready → `(lambda)`
+  - connected in: bench_surface_scenarios.test_brush_painting_cost → `(lambda)` (?), bench_surface_scenarios.test_generator_pocket_cost → `(lambda)` (?), horde_prototype._ready → `(lambda)`
 - **flamers_read** *(shared)*
   - emitted in: HordeField._apply_flamers
   - connected in: horde_prototype._ready → `(lambda)`
@@ -349,7 +350,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: pixel_horde_prototype._ready → `_on_tick_read`
 - **gpu_time_measured** *(shared)*
   - emitted in: PixelHordeField._report_gpu_time
-  - connected in: pixel_horde_prototype._ready → `(lambda)`
+  - connected in: bench_surface_scenarios.test_brush_painting_cost → `(lambda)` (?), bench_surface_scenarios.test_generator_pocket_cost → `(lambda)` (?), pixel_horde_prototype._ready → `(lambda)`
 - **flamers_read** *(shared)*
   - emitted in: PixelHordeField._apply_flamers
   - connected in: pixel_horde_prototype._ready → `(lambda)`
