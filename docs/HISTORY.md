@@ -3,6 +3,11 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Scale checks, #13; milestone "Scale to 100k turrets" finished)
+- Bot bench after #10-#12, surface, 3 seeds, 25 min: L25 with the core at 100 on all three, as before. Bot decision p95 2.7-6.2 ms, max 6.4-21.4. Four single frames of 92-193 ms that no timed part explains: #44.
+- New `game/tools/scale_base.tscn` (F6): 100k buildings on a blank 2048² map; wrecks a turret in view now and then and times its alert. 24 wrecks: 1.7 to 4.8 s. The user finds that fine, and 100k so massive that a run would never get there.
+- No game code changed; GUT and the scenarios weren't rerun.
+
 ## 2026-12-28 (No more slot lists in running code, #12)
 - `BuildingLayout.add` takes the last freed slot instead of sorting all freed ones for the lowest, so reused slots no longer come lowest first.
 - Turret counts, the statistics window's kinds and the spike log read the running counts (`count()`, `built_count_of`). A ghost transmitter looks up only the buildings near it. The bot's census, `total_dps`, `Network.rebuild` and the Firepower and Build speed layers still walk every slot, but build no list. `slots()` is left in one debug panel action and the tests.

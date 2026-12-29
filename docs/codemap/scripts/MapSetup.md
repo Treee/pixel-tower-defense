@@ -22,7 +22,7 @@ The map the next run starts on, picked in the debug map builder. A new map resta
 
 ## Used by
 
-[Main](Main.md)
+[Main](Main.md), [ScaleBase](ScaleBase.md)
 
 ## Tested by
 

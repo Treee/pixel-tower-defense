@@ -11,13 +11,13 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [ActivityMap](scripts/ActivityMap.md) | RefCounted | 3 | Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. |
 | [BuildController](scripts/BuildController.md) | Node2D | 7 | Turns the player's mouse and tool input into buildings and walls. |
 | [BuildingInfo](scripts/BuildingInfo.md) | RefCounted | 9 | A snapshot of one building (or the core) for the UI: what it is, what state it is in and the capabilities it has, as plain fields. |
-| [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 12 | The player's buildings as numbered slots: position, kind and build progress per slot. |
-| [Buildings](scripts/Buildings.md) | Node2D | 12 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
+| [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 13 | The player's buildings as numbered slots: position, kind and build progress per slot. |
+| [Buildings](scripts/Buildings.md) | Node2D | 13 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
 | [CaveLayout](scripts/CaveLayout.md) | StructureSites | 1 | The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [DayCycle](scripts/DayCycle.md) | Node | 1 | Time of day and the light it gives. |
-| [DenDirector](scripts/DenDirector.md) | Node | 2 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
-| [Main](scripts/Main.md) | Node2D | 1 | The playable slice. |
-| [MapSetup](scripts/MapSetup.md) | RefCounted | 1 | The map the next run starts on, picked in the debug map builder. |
+| [DenDirector](scripts/DenDirector.md) | Node | 3 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
+| [Main](scripts/Main.md) | Node2D | 2 | The playable slice. |
+| [MapSetup](scripts/MapSetup.md) | RefCounted | 2 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
 | [Network](scripts/Network.md) | RefCounted | 5 | Who speeds up work where (DESIGN.md "Remote build power", user, 2026-12-28)… |
 | [NoiseMap](scripts/NoiseMap.md) | RefCounted | 4 | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player does makes noise (breaking rock and mining loud, shots quiet, construction). |
@@ -44,16 +44,16 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [BiomeCatalog](scripts/BiomeCatalog.md) | RefCounted | 2 | Biomes of the surface world (user, 2026-12-21; DESIGN.md "Surface world and biomes")… |
-| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 21 | Building kinds for the playable slice. |
+| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 22 | Building kinds for the playable slice. |
 | [DecoCatalog](scripts/DecoCatalog.md) | RefCounted | 1 | Floor decoration of the surface world (phase 2; DESIGN.md "Surface world, phase 2 as built"): looks only. |
 | [ElementCatalog](scripts/ElementCatalog.md) | RefCounted | 11 | Elemental affinities an enemy variant can roll (shown by its color). |
 | [EnemyCatalog](scripts/EnemyCatalog.md) | RefCounted | 9 | Enemy kinds (base bodies) and their base numbers. |
 | [EnemyVariant](scripts/EnemyVariant.md) | RefCounted | 9 | One kind of enemy in a wave: a base body (EnemyCatalog kind) with a level, a size, an element and affixes, and how many of it come. |
 | [ProgressionSettings](scripts/ProgressionSettings.md) | Resource | 3 | Knobs for ProgressionSim, the model that paces the road to a billion kills (DESIGN.md "Progression"). |
 | [RelayLevels](scripts/RelayLevels.md) | RefCounted | 1 | Transmitter levels earned by building (DESIGN.md "Power grid", 2026-12-23)… |
-| [ResourceCatalog](scripts/ResourceCatalog.md) | RefCounted | 12 | The materials the player collects and spends, in display order. |
+| [ResourceCatalog](scripts/ResourceCatalog.md) | RefCounted | 13 | The materials the player collects and spends, in display order. |
 | [StatusCatalog](scripts/StatusCatalog.md) | RefCounted | 2 | Statuses an enemy can carry (user, 2026-12-21; build order step 2). |
-| [TerrainSettings](scripts/TerrainSettings.md) | Resource | 8 | Map generator settings: the shape of the land and how much water it holds. |
+| [TerrainSettings](scripts/TerrainSettings.md) | Resource | 9 | Map generator settings: the shape of the land and how much water it holds. |
 | [TurretLevels](scripts/TurretLevels.md) | RefCounted | 1 | Turret levels earned from XP: the damage a turret has dealt, capped at what each target had left (so overkill earns nothing). |
 | [UpgradeCatalog](scripts/UpgradeCatalog.md) | RefCounted | 7 | Global upgrades for the current run: economy tracks are bought with rubble (Core repair with essence), combat tracks and unlocks with ore (see currency). |
 
@@ -81,6 +81,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [progression_sim_runner](scripts/progression_sim_runner.md) | EditorScript |  | Runs ProgressionSim on a ProgressionSettings preset and prints the road to a billion: one line per run, one per milestone. |
 | [ProgressionSim](scripts/ProgressionSim.md) | RefCounted | 2 | A pure-math model of the road to a billion kills (DESIGN.md "Progression")… |
 | [SandboxInput](scripts/SandboxInput.md) | Node | 1 | World clicks for the debug sandbox tools… |
+| [ScaleBase](scripts/ScaleBase.md) | Node2D |  | A packed base of `building_count` buildings to look at by hand (issue #13; run it with F6): the real game on a blank 2048² map, without waves. |
 | [SpawnPoints](scripts/SpawnPoints.md) | Node2D | 1 | Debug sandbox: spots on the map where the spawn controller sends its group ("Where: Spawn points" in the debug panel's Spawns tab). |
 | [unit_scale](scripts/unit_scale.md) | Node2D |  | Unit scale sheet… |
 
@@ -88,7 +89,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
-| [AlertBoard](scripts/AlertBoard.md) | RefCounted | 4 | What the alert strip shows. |
+| [AlertBoard](scripts/AlertBoard.md) | RefCounted | 5 | What the alert strip shows. |
 | [BuildCatalog](scripts/BuildCatalog.md) | Control | 1 | The centered build catalog… |
 | [DebugPanel](scripts/DebugPanel.md) | CanvasLayer | 1 | Lists the debug tools… |
 | [Hud](scripts/Hud.md) | CanvasLayer | 1 | The run's HUD. |
@@ -153,7 +154,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [DebugOverlay](scripts/DebugOverlay.md) | CanvasLayer | 2 | Shows performance numbers and controls for the perf prototype, and the max-FPS slider. |
-| [GpuWorld](scripts/GpuWorld.md) | Node | 5 | Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in compute shaders on the main RenderingDevice. |
+| [GpuWorld](scripts/GpuWorld.md) | Node | 6 | Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in compute shaders on the main RenderingDevice. |
 | [HordeLayer](scripts/HordeLayer.md) | RefCounted | 3 | The pixel horde inside GpuWorld (docs/pixel_horde_plan.md)… |
 | [perf_prototype](scripts/perf_prototype.md) | Node2D |  | Performance prototype: wires the GPU world, camera, brush painting and the stats overlay. |
 | [PixelMaterial](scripts/PixelMaterial.md) | RefCounted | 8 | Material ids of world cells. |

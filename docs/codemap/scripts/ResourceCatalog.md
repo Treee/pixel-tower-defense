@@ -16,7 +16,7 @@ Also: `RUBBLE: int = 0`, `ORE: int = 1`, `POWER: int = 2`, `ESSENCE: int = 3`, `
 
 ## Used by
 
-[BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [Buildings](Buildings.md), [Hud](Hud.md), [Main](Main.md), [PlayerActions](PlayerActions.md), [RunState](RunState.md), [StatisticsText](StatisticsText.md), [UiContent](UiContent.md), [UiIcons](UiIcons.md), [UpgradeCatalog](UpgradeCatalog.md), [WaveLog](WaveLog.md)
+[BotPlayer](BotPlayer.md), [BuildController](BuildController.md), [Buildings](Buildings.md), [Hud](Hud.md), [Main](Main.md), [PlayerActions](PlayerActions.md), [RunState](RunState.md), [ScaleBase](ScaleBase.md), [StatisticsText](StatisticsText.md), [UiContent](UiContent.md), [UiIcons](UiIcons.md), [UpgradeCatalog](UpgradeCatalog.md), [WaveLog](WaveLog.md)
 
 ## Tested by
 

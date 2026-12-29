@@ -343,7 +343,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Used by
 
-[DenDirector](DenDirector.md), [Main](Main.md), [perf_prototype](perf_prototype.md), [RoutesLayer](RoutesLayer.md), [SpawnTools](SpawnTools.md)
+[DenDirector](DenDirector.md), [Main](Main.md), [perf_prototype](perf_prototype.md), [RoutesLayer](RoutesLayer.md), [ScaleBase](ScaleBase.md), [SpawnTools](SpawnTools.md)
 
 ## Tested by
 

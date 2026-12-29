@@ -36,7 +36,7 @@ Also: `PROBLEM_SEVERITY: Array[BuildingInfo.Severity]`
 
 ## Used by
 
-[AlertStrip](AlertStrip.md), [ExceptionOverlay](ExceptionOverlay.md), [Hud](Hud.md), [Minimap](Minimap.md)
+[AlertStrip](AlertStrip.md), [ExceptionOverlay](ExceptionOverlay.md), [Hud](Hud.md), [Minimap](Minimap.md), [ScaleBase](ScaleBase.md)
 
 ## Tested by
 

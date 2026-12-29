@@ -76,7 +76,7 @@ The playable slice. Only wires the parts together: world, run state, waves, buil
 
 ## Used by
 
-[unit_scale](unit_scale.md)
+[ScaleBase](ScaleBase.md), [unit_scale](unit_scale.md)
 
 ## Tested by
 

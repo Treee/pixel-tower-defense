@@ -124,7 +124,7 @@ Also: `FIRST_SLOT: int = 8`, `GROUP_SIZE: int = 3`
 
 ## Used by
 
-[Main](Main.md), [WorldText](WorldText.md)
+[Main](Main.md), [ScaleBase](ScaleBase.md), [WorldText](WorldText.md)
 
 ## Tested by
 

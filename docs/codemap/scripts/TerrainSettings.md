@@ -65,7 +65,7 @@ Map generator settings: the shape of the land and how much water it holds. One R
 
 ## Used by
 
-[CaveLayout](CaveLayout.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapFile](MapFile.md), [MapSetup](MapSetup.md), [MapTools](MapTools.md), [SurfaceLayout](SurfaceLayout.md), [unit_scale](unit_scale.md)
+[CaveLayout](CaveLayout.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapFile](MapFile.md), [MapSetup](MapSetup.md), [MapTools](MapTools.md), [ScaleBase](ScaleBase.md), [SurfaceLayout](SurfaceLayout.md), [unit_scale](unit_scale.md)
 
 ## Tested by
 
