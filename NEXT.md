@@ -15,7 +15,7 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **Tests:** GUT 439/439; scenarios 140/142 (2026-12-28; pending on #27 and #41; `test_combat` fails when run alone, #43). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
-On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). The milestone "Scale to 100k turrets" is finished; the next one isn't picked yet (#16).
+On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Current milestone: "Kills count for something" (#53 to #56), design in DESIGN.md "Progression: the first slice". Next card: #53.
 
 ## Known costs
 - 100k buildings: frame median ~8 ms in a fight, p95 ~21. `Buildings` takes GPU levels in by slices (`level_sweep_ms`), so there ammo, wear and stores lag about a second. A wrecked building's alert takes 2-5 s there (user: fine). See it by hand: `game/tools/scale_base.tscn` (F6).
