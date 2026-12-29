@@ -14,7 +14,7 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **Tests:** GUT 421/421; scenarios 131/133 (2026-12-28; pending on #27 and #41). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
-On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Now: the milestone "Clear the testing list" (#1-#9), then "Scale to 100k turrets" (#10-#13; bench: `.\test\scenarios\run_scenarios.ps1 -Bench -Test scale_10k`).
+On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Now: the milestone "Scale to 100k turrets" (#10-#13; bench: `.\test\scenarios\run_scenarios.ps1 -Bench -Test scale_10k`).
 
 ## Known costs
 - GPU ~3.6 ms/tick on the full 1024² surface with lighting; ~4.5 ms with ~10k horde on 3 layers. Bot ~3 ms a decision at ~240 buildings.
