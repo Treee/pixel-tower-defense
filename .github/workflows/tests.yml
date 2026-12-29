@@ -1,0 +1,59 @@
+# Unit tests (GUT, test/unit) on every pull request into main or nightly. The job name "Unit tests"
+# is the check the branch rules require: renaming it means changing those rules too.
+# Scenario tests need a GPU window: run them locally before promoting main to nightly.
+name: Tests
+
+on:
+  pull_request:
+    branches: [main, nightly]
+
+permissions:
+  contents: read
+
+# A new push to the pull request replaces the run in progress.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.8"
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      # A plain clone, because actions/checkout can't fetch this repo's SHA-256 object ids (see
+      # nightly.yml). GITHUB_REF is the pull request already merged into its target branch.
+      - name: Check out
+        run: |
+          git clone "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+          git log --oneline -1
+
+      # Its own cache: nightly.yml's also holds the export templates, which tests don't need.
+      - name: Cache Godot
+        uses: actions/cache@v5
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-stable-editor
+
+      - name: Install Godot
+        run: |
+          if [ ! -f "$HOME/godot/godot" ]; then
+            mkdir -p "$HOME/godot"
+            curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+            unzip -q /tmp/godot.zip -d /tmp/godot
+            mv "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot/godot"
+            chmod +x "$HOME/godot/godot"
+          fi
+          "$HOME/godot/godot" --version
+
+      # Same steps as nightly.yml: the import registers class_names and imports shaders first.
+      - name: Unit tests (GUT)
+        timeout-minutes: 10
+        run: |
+          sed -i 's/^enabled=PackedStringArray(.*)/enabled=PackedStringArray()/' project.godot
+          "$HOME/godot/godot" --headless --path . --import || true
+          "$HOME/godot/godot" --headless --path . -s addons/gut/gut_cmdln.gd -gexit
