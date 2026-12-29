@@ -32,4 +32,4 @@ Also: `COOL: Color = Color(1.0, 0.8, 0.35, 0.12)`, `HOT: Color = Color(0.85, 0.0
 
 ## Tested by
 
-[test_overlays](test_overlays.md)
+[test_overlay_scenarios](test_overlay_scenarios.md), [test_overlays](test_overlays.md)

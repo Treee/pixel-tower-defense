@@ -32,4 +32,4 @@ Firepower (DESIGN.md "Overlays"): raw damage per second that can reach each cell
 
 ## Tested by
 
-[test_overlays](test_overlays.md)
+[bench_overlay_scenarios](bench_overlay_scenarios.md), [test_overlay_scenarios](test_overlay_scenarios.md), [test_overlays](test_overlays.md)

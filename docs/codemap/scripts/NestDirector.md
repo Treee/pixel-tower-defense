@@ -74,4 +74,4 @@ The GPU owns the nests themselves (reserved agents, see GpuWorld.place_nest): th
 
 ## Tested by
 
-[test_nests](test_nests.md), [test_noise](test_noise.md), [test_surface_scenarios](test_surface_scenarios.md)
+[bench_overlay_scenarios](bench_overlay_scenarios.md), [test_nests](test_nests.md), [test_noise](test_noise.md), [test_surface_scenarios](test_surface_scenarios.md)

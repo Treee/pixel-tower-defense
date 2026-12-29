@@ -172,6 +172,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 |---|---|---|---|
 | [bench_bot_scenarios](scripts/bench_bot_scenarios.md) | ScenarioTest |  | Whole bot runs in stream mode (issue #8), for what one playtest can't show… |
 | [bench_noise_scenarios](scripts/bench_noise_scenarios.md) | ScenarioTest |  | What the `noise` step (Main._step_noise… |
+| [bench_overlay_scenarios](scripts/bench_overlay_scenarios.md) | ScenarioTest |  | What the map overlays cost, on the full map… |
 | [bench_scale_scenarios](scripts/bench_scale_scenarios.md) | ScenarioTest |  | Scale bench (user, 2026-12-23… |
 | [ScenarioTest](scripts/ScenarioTest.md) | GutTest |  | Base for scenario tests (2026-12-16)… |
 | [test_boss_scenarios](scripts/test_boss_scenarios.md) | ScenarioTest |  | Boss ends (2026-12-23)… |
@@ -187,6 +188,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_horde_flyer_scenarios](scripts/test_horde_flyer_scenarios.md) | ScenarioTest |  | Pixel horde phase E, flyers (DESIGN.md "Phase E answers")… |
 | [test_horde_scenarios](scripts/test_horde_scenarios.md) | ScenarioTest |  | The pixel horde (docs/pixel_horde_plan.md). |
 | [test_material_scenarios](scripts/test_material_scenarios.md) | ScenarioTest |  | The surface materials (phase 3, 2026-12-22; DESIGN.md "Phase 3 as built")… |
+| [test_overlay_scenarios](scripts/test_overlay_scenarios.md) | ScenarioTest |  | Map overlays in the whole game (DESIGN.md "Overlays")… |
 | [test_perf_scenarios](scripts/test_perf_scenarios.md) | ScenarioTest |  | Performance at scale: CPU cost per part (FrameCosts) of a big built network, measured in the real game. |
 | [test_pickup_scenarios](scripts/test_pickup_scenarios.md) | ScenarioTest |  | Transmitters picking up drops (2026-12-17, user: "a resource dropped should never be duplicated"; extractors until 2026-12-21). |
 | [test_pocket_scenarios](scripts/test_pocket_scenarios.md) | ScenarioTest |  | Hazard pockets and den hints (surface world phase 5, 2026-12-22; DESIGN.md "Phase 5 decisions")… |

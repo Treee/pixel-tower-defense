@@ -3,6 +3,14 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Overlay checks, #6)
+- New `test_overlay_scenarios.gd` (3) and `bench_overlay_scenarios.gd`. GUT 421/421; the overlay scenarios pass, the other scenarios weren't rerun.
+- Fixed: Firepower compared a sum of all turrets roughly, so one gun moved 4 px in a base of about 360 didn't update the picture. It compares a hash of the turrets now.
+- Costs on the full map: Firepower with 500 turrets 11 ms per rebuild, at most 1.7 ms per check when nothing changed. Enemy routes 22 ms per refresh, every 2 s (picture ~10 ms; unpacking the 1 MB readback 0.3 ms): #38.
+- The burrow that traced no route: a den with no way to the core (2 of 10 seeds, one den each), marked closed by the game too: #39. Right after the start routes are missing for about 25 ticks while the field fills.
+- Fighting heat: a front at 13% of the hottest cell's heat draws at alpha 0.35. The layer hides cells under 1%.
+- The user passed the by hand checks (drawer and tooltips, Noise in a game, the minimap tint); Noise's purple could be more visible: #40.
+
 ## 2026-12-28 (Pixel horde checks, #3)
 - Five new scenario tests, no game code changed. Scenarios 124/125 (one pending on #27).
 - EMP doesn't stun-lock: 2,400 electric swarm in 20 s through 8 Riveters left the worst gun dark ~23% of the time, 1.5 s at most in one go, never all 8 at once.

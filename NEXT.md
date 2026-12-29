@@ -18,6 +18,7 @@ On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backl
 
 ## Known costs
 - GPU ~3.6 ms/tick on the full 1024² surface with lighting; ~4.5 ms with ~10k horde on 3 layers. Bot ~3 ms a decision at ~240 buildings.
+- Enemy routes overlay: 22 ms in one frame every 2 s while shown (#38). Firepower: 11 ms per rebuild at 500 turrets.
 - Old cocoon code (`cocoon.glslinc`, `NEST_SETTLE_TICKS`) is used only by cocoon/open layouts.
 
 ## Lasting gotchas

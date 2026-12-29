@@ -10,7 +10,9 @@ const CELL: float = 4.0
 
 var _buildings: Buildings
 var _world_size: int = 0
-var _signature: float = -1.0
+## The hash of the turrets last drawn (place, range, DPS), and whether there is one.
+var _signature: int = 0
+var _drawn: bool = false
 ## The last grid (DPS per cell, row by row) and its highest cell, for the legend.
 var grid: PackedFloat32Array = PackedFloat32Array()
 var highest: float = 0.0
@@ -32,14 +34,13 @@ func _init(buildings: Buildings = null, world_size: int = 0) -> void:
 
 func shown(on: bool) -> void:
 	if on:
-		_signature = -1.0 # Read again: turrets may have changed while hidden.
+		_drawn = false # Read again: turrets may have changed while hidden.
 
 
 func field() -> Image:
 	if _buildings == null:
 		return null
 	var turrets: Array[Vector4] = []
-	var signature: float = 0.0
 	var layout: BuildingLayout = _buildings.layout
 	for slot: int in layout.slots():
 		var kind: int = layout.kind_of(slot)
@@ -49,10 +50,12 @@ func field() -> Image:
 		var reach: float = BuildingCatalog.RANGES[kind] * _buildings.combat_scales(kind).z
 		var at: Vector2 = layout.position_of(slot)
 		turrets.append(Vector4(at.x, at.y, reach, dps))
-		signature += dps * (1.0 + at.x * 0.001 + at.y * 0.0001) + reach
-	if is_equal_approx(signature, _signature):
+	# Exact, not a sum compared roughly: one gun's small move must show in a base of hundreds.
+	var signature: int = turrets.hash()
+	if _drawn and signature == _signature:
 		return null
 	_signature = signature
+	_drawn = true
 	var size: int = ceili(_world_size / CELL)
 	grid = firepower_grid(turrets, size, CELL)
 	highest = 0.0
