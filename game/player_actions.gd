@@ -80,7 +80,7 @@ func refusal(at: Vector2, ignore: Array[int] = [], kind: int = -1) -> String:
 	if not layout.can_place(at, ignore):
 		return "Too close to another building"
 	if kind == BuildingCatalog.EXTRACTOR:
-		if not is_visible(at): # First, so fog doesn't give away where vents are.
+		if not is_visible(at): # First: out of sight, that is what's in the way, vent or not.
 			return "Not in sight"
 		return "" if open_ground(at, kind) else "Only goes on a gas vent"
 	if _masks != null and _masks.is_ready() and not _masks.has(at, WorldMasks.BODY_ON_ROCK) \
