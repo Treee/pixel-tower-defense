@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Real pace against the simulator, #56)
+- New bench `test/scenarios/bench_pace_scenarios.gd`: the bot from no progress, two 30-minute runs per map with progress carried over (its own save file), 3 maps, 36 minutes of real time in all (`-Bench -Select bench_pace -Test seed_a` for one).
+- Averages, real against the simulator's preset: 10k worth at 21 min (22), 50k at 29 (41), kills by level 30 59k (14k), turret DPS there 17k (343). First tech level at 22-23 min. No core lost, so the wall is unknown.
+- Second runs made no more kills (51k on average): how many enemies come limits them, not damage.
+- A trial with a level a minute and enemies x1 at level 10 rising to x6 at level 28 gave 64k by level 30. The user chose to change nothing and define the enemy rate first (#61).
+
 ## 2026-12-29 (Tech tree, #55)
 - New `game/data/tech_catalog.gd` (tracks, prices, effects; ProgressionSim uses the same formulas), `game/ui/tech_window` and `tech_row`, action `toggle_tech` (T). `LifetimeProgress` keeps the levels (`buy_tech`, `points`, `tech_changed`); `PlayerActions.buy_tech`; `RunState.earn` (pickups with the Economy bonus) and `grant_head_start`; `WaveDirector.start(seed, skipped)`; `Buildings.combat_scales` now holds upgrades times the tech tree, and Main copies it to the GPU.
 - GUT 470/470, scenarios 145/147 (pending: #27, #41). In the game with a throwaway save: levels bought, the next run began at W6 with Damage and Economy on, 435 rubble and 9 ore (a plain start has 300 and 0).

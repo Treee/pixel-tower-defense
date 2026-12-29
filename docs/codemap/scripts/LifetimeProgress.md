@@ -59,4 +59,4 @@ Also: `PATH: String = "user://lifetime.cfg"`, `DAMAGED: String = ".damaged"`
 
 ## Tested by
 
-[test_lifetime_progress](test_lifetime_progress.md), [test_lifetime_scenarios](test_lifetime_scenarios.md), [test_milestones](test_milestones.md), [test_tech_tree](test_tech_tree.md)
+[bench_pace_scenarios](bench_pace_scenarios.md), [test_lifetime_progress](test_lifetime_progress.md), [test_lifetime_scenarios](test_lifetime_scenarios.md), [test_milestones](test_milestones.md), [test_tech_tree](test_tech_tree.md)

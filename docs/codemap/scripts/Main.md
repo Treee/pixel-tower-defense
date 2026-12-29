@@ -82,4 +82,4 @@ The playable slice. Only wires the parts together: world, run state, waves, buil
 
 ## Tested by
 
-[bench_bot_scenarios](bench_bot_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_horde_scenarios](test_horde_scenarios.md), [test_lifetime_scenarios](test_lifetime_scenarios.md), [test_overlays](test_overlays.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_power_scenarios](test_power_scenarios.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [bench_pace_scenarios](bench_pace_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_horde_scenarios](test_horde_scenarios.md), [test_lifetime_scenarios](test_lifetime_scenarios.md), [test_overlays](test_overlays.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_power_scenarios](test_power_scenarios.md)

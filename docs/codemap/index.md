@@ -182,6 +182,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [bench_bot_scenarios](scripts/bench_bot_scenarios.md) | ScenarioTest |  | Whole bot runs in stream mode (issue #8), for what one playtest can't show… |
 | [bench_noise_scenarios](scripts/bench_noise_scenarios.md) | ScenarioTest |  | What the `noise` step (Main._step_noise… |
 | [bench_overlay_scenarios](scripts/bench_overlay_scenarios.md) | ScenarioTest |  | What the map overlays cost, on the full map… |
+| [bench_pace_scenarios](scripts/bench_pace_scenarios.md) | ScenarioTest |  | The real pace of progression, to compare with ProgressionSim (issue #56)… |
 | [bench_scale_scenarios](scripts/bench_scale_scenarios.md) | ScenarioTest |  | Scale bench (user, 2026-12-23… |
 | [bench_surface_scenarios](scripts/bench_surface_scenarios.md) | ScenarioTest |  | What the surface world's trees and pockets cost, and what pockets do to the bot (issue #4). |
 | [ScenarioTest](scripts/ScenarioTest.md) | GutTest |  | Base for scenario tests (2026-12-16)… |

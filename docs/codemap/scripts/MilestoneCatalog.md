@@ -53,4 +53,4 @@ Also: `RARITY_NAMES: PackedStringArray`, `RARITY_COLORS: Array[Color]`, `FIRST_D
 
 ## Tested by
 
-[test_lifetime_progress](test_lifetime_progress.md), [test_milestones](test_milestones.md)
+[bench_pace_scenarios](bench_pace_scenarios.md), [test_lifetime_progress](test_lifetime_progress.md), [test_milestones](test_milestones.md)
