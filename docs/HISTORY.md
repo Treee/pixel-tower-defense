@@ -3,6 +3,11 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Lifetime kills, #53)
+- New `game/lifetime_progress.gd` (LifetimeProgress, autoload `Lifetime`): real kills, worth (each kill at the multipliers of its moment) and the multipliers by source. Milestones and the billion count worth. Saved every 10 s and on exit, through a temporary file, with the previous save as backup; a damaged file is set aside.
+- `Main.counts_for_lifetime()`: only when main.tscn is the running scene itself, and until a cheat, sandbox tool, the turret element picker or the line of sight switch is used. The bot, custom maps and Next wave still count.
+- GUT 448/448, scenarios 141/143 (pending: #27, #41). In the game, with simulated kill counts: they were counted, a cheat stopped it, the total was still there after a restart.
+
 ## 2026-12-28 (Extractor on gas vents, #45)
 - New building kind 8 (`BuildingCatalog.EXTRACTOR`), DESIGN.md "Extractor on gas vents". Placement reads two new mask bits (`WorldMasks.VENT_MIDDLE`, `VENT_EXPLOSIVE`); `PlayerActions.can_place`, `open_ground` and `refusal` take a kind, `snap` puts the ghost on the vent. `pockets.glsl` got modes TAP (drain the pocket) and RELEASE (the burst), and a building on the throat stops the leak.
 - Measured: 30 rubble in 10 s from one vent of each gas; a wreck lets out about 110 px of gas.

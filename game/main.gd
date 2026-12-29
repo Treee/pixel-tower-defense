@@ -91,6 +91,8 @@ var _supply_sample_left: float = 0.0
 var _painting: bool = false
 var _click_spawning: bool = false
 var _placing_points: bool = false
+# A cheat or sandbox tool changed this run, so its kills no longer count for Lifetime.
+var _tampered: bool = false
 # Agent groups waiting for their spawn point: [variant, hp_scale, at]. One goes out per physics
 # tick, since GpuWorld spawns a tick's agents round a single spot.
 var _point_spawns: Array[Array] = []
@@ -152,6 +154,7 @@ func _ready() -> void:
 	Preferences.core_color_changed.connect(func(color: Color) -> void: gpu_world.core_color = color)
 	debug_panel.setting_changed.connect(_on_debug_setting)
 	debug_panel.cheat_pressed.connect(_on_debug_cheat)
+	_watch_for_cheats()
 	debug_panel.map_tools.new_map_requested.connect(_on_new_map)
 	debug_panel.map_tools.paint_changed.connect(_on_paint_changed)
 	debug_panel.map_tools.map_save_requested.connect(_on_map_save)
@@ -762,8 +765,36 @@ func _on_tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: 
 	run_state.damage_core(core_damage)
 	wave_director.report_alive(alive)
 	wave_director.add_kills(kills)
+	if counts_for_lifetime():
+		Lifetime.add_kills(kills)
 	wave_director.boss_alive = gpu_world.wave_boss_alive()
 	debug_overlay.set_info(alive, gpu_world.turret_count, gpu_world.world_size, "-", 0)
+
+
+## Whether this run's kills go to the player's lifetime totals: only in the real game (tests and
+## tools put this scene inside their own), and until a cheat or sandbox tool is used.
+func counts_for_lifetime() -> bool:
+	return not _tampered and get_tree().current_scene == self
+
+
+# Cheats and sandbox tools that make kills easier or enemies out of nothing end the run's count.
+# Skipping to the next wave is a normal player action, and looks, the bot and map settings are fine.
+func _watch_for_cheats() -> void:
+	var tamper: Callable = func() -> void: _tampered = true
+	debug_panel.cheat_pressed.connect(func(cheat: StringName) -> void:
+		if cheat != &"next_wave":
+			_tampered = true)
+	debug_panel.setting_changed.connect(func(setting: StringName, _value: Variant) -> void:
+		if setting == &"turret_element" or setting == &"line_of_sight":
+			_tampered = true)
+	var tools: SpawnTools = debug_panel.spawn_tools
+	tools.sandbox_changed.connect(tamper.unbind(1))
+	tools.surge_requested.connect(tamper)
+	tools.spawn_requested.connect(tamper.unbind(3))
+	tools.horde_spawn_requested.connect(tamper.unbind(3))
+	tools.kill_all_requested.connect(tamper)
+	sandbox_input.painted.connect(tamper.unbind(3))
+	sandbox_input.spawn_clicked.connect(tamper.unbind(1))
 
 
 # Once a second (with the fog picture): the bot keeps clear of sleeping dens, and placement
@@ -1100,6 +1131,7 @@ func debug_snapshot() -> Dictionary:
 		"nests": nest_director.placed(),
 		"dens": den_director.count(),
 		"essence": run_state.amount_of(ResourceCatalog.ESSENCE),
+		"lifetime": "%d kills, worth %.1f%s" % [Lifetime.kills, Lifetime.worth, "" if counts_for_lifetime() else " (not counting)"],
 	}
 
 

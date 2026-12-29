@@ -16,6 +16,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [CaveLayout](scripts/CaveLayout.md) | StructureSites | 1 | The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [DayCycle](scripts/DayCycle.md) | Node | 1 | Time of day and the light it gives. |
 | [DenDirector](scripts/DenDirector.md) | Node | 3 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
+| [LifetimeProgress](scripts/LifetimeProgress.md) | Node | 1 | What the player has earned over all runs (autoload `Lifetime`; DESIGN.md "Progression: the first slice"), saved in user://. |
 | [Main](scripts/Main.md) | Node2D | 2 | The playable slice. |
 | [MapSetup](scripts/MapSetup.md) | RefCounted | 2 | The map the next run starts on, picked in the debug map builder. |
 | [NestDirector](scripts/NestDirector.md) | Node | 1 | Nests (user, 2026-12-15): the places waves stream out of. |
@@ -192,6 +193,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_horde_element_scenarios](scripts/test_horde_element_scenarios.md) | ScenarioTest |  | Pixel horde phase E, element kinds (docs/pixel_horde_plan.md; DESIGN.md "Phase E answers")… |
 | [test_horde_flyer_scenarios](scripts/test_horde_flyer_scenarios.md) | ScenarioTest |  | Pixel horde phase E, flyers (DESIGN.md "Phase E answers")… |
 | [test_horde_scenarios](scripts/test_horde_scenarios.md) | ScenarioTest |  | The pixel horde (docs/pixel_horde_plan.md). |
+| [test_lifetime_scenarios](scripts/test_lifetime_scenarios.md) | ScenarioTest |  | The player's lifetime totals (LifetimeProgress) and test runs: kills made here must not reach them. |
 | [test_material_scenarios](scripts/test_material_scenarios.md) | ScenarioTest |  | The surface materials (phase 3, 2026-12-22; DESIGN.md "Phase 3 as built")… |
 | [test_overlay_scenarios](scripts/test_overlay_scenarios.md) | ScenarioTest |  | Map overlays in the whole game (DESIGN.md "Overlays")… |
 | [test_perf_scenarios](scripts/test_perf_scenarios.md) | ScenarioTest |  | Performance at scale: CPU cost per part (FrameCosts) of a big built network, measured in the real game. |
@@ -223,6 +225,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_frame_stats](scripts/test_frame_stats.md) | GutTest |  | FrameStats: per-part percentiles over frames, for the scenario tests' performance checks. |
 | [test_horde_cells](scripts/test_horde_cells.md) | GutTest |  | The pixel horde's cell maths on the CPU side (HordeLayer mirrors horde_common.glslinc and take_damage in horde.glsl)… |
 | [test_inspector](scripts/test_inspector.md) | GutTest |  | Phase 3 of the UI… |
+| [test_lifetime_progress](scripts/test_lifetime_progress.md) | GutTest |  | LifetimeProgress: kills, their worth and the multipliers kept apart, and a save that survives damage. |
 | [test_management](scripts/test_management.md) | GutTest |  | Phase 2 UI… |
 | [test_mark_tool](scripts/test_mark_tool.md) | GutTest |  | Mark tool: which cells a drag covers (the GPU marks the stone and ore in them). |
 | [test_nests](scripts/test_nests.md) | GutTest |  | Nests (user, 2026-12-15): NestDirector's list, growth and rewards; waves streaming out of nests (WaveDirector.pick_nests) and the forecast naming them. |

@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 MCPRuntimeServer="*res://addons/godot_mcp_toolkit/runtime/mcp_runtime_server.gd"
 Preferences="*res://game/ui/preferences.gd"
 Updater="*res://game/update/updater.tscn"
+Lifetime="*res://game/lifetime_progress.gd"
 
 [display]
 
