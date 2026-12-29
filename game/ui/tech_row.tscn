@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/tech_row.gd" id="1_script"]
+
+[node name="TechRow" type="HBoxContainer"]
+theme_override_constants/separation = 12
+script = ExtResource("1_script")
+
+[node name="Texts" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="NameLabel" type="Label" parent="Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="DescriptionLabel" type="Label" parent="Texts"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+
+[node name="LevelLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.647, 0.639, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+
+[node name="EffectLabel" type="Label" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BuyButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 30)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+alignment = 2

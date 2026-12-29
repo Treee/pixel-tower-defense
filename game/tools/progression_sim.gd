@@ -5,12 +5,7 @@ extends RefCounted
 ## wave can't be beaten (the wall); then a fresh run with the tree kept. It answers how long
 ## each kill milestone takes and how many runs that is, so the curve's knobs can be tuned in
 ## seconds instead of 100-hour playtests. Knobs: ProgressionSettings.
-## The milestones are the game's own (MilestoneCatalog).
-
-## The tree tracks the model buys, in this order when costs tie.
-enum Track { DAMAGE, ECONOMY, WORTH, START }
-const TRACK_NAMES: PackedStringArray = ["Damage", "Economy", "Worth", "Start"]
-
+## The milestones are the game's own (MilestoneCatalog), and so are the tree's tracks (TechCatalog).
 
 ## A milestone and when the model reached it.
 class MilestoneHit:
@@ -20,7 +15,7 @@ class MilestoneHit:
 	var run: int
 
 
-## Levels bought in each Track.
+## Levels bought in each TechCatalog.Track.
 class TechTree:
 	var levels: PackedInt32Array = [0, 0, 0, 0]
 	## Points earned and not yet spent.
@@ -152,42 +147,28 @@ func timeout(wave: int) -> float:
 
 # --- The player ---------------------------------------------------------------------------
 
-## Multiplier a Track gives at [param level].
-func track_bonus(track: Track, level: int) -> float:
-	match track:
-		Track.DAMAGE:
-			return pow(settings.damage_per_level, level)
-		Track.ECONOMY:
-			return pow(settings.economy_per_level, level)
-		Track.WORTH:
-			return pow(settings.worth_per_level, level)
-	return 1.0
+## Multiplier [param track] gives at [param level].
+func track_bonus(track: TechCatalog.Track, level: int) -> float:
+	return TechCatalog.scale_in(settings, track, level)
 
 
 ## Points the next level of [param track] costs at [param level].
-func track_cost(track: Track, level: int) -> float:
-	match track:
-		Track.DAMAGE:
-			return settings.damage_cost * pow(settings.damage_cost_growth, level)
-		Track.ECONOMY:
-			return settings.economy_cost * pow(settings.economy_cost_growth, level)
-		Track.WORTH:
-			return settings.worth_cost * pow(settings.worth_cost_growth, level)
-	return settings.start_cost * pow(settings.start_cost_growth, level)
+func track_cost(track: TechCatalog.Track, level: int) -> float:
+	return TechCatalog.cost_in(settings, track, level)
 
 
 ## The player's damage per second at [param wave] of a run with [param tree].
 func dps(wave: int, tree: TechTree) -> float:
-	var economy: float = track_bonus(Track.ECONOMY, tree.levels[Track.ECONOMY])
+	var economy: float = track_bonus(TechCatalog.Track.ECONOMY, tree.levels[TechCatalog.Track.ECONOMY])
 	var spike: float = pow(settings.ascension_damage, tree.ascensions)
-	return settings.base_dps * spike * track_bonus(Track.DAMAGE, tree.levels[Track.DAMAGE]) * pow((wave + settings.dps_offset_waves) * economy, settings.dps_exponent)
+	return settings.base_dps * spike * track_bonus(TechCatalog.Track.DAMAGE, tree.levels[TechCatalog.Track.DAMAGE]) * pow((wave + settings.dps_offset_waves) * economy, settings.dps_exponent)
 
 
 ## Kills one enemy of [param wave] is worth with [param tree] and [param milestones] reached
 ## (tier, Worth track, ascensions, milestone bonus).
 func kill_worth(wave: int, tree: TechTree, milestones: int) -> float:
 	var bonus: float = 1.0 + settings.milestone_worth_bonus * milestones
-	return worth(wave) * track_bonus(Track.WORTH, tree.levels[Track.WORTH]) * pow(settings.ascension_worth, tree.ascensions) * bonus
+	return worth(wave) * track_bonus(TechCatalog.Track.WORTH, tree.levels[TechCatalog.Track.WORTH]) * pow(settings.ascension_worth, tree.ascensions) * bonus
 
 
 ## Highest level any track may reach with [param tree]'s ascensions (-1 = no cap).
@@ -248,7 +229,7 @@ func wave_seconds(wave: int, tree: TechTree) -> float:
 
 ## The wave a new run starts at, from the Start track and the best wave reached so far.
 func start_wave(tree: TechTree, best_wave: int) -> int:
-	var head: int = tree.levels[Track.START] * settings.start_waves_per_level
+	var head: int = tree.levels[TechCatalog.Track.START] * settings.start_waves_per_level
 	return 1 + mini(head, floori(best_wave * settings.start_share_of_best))
 
 
@@ -260,11 +241,11 @@ func spend(tree: TechTree, best_wave: int) -> void:
 	while true:
 		var pick: int = -1
 		var pick_cost: float = INF
-		for value: int in Track.values():
-			var track: Track = value as Track
+		for value: int in TechCatalog.Track.values():
+			var track: TechCatalog.Track = value as TechCatalog.Track
 			if cap >= 0 and tree.levels[track] >= cap:
 				continue
-			if track == Track.START and start_wave(tree, best_wave) - 1 < tree.levels[Track.START] * settings.start_waves_per_level:
+			if track == TechCatalog.Track.START and start_wave(tree, best_wave) - 1 < tree.levels[TechCatalog.Track.START] * settings.start_waves_per_level:
 				continue
 			var cost: float = track_cost(track, tree.levels[track])
 			if cost < pick_cost:
@@ -369,7 +350,7 @@ static func report(campaign: Campaign) -> String:
 		if not run.lost and not run.ascended:
 			ending += "  (stopped)"
 		lines.append("%3d %4d %5d %5d %7.2f %6.2f  %-10s %3d %3d %5d %5d%s" % [run.number, run.ring, run.start_wave, run.end_wave, run.hours, run.held_hours, short_number(run.kills),
-				run.levels[Track.DAMAGE], run.levels[Track.ECONOMY], run.levels[Track.WORTH], run.levels[Track.START], ending])
+				run.levels[TechCatalog.Track.DAMAGE], run.levels[TechCatalog.Track.ECONOMY], run.levels[TechCatalog.Track.WORTH], run.levels[TechCatalog.Track.START], ending])
 	lines.append("")
 	lines.append("milestone  rarity      hours   run  gap(h)")
 	var last: float = 0.0

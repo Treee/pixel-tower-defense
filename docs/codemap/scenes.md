@@ -74,6 +74,7 @@ Instanced in: `game/main.tscn`
 - `FloatingHud`: instance of `game/ui/hud/floating_hud.tscn`
 - `BuildCatalog`: instance of `game/ui/build_catalog.tscn`
 - `StatisticsWindow`: instance of `game/ui/statistics_window.tscn`
+- `TechWindow`: instance of `game/ui/tech_window.tscn`
 - `SettingsWindow`: instance of `game/ui/settings_window.tscn`
 
 Instanced in: `game/main.tscn`
@@ -162,7 +163,7 @@ Loaded by: [test_milestones](scripts/test_milestones.md)
 
 Instanced in: `game/ui/hud/floating_hud.tscn`
 
-Loaded by: [test_milestones](scripts/test_milestones.md)
+Loaded by: [test_milestones](scripts/test_milestones.md), [test_tech_tree](scripts/test_tech_tree.md)
 
 ## game/ui/hud/minimap.tscn
 
@@ -271,6 +272,20 @@ Instanced in: `game/ui/debug_panel.tscn`
 - `.` (Control): [StatisticsWindow](scripts/StatisticsWindow.md)
 
 Instanced in: `game/ui/hud.tscn`
+
+## game/ui/tech_row.tscn
+
+- `.` (HBoxContainer): [TechRow](scripts/TechRow.md)
+
+Loaded by: [TechWindow](scripts/TechWindow.md)
+
+## game/ui/tech_window.tscn
+
+- `.` (Control): [TechWindow](scripts/TechWindow.md)
+
+Instanced in: `game/ui/hud.tscn`
+
+Loaded by: [test_tech_tree](scripts/test_tech_tree.md)
 
 ## game/ui/update_panel.tscn
 

@@ -43,4 +43,4 @@ Also: `DIRECTION_NAMES: PackedStringArray`
 
 ## Tested by
 
-[test_alerts](test_alerts.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_progression_sim](test_progression_sim.md), [test_waves](test_waves.md)
+[test_alerts](test_alerts.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_progression_sim](test_progression_sim.md), [test_tech_tree](test_tech_tree.md), [test_waves](test_waves.md)

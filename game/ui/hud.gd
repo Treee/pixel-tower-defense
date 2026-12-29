@@ -3,9 +3,9 @@ extends CanvasLayer
 ## The run's HUD. The floating modules (FloatingHud: core and resources with the alert strip,
 ## the wave carousel, time, hint line, quickbar, bottom right the selection inspector, the
 ## drawers and the management grid, markers over buildings in trouble, and the cursor tooltip)
-## plus the centered windows (build catalog, settings) and the game-over panel. It only displays
+## plus the centered windows (build catalog, statistics, tech tree, settings) and the game-over panel. It only displays
 ## what it's told and reports clicks with signals; main wires it up through the methods below.
-## Escape closes the topmost window (settings, statistics, the catalog, then a drawer) before the build
+## Escape closes the topmost window (settings, tech tree, statistics, the catalog, then a drawer) before the build
 ## tools see it; only one drawer is open at a time. Alerts (AlertBoard) come from the buildings'
 ## problems, read every alert_refresh real seconds, and from events raised by main (raise_alert)
 ## or seen here (the core taking damage).
@@ -55,6 +55,8 @@ var _core_at: Vector2 = Vector2.ZERO
 @onready var build_catalog: BuildCatalog = %BuildCatalog
 @onready var settings_window: SettingsWindow = %SettingsWindow
 @onready var statistics_window: StatisticsWindow = %StatisticsWindow
+@onready var tech_window: TechWindow = %TechWindow
+@onready var game_over_tech_button: Button = %GameOverTechButton
 @onready var minimap: Minimap = floating.minimap
 @onready var quickbar: Quickbar = floating.quickbar
 @onready var inspector: Inspector = floating.inspector
@@ -87,6 +89,8 @@ func _ready() -> void:
 	overlay_drawer.layer_picked.connect(overlay_picked.emit)
 	overlay_drawer.follow_tool_toggled.connect(overlay_follow_tool_toggled.emit)
 	statistics_window.visibility_changed.connect(_show_open)
+	floating.milestone_tracker.tech_pressed.connect(toggle_tech)
+	game_over_tech_button.pressed.connect(toggle_tech)
 	minimap.navigate_requested.connect(locate_requested.emit)
 	quickbar.layout_changed.connect(quickbar_changed.emit)
 	quickbar.edited.connect(func() -> void: Preferences.set_quickbar(quickbar.names()))
@@ -111,6 +115,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if settings_window.visible:
 		settings_window.close()
+	elif tech_window.visible:
+		tech_window.close()
 	elif statistics_window.visible:
 		statistics_window.close()
 	elif build_catalog.visible:
@@ -234,6 +240,17 @@ func toggle_statistics() -> void:
 	statistics_window.toggle()
 
 
+## Opens or closes the tech tree (T, the tech points in the tracker or the game-over panel).
+func toggle_tech() -> void:
+	tech_window.toggle()
+
+
+## Hands the tech tree the player's lifetime progress; without it the tree stays shut.
+func setup_tech(lifetime: LifetimeProgress) -> void:
+	tech_window.setup(lifetime)
+	game_over_tech_button.show()
+
+
 ## The quickbar's active row: the tool each number key picks.
 func quickbar_tools() -> Array[int]:
 	return quickbar.active_tools()
@@ -303,6 +320,11 @@ func set_core_hp(hp: int, max_hp: int) -> void:
 ## The player's totals over all runs (see MilestoneTracker.show_totals).
 func show_lifetime(kills: int, worth: float, kill_worth: float, counting: bool) -> void:
 	floating.milestone_tracker.show_totals(kills, worth, kill_worth, counting)
+
+
+## Tech points to spend and how many tracks they can buy (see MilestoneTracker.show_tech).
+func show_tech_points(points: int, affordable: int) -> void:
+	floating.milestone_tracker.show_tech(points, affordable)
 
 
 ## A lifetime milestone was reached: its pop-up.
@@ -431,7 +453,7 @@ func _apply_preferences() -> void:
 func _apply_ui_scale() -> void:
 	var ui_scale: float = Preferences.ui_scale
 	var screen: Vector2 = get_viewport().get_visible_rect().size
-	for root: Control in [floating, build_catalog, settings_window, game_over_panel] as Array[Control]:
+	for root: Control in [floating, build_catalog, tech_window, settings_window, game_over_panel] as Array[Control]:
 		root.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		# Grow toward the bottom right, or a new size is applied around the old center.
 		root.grow_horizontal = Control.GROW_DIRECTION_END

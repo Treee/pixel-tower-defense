@@ -8,7 +8,7 @@ extends Node
 ## Every action that changes something emits [signal acted], a readable log of the run.
 
 ## An action changed the run: [param action] names it (build, sell, move, wall, mark,
-## upgrade, overdrive, refinery_element), [param details] says what and where.
+## upgrade, tech, overdrive, refinery_element), [param details] says what and where.
 signal acted(action: StringName, details: Dictionary)
 ## A wall pixel was bought at [param cell] (main paints it into the world).
 signal wall_painted(cell: Vector2i)
@@ -24,6 +24,7 @@ signal stone_marked(cells: Rect2i, on: bool)
 const VENT_SNAP: int = 4
 
 var _run_state: RunState
+var _lifetime: LifetimeProgress = null
 var _buildings: Buildings
 var _world_size: int = 0
 var _visibility: PackedByteArray = PackedByteArray()
@@ -35,6 +36,11 @@ func setup(run_state: RunState, buildings: Buildings, world_size: int) -> void:
 	_run_state = run_state
 	_buildings = buildings
 	_world_size = world_size
+
+
+## Hands down the player's lifetime progress, for the tech tree (none in tests and tools).
+func set_lifetime(lifetime: LifetimeProgress) -> void:
+	_lifetime = lifetime
 
 
 ## Takes the latest fog picture (see [signal GpuWorld.visibility_read]): buildings and walls may
@@ -196,6 +202,14 @@ func buy_upgrade(track: int) -> bool:
 	if not _run_state.buy_upgrade(track):
 		return false
 	acted.emit(&"upgrade", {"track": track, "level": _run_state.upgrade_level(track)})
+	return true
+
+
+## Buys the next level of tech [param track] with tech points if possible; returns whether it did.
+func buy_tech(track: TechCatalog.Track) -> bool:
+	if _lifetime == null or not _lifetime.buy_tech(track):
+		return false
+	acted.emit(&"tech", {"track": track, "level": _lifetime.tech_level(track)})
 	return true
 
 

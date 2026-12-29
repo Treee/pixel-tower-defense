@@ -21,6 +21,13 @@ signal upgrade_changed(track: int, level: int)
 ## The flow source for income lost because the store was full.
 const LOST: String = "Lost: store full"
 const OTHER: String = "Other"
+## The flow source for the Economy track's part of what is picked up.
+const TECH: String = "Economy tech"
+## The flow source for what a run that skips waves starts with.
+const HEAD_START: String = "Head start"
+
+## What the tech tree multiplies income from pickups by (see [method earn]).
+var income_scale: float = 1.0
 
 var core_hp: int = 0
 
@@ -28,6 +35,8 @@ var core_hp: int = 0
 var _amounts: Array[int] = []
 # Level per upgrade track, indexed by UpgradeCatalog id.
 var _levels: Array[int] = []
+# Per resource: the part of income_scale's bonus below one whole unit, kept for the next pickup.
+var _bonus_carry: Dictionary[int, float] = {}
 # Core repair below one whole HP, kept for the next tick.
 var _repair_carry: float = 0.0
 
@@ -36,6 +45,7 @@ var _repair_carry: float = 0.0
 func reset() -> void:
 	_amounts.clear()
 	_amounts.resize(ResourceCatalog.count())
+	_bonus_carry.clear()
 	_levels.clear()
 	_levels.resize(UpgradeCatalog.count())
 	_amounts[ResourceCatalog.RUBBLE] = mini(start_rubble, capacity_of(ResourceCatalog.RUBBLE))
@@ -153,6 +163,26 @@ func add(resource: int, amount: int, source: String = OTHER) -> int:
 		resource_flowed.emit(resource, LOST, kept - amount)
 	resource_changed.emit(resource, _amounts[resource])
 	return kept
+
+
+## Adds [param amount] picked up, plus the tech tree's bonus on it (its own source, so the piles
+## themselves are still counted once).
+func earn(resource: int, amount: int, source: String) -> void:
+	add(resource, amount, source)
+	var bonus: float = _bonus_carry.get(resource, 0.0) + maxi(amount, 0) * (income_scale - 1.0)
+	var whole: int = floori(bonus + 1e-6)
+	_bonus_carry[resource] = bonus - whole
+	add(resource, whole, TECH)
+
+
+## Gives a run that skips waves [param amount] of [param resource] to begin with. It may go past
+## the cap; nothing more comes in until it is spent below it.
+func grant_head_start(resource: int, amount: int) -> void:
+	if amount <= 0:
+		return
+	_amounts[resource] += amount
+	resource_flowed.emit(resource, HEAD_START, amount)
+	resource_changed.emit(resource, _amounts[resource])
 
 
 func damage_core(amount: int) -> void:

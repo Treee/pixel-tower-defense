@@ -65,7 +65,7 @@ Knobs for ProgressionSim, the model that paces the road to a billion kills (DESI
 
 ## Used by
 
-[progression_sim_cli](progression_sim_cli.md), [progression_sim_runner](progression_sim_runner.md), [ProgressionSim](ProgressionSim.md)
+[progression_sim_cli](progression_sim_cli.md), [progression_sim_runner](progression_sim_runner.md), [ProgressionSim](ProgressionSim.md), [TechCatalog](TechCatalog.md)
 
 ## Tested by
 

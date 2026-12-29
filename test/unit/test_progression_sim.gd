@@ -73,7 +73,7 @@ func test_more_damage_never_makes_a_run_shallower() -> void:
 	var last_wall: int = 0
 	for level: int in range(0, 12, 2):
 		var tree: ProgressionSim.TechTree = ProgressionSim.TechTree.new()
-		tree.levels[ProgressionSim.Track.DAMAGE] = level
+		tree.levels[TechCatalog.Track.DAMAGE] = level
 		var reached: int = sim.wall(tree, 5000)
 		assert_true(reached >= last_wall, "damage level %d walls at W%d (before: W%d)" % [level, reached, last_wall])
 		last_wall = reached
@@ -82,9 +82,9 @@ func test_more_damage_never_makes_a_run_shallower() -> void:
 func test_spending_buys_the_cheapest_level_first() -> void:
 	var sim: ProgressionSim = _sim()
 	var tree: ProgressionSim.TechTree = ProgressionSim.TechTree.new()
-	tree.points = sim.track_cost(ProgressionSim.Track.DAMAGE, 0)
+	tree.points = sim.track_cost(TechCatalog.Track.DAMAGE, 0)
 	sim.spend(tree, 0)
-	assert_eq(tree.levels[ProgressionSim.Track.DAMAGE], 1)
+	assert_eq(tree.levels[TechCatalog.Track.DAMAGE], 1)
 	assert_almost_eq(tree.points, 0.0, 1e-6)
 
 
@@ -159,7 +159,7 @@ func test_the_default_preset_loads() -> void:
 func test_start_track_waits_for_a_best_wave_to_skip_to() -> void:
 	var sim: ProgressionSim = _sim()
 	var tree: ProgressionSim.TechTree = ProgressionSim.TechTree.new()
-	tree.levels[ProgressionSim.Track.START] = 4
+	tree.levels[TechCatalog.Track.START] = 4
 	assert_eq(sim.start_wave(tree, 0), 1, "nothing reached yet: start at W1")
 	assert_eq(sim.start_wave(tree, 1000), 1 + 4 * sim.settings.start_waves_per_level)
 	assert_eq(sim.start_wave(tree, 20), 1 + floori(20 * sim.settings.start_share_of_best), "never past the share of the best wave")

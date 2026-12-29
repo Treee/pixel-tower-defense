@@ -225,8 +225,10 @@ var _surge_nest: int = -1
 
 ## Starts the run: the first break, then waves. [param fixed_seed] fixes every roll of the run (waves,
 ## nests, dens); negative picks a random one.
-func start(fixed_seed: int = -1) -> void:
-	wave = 0
+## [param skipped] waves count as over (the tech tree's Head start): the first break is as much
+## longer as their breaks were, to spend what they gave.
+func start(fixed_seed: int = -1, skipped: int = 0) -> void:
+	wave = skipped
 	current_plan = null
 	sealed_levels = 0
 	kills = 0
@@ -235,8 +237,8 @@ func start(fixed_seed: int = -1) -> void:
 	else:
 		_rng.randomize()
 		run_seed = _rng.randi()
-	forecast_changed.emit(plan_for(1))
-	_begin_break(first_break_seconds)
+	forecast_changed.emit(plan_for(wave + 1))
+	_begin_break(first_break_seconds + break_seconds * skipped)
 	stream = keep_stream
 
 

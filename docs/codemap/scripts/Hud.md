@@ -2,7 +2,7 @@
 
 `game/ui/hud.gd` · extends `CanvasLayer`
 
-The run's HUD. The floating modules (FloatingHud: core and resources with the alert strip, the wave carousel, time, hint line, quickbar, bottom right the selection inspector, the drawers and the management grid, markers over buildings in trouble, and the cursor tooltip) plus the centered windows (build catalog, settings) and the game-over panel. It only displays what it's told and reports clicks with signals; main wires it up through the methods below. Escape closes the topmost window (settings, statistics, the catalog, then a drawer) before the build tools see it; only one drawer is open at a time. Alerts (AlertBoard) come from the buildings' problems, read every alert_refresh real seconds, and from events raised by main (raise_alert) or seen here (the core taking damage).
+The run's HUD. The floating modules (FloatingHud: core and resources with the alert strip, the wave carousel, time, hint line, quickbar, bottom right the selection inspector, the drawers and the management grid, markers over buildings in trouble, and the cursor tooltip) plus the centered windows (build catalog, statistics, tech tree, settings) and the game-over panel. It only displays what it's told and reports clicks with signals; main wires it up through the methods below. Escape closes the topmost window (settings, tech tree, statistics, the catalog, then a drawer) before the build tools see it; only one drawer is open at a time. Alerts (AlertBoard) come from the buildings' problems, read every alert_refresh real seconds, and from events raised by main (raise_alert) or seen here (the core taking damage).
 
 ## Signals
 
@@ -27,6 +27,8 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `@onready build_catalog: BuildCatalog = %BuildCatalog`
 - `@onready settings_window: SettingsWindow = %SettingsWindow`
 - `@onready statistics_window: StatisticsWindow = %StatisticsWindow`
+- `@onready tech_window: TechWindow = %TechWindow`
+- `@onready game_over_tech_button: Button = %GameOverTechButton`
 - `@onready minimap: Minimap = floating.minimap`
 - `@onready quickbar: Quickbar = floating.quickbar`
 - `@onready inspector: Inspector = floating.inspector`
@@ -50,6 +52,8 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `show_overlay(id: StringName, chosen: StringName) -> void`: The overlay shown now ("" for none) and the one picked by hand, for the drawer.
 - `show_overlay_field(texture: Texture2D, cell: float, tint: Color) -> void`: The active overlay's field for the minimap (see Minimap.show_field).
 - `toggle_statistics() -> void`: Opens or closes the statistics window (I or the grid button).
+- `toggle_tech() -> void`: Opens or closes the tech tree (T, the tech points in the tracker or the game-over panel).
+- `setup_tech(lifetime: LifetimeProgress) -> void`: Hands the tech tree the player's lifetime progress; without it the tree stays shut.
 - `quickbar_tools() -> Array[int]`: The quickbar's active row: the tool each number key picks.
 - `set_world(texture: Texture2D, world_size: int) -> void`: Hands the minimap the world's picture and size (world pixels on a side).
 - `show_view(view: Rect2) -> void`: The camera's view in world pixels, for the minimap's frame.
@@ -59,6 +63,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `show_resource(resource: int, amount: int, cap: int, sources: Dictionary, net: float, trend: float, limits: PackedStringArray) -> void`: Shows one resource in the HUD (if pinned) and the resources drawer (if open); rubble also prices the quickbar and catalog. See CoreResources.tooltip_for for the arguments.
 - `set_core_hp(hp: int, max_hp: int) -> void`
 - `show_lifetime(kills: int, worth: float, kill_worth: float, counting: bool) -> void`: The player's totals over all runs (see MilestoneTracker.show_totals).
+- `show_tech_points(points: int, affordable: int) -> void`: Tech points to spend and how many tracks they can buy (see MilestoneTracker.show_tech).
 - `show_milestone(milestone: MilestoneCatalog.Milestone) -> void`: A lifetime milestone was reached: its pop-up.
 - `show_break(seconds: float, next: int) -> void`: A break of *seconds* before wave *next*.
 - `show_wave(wave: int) -> void`
@@ -88,7 +93,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 
 ## Uses
 
-[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [FloatingHud](FloatingHud.md), [FrameCosts](FrameCosts.md), [Inspector](Inspector.md), [ManagementGrid](ManagementGrid.md), [MilestoneCatalog](MilestoneCatalog.md), [Minimap](Minimap.md), [Network](Network.md), [OverlayDrawer](OverlayDrawer.md), [OverlayLayer](OverlayLayer.md), [Quickbar](Quickbar.md), [ResourceCatalog](ResourceCatalog.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [UiContent](UiContent.md), [UiPreferences](UiPreferences.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
+[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [FloatingHud](FloatingHud.md), [FrameCosts](FrameCosts.md), [Inspector](Inspector.md), [LifetimeProgress](LifetimeProgress.md), [ManagementGrid](ManagementGrid.md), [MilestoneCatalog](MilestoneCatalog.md), [Minimap](Minimap.md), [Network](Network.md), [OverlayDrawer](OverlayDrawer.md), [OverlayLayer](OverlayLayer.md), [Quickbar](Quickbar.md), [ResourceCatalog](ResourceCatalog.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [TechWindow](TechWindow.md), [UiContent](UiContent.md), [UiPreferences](UiPreferences.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
 
 ## Used by
 

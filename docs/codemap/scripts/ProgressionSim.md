@@ -2,19 +2,11 @@
 
 `game/tools/progression_sim.gd` · extends `RefCounted`
 
-A pure-math model of the road to a billion kills (DESIGN.md "Progression"): runs of waves against a player whose damage grows over a run and with a persistent tech tree, until a wave can't be beaten (the wall); then a fresh run with the tree kept. It answers how long each kill milestone takes and how many runs that is, so the curve's knobs can be tuned in seconds instead of 100-hour playtests. Knobs: ProgressionSettings. The milestones are the game's own (MilestoneCatalog).
+A pure-math model of the road to a billion kills (DESIGN.md "Progression"): runs of waves against a player whose damage grows over a run and with a persistent tech tree, until a wave can't be beaten (the wall); then a fresh run with the tree kept. It answers how long each kill milestone takes and how many runs that is, so the curve's knobs can be tuned in seconds instead of 100-hour playtests. Knobs: ProgressionSettings. The milestones are the game's own (MilestoneCatalog), and so are the tree's tracks (TechCatalog).
 
 ## Properties
 
 - `settings: ProgressionSettings`
-
-## Constants
-
-`TRACK_NAMES: PackedStringArray = ["Damage", "Economy", "Worth", "Start"]`
-
-## Enums
-
-- `Track { DAMAGE, ECONOMY, WORTH, START }`: The tree tracks the model buys, in this order when costs tie.
 
 ## Methods
 
@@ -27,8 +19,8 @@ A pure-math model of the road to a billion kills (DESIGN.md "Progression"): runs
 - `worth(wave: int) -> float`: Kills one enemy of *wave* is worth (before the Worth track).
 - `wave_hp(wave: int) -> float`: The whole wave's HP.
 - `timeout(wave: int) -> float`: Seconds a wave may run after its spawn before the next break (WaveDirector.timeout_for).
-- `track_bonus(track: Track, level: int) -> float`: Multiplier a Track gives at *level*.
-- `track_cost(track: Track, level: int) -> float`: Points the next level of *track* costs at *level*.
+- `track_bonus(track: TechCatalog.Track, level: int) -> float`: Multiplier *track* gives at *level*.
+- `track_cost(track: TechCatalog.Track, level: int) -> float`: Points the next level of *track* costs at *level*.
 - `dps(wave: int, tree: TechTree) -> float`: The player's damage per second at *wave* of a run with *tree*.
 - `kill_worth(wave: int, tree: TechTree, milestones: int) -> float`: Kills one enemy of *wave* is worth with *tree* and *milestones* reached (tier, Worth track, ascensions, milestone bonus).
 - `level_cap(tree: TechTree) -> int`: Highest level any track may reach with *tree*'s ascensions (-1 = no cap).
@@ -60,7 +52,7 @@ A milestone and when the model reached it.
 
 ## class TechTree
 
-Levels bought in each Track.
+Levels bought in each TechCatalog.Track.
 
 ### Properties
 
@@ -100,7 +92,7 @@ The whole road: every run and every milestone reached.
 
 ## Uses
 
-[MilestoneCatalog](MilestoneCatalog.md), [ProgressionSettings](ProgressionSettings.md)
+[MilestoneCatalog](MilestoneCatalog.md), [ProgressionSettings](ProgressionSettings.md), [TechCatalog](TechCatalog.md)
 
 ## Used by
 

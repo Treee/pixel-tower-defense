@@ -16,11 +16,14 @@ The current run's progress: the resources the player holds (see ResourceCatalog,
 
 - `@export start_rubble: int = 300`
 - `@export core_max_hp: int = 100`
+- `income_scale: float = 1.0`: What the tech tree multiplies income from pickups by (see `earn()`).
 - `core_hp: int = 0`
 
 ## Constants
 
 - `LOST: String = "Lost: store full"`: The flow source for income lost because the store was full.
+- `TECH: String = "Economy tech"`: The flow source for the Economy track's part of what is picked up.
+- `HEAD_START: String = "Head start"`: The flow source for what a run that skips waves starts with.
 
 Also: `OTHER: String = "Other"`
 
@@ -41,6 +44,8 @@ Also: `OTHER: String = "Other"`
 - `can_afford(cost: int, resource: int = ResourceCatalog.RUBBLE) -> bool`
 - `spend(cost: int, resource: int = ResourceCatalog.RUBBLE, source: String = OTHER) -> bool`: Spends *cost* of *resource* on *source* if there is enough; returns whether it did.
 - `add(resource: int, amount: int, source: String = OTHER) -> int`: Adds *amount* of *resource* from *source*, up to the cap; the rest is lost. Returns how much was kept.
+- `earn(resource: int, amount: int, source: String) -> void`: Adds *amount* picked up, plus the tech tree's bonus on it (its own source, so the piles themselves are still counted once).
+- `grant_head_start(resource: int, amount: int) -> void`: Gives a run that skips waves *amount* of *resource* to begin with. It may go past the cap; nothing more comes in until it is spent below it.
 - `damage_core(amount: int) -> void`
 - `repair_core(delta: float) -> void`: Repairs the core for *delta* seconds at its Core repair level (bought with essence; slow on purpose). Partial HP carry over between calls. A destroyed core stays destroyed.
 - `heal_core() -> void`: Restores the core to full HP (debug cheat). A destroyed core stays destroyed.
@@ -59,4 +64,4 @@ Also: `OTHER: String = "Other"`
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_debug_panel](test_debug_panel.md), [test_extractor](test_extractor.md), [test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_milestones](test_milestones.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_refinery](test_refinery.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_turret_levels](test_turret_levels.md), [test_upgrades](test_upgrades.md)
+[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_debug_panel](test_debug_panel.md), [test_extractor](test_extractor.md), [test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_milestones](test_milestones.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_refinery](test_refinery.md), [test_run_state](test_run_state.md), [test_supply](test_supply.md), [test_tech_tree](test_tech_tree.md), [test_turret_levels](test_turret_levels.md), [test_upgrades](test_upgrades.md)

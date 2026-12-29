@@ -37,7 +37,7 @@ Also: `TOOL_COLORS: Dictionary[int, Color]`, `MISSING_COLOR: Color = Color(0.65,
 
 ## Used by
 
-[AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [Inspector](Inspector.md), [Main](Main.md), [ManagementGrid](ManagementGrid.md), [MilestoneTracker](MilestoneTracker.md), [OverlayDrawer](OverlayDrawer.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [TimeModule](TimeModule.md), [UiContent](UiContent.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveTile](WaveTile.md)
+[AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [Inspector](Inspector.md), [Main](Main.md), [ManagementGrid](ManagementGrid.md), [MilestoneTracker](MilestoneTracker.md), [OverlayDrawer](OverlayDrawer.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [TechRow](TechRow.md), [TechWindow](TechWindow.md), [TimeModule](TimeModule.md), [UiContent](UiContent.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveTile](WaveTile.md)
 
 ## Tested by
 

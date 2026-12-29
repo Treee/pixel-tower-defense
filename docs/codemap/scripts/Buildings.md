@@ -56,6 +56,8 @@ All of the player's buildings and the power grid between them (DESIGN.md "Power 
 - `layout: BuildingLayout = BuildingLayout.new()`
 - `network: Network = Network.new()`
 - `overdrive: bool = false`: The core's overdrive switch (see `overdrive_boost`).
+- `income_scale: float = 1.0`: What the tech tree multiplies build power and extractor income by (Economy track).
+- `tech_damage_level: int = 0`: The tech tree's Damage level: part of combat_scales.
 
 ## Constants
 
@@ -111,7 +113,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `infos(slots: Array[int]) -> Array[BuildingInfo]`: Snapshots of several buildings at once; sold slots are left out.
 - `turret_dps(slot: int) -> float`: Rough damage per second of the turret in *slot*: its kind's base DPS with the combat upgrades and its turret level (0 for anything else).
 - `total_dps() -> float`: The whole base's rough turret damage per second: turret_dps of every built turret (for the wave log, against WaveDirector.expected_dps).
-- `combat_scales(kind: int) -> Vector3`: A turret kind's combat upgrade multipliers: (damage, fire rate, range).
+- `combat_scales(kind: int) -> Vector3`: A turret kind's combat multipliers: (damage, fire rate, range), from this run's upgrades and the tech tree. Main hands them on to the GPU.
 - `set_ammo_levels(levels: PackedVector4Array) -> void`: Takes the turrets' ammo, the transmitters' stores and every building's wear as read from the GPU (see `GpuWorld.ammo_read`); buildings worn down to nothing become ruins. They are copied in a slice at a time (level_sweep_ms now and each frame): a small base at once.
 - `set_element_shots(shots: PackedFloat32Array) -> void`: Takes each slot's element charges as read from the GPU (see `GpuWorld.element_shots_read`), then lets the refineries' auras top turrets up.
 - `element_of(slot: int) -> int`: The element the refinery in *slot* makes (ElementCatalog id).
@@ -135,7 +137,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Uses
 
-[BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [BuildingLayout](BuildingLayout.md), [ElementCatalog](ElementCatalog.md), [FrameCosts](FrameCosts.md), [Network](Network.md), [RelayLevels](RelayLevels.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [TurretLevels](TurretLevels.md), [UpgradeCatalog](UpgradeCatalog.md), [VentSpot](VentSpot.md), [WorldMasks](WorldMasks.md)
+[BuildingCatalog](BuildingCatalog.md), [BuildingInfo](BuildingInfo.md), [BuildingLayout](BuildingLayout.md), [ElementCatalog](ElementCatalog.md), [FrameCosts](FrameCosts.md), [Network](Network.md), [RelayLevels](RelayLevels.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [TechCatalog](TechCatalog.md), [TurretLevels](TurretLevels.md), [UpgradeCatalog](UpgradeCatalog.md), [VentSpot](VentSpot.md), [WorldMasks](WorldMasks.md)
 
 ## Used by
 
@@ -143,4 +145,4 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_extractor](test_extractor.md), [test_inspector](test_inspector.md), [test_phase5](test_phase5.md), [test_refinery](test_refinery.md), [test_supply](test_supply.md), [test_turret_levels](test_turret_levels.md), [test_upgrades](test_upgrades.md)
+[ScenarioTest](ScenarioTest.md), [test_alerts](test_alerts.md), [test_bot](test_bot.md), [test_building_damage](test_building_damage.md), [test_extractor](test_extractor.md), [test_inspector](test_inspector.md), [test_phase5](test_phase5.md), [test_refinery](test_refinery.md), [test_supply](test_supply.md), [test_tech_tree](test_tech_tree.md), [test_turret_levels](test_turret_levels.md), [test_upgrades](test_upgrades.md)
