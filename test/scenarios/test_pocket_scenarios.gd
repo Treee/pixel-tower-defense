@@ -145,3 +145,96 @@ func _lost_hp(slots: Array[int]) -> float:
 	for slot: int in slots:
 		lost += BuildingCatalog.HP[BuildingCatalog.GUN] - buildings.hp_of(slot)
 	return lost
+
+
+# --- Vents (#42) ---
+
+func test_a_vent_leaks_for_good_and_its_cloud_stays_small() -> void:
+	await start_game()
+	var spots: Dictionary[int, Vector2] = {
+		PixelMaterial.POISON: Vector2(-55.0, 0.0), PixelMaterial.EXPLOSIVE: Vector2(55.0, 0.0)}
+	world.place_vent(Vector2i(core_at + spots[PixelMaterial.POISON]), VentSpot.Gas.POISON)
+	world.place_vent(Vector2i(core_at + spots[PixelMaterial.EXPLOSIVE]), VentSpot.Gas.EXPLOSIVE)
+	await run_for(30.0)
+	for material: int in spots:
+		var early: int = _count(_area_at(spots[material], 35), material)
+		assert_gt(early, 3, "material %d leaks" % material)
+	await run_for(45.0)
+	for material: int in spots:
+		var late: int = _count(_area_at(spots[material], 35), material)
+		gut.p("material %d after 75 s: %d px" % [material, late])
+		assert_between(late, 3, 80, "material %d still leaks, and fades" % material)
+
+
+func test_a_vent_outlasts_its_pocket() -> void:
+	await start_game()
+	var at: Vector2 = Vector2(0.0, 45.0)
+	world.place_vent(Vector2i(core_at + at), VentSpot.Gas.EXPLOSIVE, 6.0)
+	var area: Rect2i = _area_at(at, 20)
+	await run_for(10.0)
+	assert_gt(_deco_count(area, POCKETS), 60, "leaking doesn't burst the pocket round the vent")
+	world.paint(Vector2i(core_at + at + Vector2(7.0, 0.0)), 1, PixelMaterial.FIRE)
+	await run_for(3.0)
+	assert_eq(_deco_count(area, POCKETS), 0, "fire set the pocket off")
+	assert_eq(_deco_count(area, [DecoCatalog.VENT_GAS]), 21, "the vent is whole")
+	assert_true(await run_until(func() -> bool: return _count(area, PixelMaterial.EXPLOSIVE) > 0, 20.0), "it leaks again")
+
+
+func test_a_vent_in_rock_opens_when_dug() -> void:
+	await start_game()
+	var at: Vector2 = Vector2(-45.0, 0.0)
+	world.paint(Vector2i(core_at + at), 9, PixelMaterial.STONE)
+	await run_for(0.2)
+	world.place_vent(Vector2i(core_at + at), VentSpot.Gas.POISON, 4.0)
+	await run_for(5.0)
+	var area: Rect2i = _area_at(at, 20)
+	assert_eq(_count(area, PixelMaterial.POISON), 0, "sealed in rock")
+	for x: int in range(-30, -41, -1):
+		world.paint(Vector2i(core_at + Vector2(x, 0.0)), 1, PixelMaterial.EMPTY)
+	await run_for(1.0)
+	assert_gt(_count(area, PixelMaterial.POISON), 20, "the cavity burst")
+	assert_eq(_count(_area_at(at, 1), PixelMaterial.STONE), 0, "the vent's throat is open")
+
+
+func test_nothing_is_built_on_a_vent() -> void:
+	await start_game()
+	var at: Vector2 = core_at + Vector2(40.0, 0.0)
+	world.place_vent(Vector2i(at), VentSpot.Gas.POISON)
+	await run_for(2.5)
+	run_state.add(ResourceCatalog.RUBBLE, 1000, "Test")
+	assert_eq(actions.refusal(at), "Can't build on a vent")
+	assert_eq(actions.build(at + Vector2(4.0, 0.0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING, "its body would cover the rim")
+	assert_false(actions.paint_wall(Vector2i(at)), "no wall either")
+	assert_ne(actions.build(at + Vector2(6.0, 0.0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING, "right beside it is fine")
+
+
+func test_a_map_places_its_vents() -> void:
+	var spot: VentSpot = VentSpot.new()
+	spot.offset = Vector2i(30, -20)
+	spot.gas = VentSpot.Gas.EXPLOSIVE
+	await start_game(true, false, func(_main: Main) -> void:
+		var terrain: TerrainSettings = MapSetup.terrain.duplicate()
+		terrain.vents = [spot]
+		MapSetup.terrain = terrain)
+	await run_for(0.5)
+	var area: Rect2i = _area_at(Vector2(spot.offset), 2)
+	assert_eq(_deco_count(area, [DecoCatalog.VENT_GAS]), 21, "a whole vent, exactly there")
+
+
+func test_surface_vents_are_whole_and_in_the_same_places() -> void:
+	await start_game(false)
+	await run_for(0.5)
+	var first: Array[Vector2i] = world.debug_deco_spots([DecoCatalog.VENT_GAS, DecoCatalog.VENT_POISON], 4)
+	world.regenerate(world.world_seed)
+	await run_for(0.5)
+	var again: Array[Vector2i] = world.debug_deco_spots([DecoCatalog.VENT_GAS, DecoCatalog.VENT_POISON], 4)
+	gut.p("vent spots (4 px cells): %d" % first.size())
+	assert_gt(first.size(), 20, "vents on the default map")
+	for spot: VentSpot in world.surface_layout.vents:
+		var area: Rect2i = _area_at(Vector2(spot.offset), 2)
+		assert_eq(_deco_count(area, [DecoCatalog.VENT_GAS, DecoCatalog.VENT_POISON]), 21, "a whole Meadow vent at %s" % spot.offset)
+		assert_eq(world.debug_biomes(Rect2i(area.get_center(), Vector2i.ONE))[0], BiomeCatalog.MEADOW, "in the Meadow")
+		assert_eq(_count(area, PixelMaterial.STONE), 0, "on open ground")
+	first.sort()
+	again.sort()
+	assert_eq(again, first, "the same seed gives the same vents")

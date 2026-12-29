@@ -64,7 +64,7 @@ Billion horde prototype: the horde is a density field (enemies per pixel) that f
 | [masks.glsl](#masksglsl) | World masks for the CPU's game logic (2026-12-16)… |
 | [occupancy.glsl](#occupancyglsl) | Stamps every building's footprint (slot + 1) into the occupancy image, so the agents pass knows which building blocks a pixel and the flow field can route… |
 | [paint.glsl](#paintglsl) | Paints filled circles of one radius and material into the world (player brush, the ground under new buildings), one per workgroup layer (z); circles may… |
-| [pockets.glsl](#pocketsglsl) | Hidden things on the surface (phase 5; DESIGN.md "Phase 5 decisions"). |
+| [pockets.glsl](#pocketsglsl) | Hidden things on the surface (phase 5; DESIGN.md "Phase 5 decisions") and gas vents (DESIGN.md "Gas vents", 2026-12-28). |
 | [probe.glsl](#probeglsl) | The world probe (GpuWorld.probe_at / probe_follow): what is under the cursor, for the hover readouts and the enemy card. |
 | [rock.glslinc](#rockglslinc) | Wearing and breaking rock. |
 | [sight.glslinc](#sightglslinc) | High ground and line of sight, shared by the turrets pass and the render pass (placement preview). |
@@ -103,7 +103,7 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 | `cost_out` | image2D | flow_cost 1 writeonly |
 | `Damage` | buffer | agents 4, bullets 4, turrets 4 |
 | `Debris` | buffer | agents 14, debris 14 |
-| `deco` | uimage2D | pockets 1, world_step 3 |
+| `deco` | uimage2D | masks 2 readonly, pockets 1, world_step 3 |
 | `deco_ids` | uimage2D | world_render 8 readonly |
 | `deco_out` | uimage2D | world_generate 7 writeonly |
 | `dig_cost_out` | image2D | flow_cost 6 writeonly |
@@ -223,7 +223,7 @@ Flying debris: rubble and ore bits from kills and hits are thrown outward as par
 
 Floor decoration (surface world phase 2; DESIGN.md "Surface world, phase 2 as built"): looks only, never in the way. Each pixel's deco is one byte in the deco image (r8ui): the kind in bits 0-4, a variant (0-7) in bits 5-7. world_generate.glsl stamps it by biome, world_render.glsl draws it on floor cells only (empty ground and grass), so piles, walls, buildings and enemies cover it. world_step.glsl leaves DECO_SCORCH wherever fire or a blast burns. Ids mirror DecoCatalog.
 
-- included by `pockets.glsl`, `world_generate.glsl`, `world_render.glsl`, `world_step.glsl`
+- included by `masks.glsl`, `pockets.glsl`, `world_generate.glsl`, `world_render.glsl`, `world_step.glsl`
 
 ### element_effects.glslinc
 
@@ -334,12 +334,12 @@ Marks stone and ore in a rectangle for digging (turrets only dig marked cells), 
 
 ### masks.glsl
 
-World masks for the CPU's game logic (2026-12-16): one byte per world pixel, four packed into each uint of the masks buffer, read back about once a second (GpuWorld.masks_read, CPU side WorldMasks). Each bit answers one question for the pixel, already spread over a building's body, so the CPU checks a spot with one byte instead of many pixels: bit 0 MASK_BODY_ON_ROCK: a building centered here would stand on rock (stone, ore, walls, bedrock, the core, tree trunks), lava or off the map. bit 1 MASK_SOLID: the pixel itself is solid (rock, walls, the core): noise is damped here (NoiseMap.update_openness). Later bits go here (keep WorldMasks in step).
+World masks for the CPU's game logic (2026-12-16): one byte per world pixel, four packed into each uint of the masks buffer, read back about once a second (GpuWorld.masks_read, CPU side WorldMasks). Each bit answers one question for the pixel, already spread over a building's body, so the CPU checks a spot with one byte instead of many pixels: bit 0 MASK_BODY_ON_ROCK: a building centered here would stand on rock (stone, ore, walls, bedrock, the core, tree trunks), lava or off the map. bit 1 MASK_SOLID: the pixel itself is solid (rock, walls, the core): noise is damped here (NoiseMap.update_openness). bit 2 MASK_BODY_ON_VENT: a building centered here would cover part of a vent (nothing is built on vents; user, 2026-12-28). bit 3 MASK_VENT: the pixel itself is an open vent (no walls on it). Later bits go here (keep WorldMasks in step).
 
 - workgroup 8×8
-- includes `common.glslinc`
+- includes `common.glslinc`, `deco.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
-- bindings: 0 `world` uimage2D (r32ui readonly); 1 `Masks` buffer (writeonly)
+- bindings: 0 `world` uimage2D (r32ui readonly); 1 `Masks` buffer (writeonly); 2 `deco` uimage2D (r8ui readonly)
 - push constants (16 bytes): `ivec2 world_size`, `int pad0`, `int pad1`
 
 ### occupancy.glsl
@@ -364,10 +364,10 @@ Paints filled circles of one radius and material into the world (player brush, t
 
 ### pockets.glsl
 
-Hidden things on the surface (phase 5; DESIGN.md "Phase 5 decisions"). Two modes:
-- BURST (every POCKET_TICKS ticks): a hazard pocket's pixels (DECO_POCKET_* in the deco image, stamped by world_generate.glsl) burst into their gas. A pixel in rock bursts once a neighbor is open to the air (dug, blasted, eaten by acid, chewed by a digger); a floor pixel bursts under a building, in or beside fire or a blast, under rubble, or by chance under the horde (more likely the bigger the stack). A pixel next to a burst one bursts too, so a whole pocket goes within a fraction of a second. A burst pixel becomes its gas and keeps a stain.
+Hidden things on the surface (phase 5; DESIGN.md "Phase 5 decisions") and gas vents (DESIGN.md "Gas vents", 2026-12-28). Modes:
+- BURST (every POCKET_TICKS ticks): a hazard pocket's pixels (DECO_POCKET_* in the deco image, stamped by world_generate.glsl) burst into their gas. A pixel in rock bursts once a neighbor is open to the air (dug, blasted, eaten by acid, chewed by a digger); a floor pixel bursts under a building, in or beside fire or a blast, under rubble, or by chance under the horde (more likely the bigger the stack). A pixel next to a burst one bursts too, so a whole pocket goes within a fraction of a second. A burst pixel becomes its gas and keeps a stain. The same pass lets vents (DECO_VENT_*) leak: each open throat pixel turns into the vent's material by chance, at the material's own rate, for good. Leaked gas carries LEAKED in its life byte, so it fades (world_step.glsl) and doesn't count as a burst neighbor.
 - DEN (when a den is placed or wakes): stamps cracks round a den within the push's box, glowing while it sleeps, or turns the glow off.
-- STAMP (tests and debugging, GpuWorld.debug_stamp_pocket): every pixel within the radius becomes pocket kind `value`, whatever its material. Each pixel writes only itself; reading a neighbor another thread just changed only shifts a burst by one check.
+- STAMP (tests and debugging, GpuWorld.debug_stamp_pocket): every pixel within the radius becomes pocket kind `value`, whatever its material; a vent kind stamps one vent and clears the floor in its opening (rock stays, and seals it). Each pixel writes only itself; reading a neighbor another thread just changed only shifts a burst by one check.
 
 - workgroup 8×8
 - includes `common.glslinc`, `deco.glslinc`

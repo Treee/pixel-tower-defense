@@ -75,6 +75,9 @@ func refusal(at: Vector2, ignore: Array[int] = []) -> String:
 		return "Too close to the core"
 	if not layout.can_place(at, ignore):
 		return "Too close to another building"
+	if _masks != null and _masks.is_ready() and not _masks.has(at, WorldMasks.BODY_ON_ROCK) \
+			and _masks.has(at, WorldMasks.BODY_ON_VENT):
+		return "Can't build on a vent"
 	if not open_ground(at):
 		return "Rock in the way" if _masks != null and _masks.is_ready() else "Not in sight"
 	if not is_visible(at):
@@ -82,12 +85,12 @@ func refusal(at: Vector2, ignore: Array[int] = []) -> String:
 	return ""
 
 
-## Open ground for a building's body: no rock under it, seen or not (while no masks have
+## Open ground for a building's body: no rock or vent under it, seen or not (while no masks have
 ## arrived yet, ground in sight).
 func open_ground(at: Vector2) -> bool:
 	if _masks == null or not _masks.is_ready():
 		return is_visible(at)
-	return not _masks.has(at, WorldMasks.BODY_ON_ROCK)
+	return not _masks.has(at, WorldMasks.BLOCKS_BUILDING)
 
 
 ## True when the ground at [param at] is in sight (always true without fog data).
@@ -146,9 +149,12 @@ func move(slots: Array[int], offset: Vector2) -> bool:
 	return true
 
 
-## Buys a wall pixel at [param cell] if it is in sight and the rubble is there.
+## Buys a wall pixel at [param cell] if it is in sight, not on a vent, and the rubble is there.
 func paint_wall(cell: Vector2i) -> bool:
-	if not is_visible(Vector2(cell) + Vector2(0.5, 0.5)) or not _run_state.spend(wall_cost, ResourceCatalog.RUBBLE, "Walls"):
+	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
+	if _masks != null and _masks.is_ready() and _masks.has(at, WorldMasks.VENT):
+		return false
+	if not is_visible(at) or not _run_state.spend(wall_cost, ResourceCatalog.RUBBLE, "Walls"):
 		return false
 	wall_painted.emit(cell)
 	acted.emit(&"wall", {"cell": cell})

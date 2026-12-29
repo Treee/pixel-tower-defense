@@ -30,14 +30,17 @@ const POCKET_POISON: int = 19
 const STAIN_GAS: int = 20
 const STAIN_POISON: int = 21
 const DEN_CRACK: int = 22
+## Vents: fixed openings that leak their gas for good (variant 0 = throat, 1 = rim).
+const VENT_GAS: int = 23
+const VENT_POISON: int = 24
 ## Hints at hidden things: placed by what they hint at, not by biome.
-const HINTS: Array[int] = [POCKET_GAS, POCKET_POISON, STAIN_GAS, STAIN_POISON, DEN_CRACK]
+const HINTS: Array[int] = [POCKET_GAS, POCKET_POISON, STAIN_GAS, STAIN_POISON, DEN_CRACK, VENT_GAS, VENT_POISON]
 
 const NAMES: Array[String] = [
 	"", "Flowers", "Grass tuft", "Pebbles", "Clover", "Leaf litter", "Roots", "Mushrooms", "Fern",
 	"Cracked earth", "Sand ripples", "Bones", "Frost", "Snow drift", "Ash", "Cinders",
 	"Glowing cracks", "Scorch marks", "Gas pocket", "Poison pocket", "Yellowed ground", "Sickly stain",
-	"Den cracks",
+	"Den cracks", "Gas vent", "Poison vent",
 ]
 
 ## The kinds each biome's generator may stamp (BiomeCatalog ids; scorch comes from fire anywhere).

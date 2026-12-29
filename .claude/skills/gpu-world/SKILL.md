@@ -63,7 +63,9 @@ A new world-sized image (like the biome image `_biome_tex` or the deco image `_d
 | Probe output words | **ProbeResult** (`WORDS`, `decode`) |
 | Stats buffer slots (`STAT_*`) | GpuWorld `STAT_*`, `_on_stats_read` |
 | `struct Biome` (`biome.glslinc`, 176 bytes: six colors, seventeen floats, three pads) | **BiomeCatalog** (`BIOME_BYTES`, `COLORS_BYTES`, `to_bytes`) |
-| Deco ids `DECO_*` (`deco.glslinc`, incl. hint kinds 18-22) | **DecoCatalog** (`HINTS`) |
+| Deco ids `DECO_*` (`deco.glslinc`, incl. hint kinds 18-22, vents 23-24) | **DecoCatalog** (`HINTS`) |
+| Mask bits `MASK_*` (`masks.glsl`) | **WorldMasks** |
+| `VENT_RADIUS` (`deco.glslinc`) | `GpuWorld.VENT_RADIUS` |
 | Canopy cell bits (`canopy.glsl` `make_crown`: offset to the trunk, dome, tone) | `GpuWorld.debug_canopy_share` |
 | Color alpha tags `TAG_*` (incl. `TAG_CANOPY` 0.93-0.98) | thresholds in `light.glsl`, `canopy.glsl` REVEAL, `light_map.glsl` |
 

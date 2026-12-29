@@ -153,9 +153,10 @@ const vec3 DECO_EMBER_HOT = vec3(1.0, 0.82, 0.45);
 // Hints (phase 5): dead grass over gas, a sickly stain over poison, a den's breathing glow; the
 // chance per sealed pocket pixel and beat (0.4 s) of a pale wisp.
 const vec3 DECO_DEAD_GRASS = vec3(0.78, 0.68, 0.30);
-const vec3 DECO_SICKLY = vec3(0.66, 0.66, 0.54); // Pale, washed out: stands out on green grass too.
+const vec3 DECO_SICKLY = vec3(0.66, 0.74, 0.36); // Toward the gas's own color: shows on grey rock; on grass the vent marks it.
 const vec3 DECO_DEN_GLOW = vec3(0.62, 0.22, 0.50);
 const float POCKET_WISP = 0.006;
+const vec3 VENT_DARK = vec3(0.05, 0.04, 0.06);
 
 // Floor pixel color [param floor_col] with decoration [param d] on it; [param glow] is set for
 // deco that stays bright at night (ember cracks).
@@ -203,7 +204,7 @@ vec3 deco_color(uint d, vec3 floor_col, uint biome, float mottle, ivec2 g, out b
 		bool gas = kind == DECO_POCKET_GAS || kind == DECO_STAIN_GAS;
 		float strength = float(v) / 7.0;
 		vec3 tint = gas ? DECO_DEAD_GRASS : DECO_SICKLY;
-		vec3 col = mix(floor_col, tint * (0.6 + 0.8 * dot(floor_col, vec3(0.33))), strength * 0.6);
+		vec3 col = mix(floor_col, tint * (0.6 + 0.8 * dot(floor_col, vec3(0.33))), strength * 0.75);
 		if (is_pocket_deco(kind) && v >= 3u) {
 			uint beat = uint(p.time * 2.5);
 			if (rand01(hash3(uint(g.x), uint(g.y), beat * 7u + 5u)) < POCKET_WISP * strength) {
@@ -211,6 +212,13 @@ vec3 deco_color(uint d, vec3 floor_col, uint biome, float mottle, ivec2 g, out b
 			}
 		}
 		return col;
+	}
+	if (is_vent_deco(kind)) {
+		// A vent: a dark throat in a rim of its gas's color, which breathes slowly and shows at night.
+		if (v == VENT_THROAT) return VENT_DARK;
+		float breath = 0.5 + 0.5 * sin(p.time * 1.6);
+		glow = true;
+		return (kind == DECO_VENT_GAS ? PAL_EXPLOSIVE : PAL_POISON) * (0.95 + 0.25 * breath);
 	}
 	if (kind == DECO_DEN_CRACK) {
 		// Cracks round a den: dark, and while it sleeps a slow, faint glow breathing in them.
@@ -312,10 +320,17 @@ void main() {
 	bool deco_glow = false;
 	uint deco = imageLoad(deco_ids, g).r;
 	uint dk = deco_kind(deco);
+	if (is_vent_deco(dk) && (m == M_STONE || m == M_ORE)) {
+		// Still sealed in rock: only the pocket's stain shows.
+		dk = dk == DECO_VENT_GAS ? DECO_STAIN_GAS : DECO_STAIN_POISON;
+		deco = make_deco(dk, 6u);
+	}
 	bool hint_ground = m == M_BRUSH || m == M_SNOW || m == M_MUD || m == M_STONE || m == M_ORE;
 	if (((m == M_EMPTY || m == M_GRASS) && dk != DECO_NONE)
 			|| (hint_ground && (is_pocket_deco(dk) || is_stain_deco(dk) || (dk == DECO_DEN_CRACK && m != M_STONE && m != M_ORE)))) {
 		col = deco_color(deco, col, biome, mottle, g, deco_glow);
+	} else if (is_vent_deco(dk) && is_gas(m)) {
+		col = mix(deco_color(deco, col, biome, mottle, g, deco_glow), col, 0.45); // Seen through its own gas.
 	}
 	col *= 1.0 + shade * 0.15;
 

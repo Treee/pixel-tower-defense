@@ -221,7 +221,8 @@ void main() {
 			} else if (m == M_ICE && rv < ICE_MELT) {
 				c[i] = make_cell(M_WATER, 0u, sh);
 			}
-		} else if (m == M_POISON && rv < 0.0005) {
+		} else if ((m == M_POISON || (m == M_EXPLOSIVE && life == LEAKED)) && rv < 0.0005) {
+			// Poison thins out (~17 s on average), explosive gas only when a vent leaked it.
 			c[i] = make_cell(M_EMPTY, 0u, sh);
 		}
 	}
@@ -267,7 +268,9 @@ void main() {
 		imageStore(world, pos[i], uvec4(c[i]));
 		uint burnt = mat_of(c[i]);
 		if (burnt == M_FIRE || burnt == M_BLAST) {
-			imageStore(deco, pos[i], uvec4(make_deco(DECO_SCORCH, 6u + (hash(h + uint(i) * 31u) & 1u))));
+			if (!is_vent_deco(deco_kind(imageLoad(deco, pos[i]).r))) { // Vents outlast fire.
+				imageStore(deco, pos[i], uvec4(make_deco(DECO_SCORCH, 6u + (hash(h + uint(i) * 31u) & 1u))));
+			}
 		} else if (fade) {
 			// Only blocks whose dice came up read their deco: the image stays untouched otherwise.
 			uint d = imageLoad(deco, pos[i]).r;

@@ -1123,7 +1123,7 @@ func _count_near(at: Vector2, radius: float, kind: int) -> int:
 func _open_ground(at: Vector2, area: bool = false) -> bool:
 	if _masks == null or not _masks.is_ready():
 		return _seen_area(at) if area else _seen(at)
-	return not _masks.has(at, WorldMasks.BODY_ON_ROCK)
+	return not _masks.has(at, WorldMasks.BLOCKS_BUILDING)
 
 
 # Whether a building at [param at] would wake a sleeping den.

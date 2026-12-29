@@ -8,11 +8,17 @@
 //         bedrock, the core, tree trunks), lava or off the map.
 //   bit 1 MASK_SOLID: the pixel itself is solid (rock, walls, the core): noise is damped here
 //         (NoiseMap.update_openness).
+//   bit 2 MASK_BODY_ON_VENT: a building centered here would cover part of a vent (nothing is
+//         built on vents; user, 2026-12-28).
+//   bit 3 MASK_VENT: the pixel itself is an open vent (no walls on it).
 // Later bits go here (keep WorldMasks in step).
 #include "common.glslinc"
+#include "deco.glslinc"
 
 #define MASK_BODY_ON_ROCK 1u
 #define MASK_SOLID 2u
+#define MASK_BODY_ON_VENT 4u
+#define MASK_VENT 8u
 // Half a building's body (BuildingLayout.BODY 5).
 #define BODY_HALF 2
 
@@ -21,6 +27,7 @@ layout(set = 0, binding = 0, r32ui) uniform restrict readonly uimage2D world;
 layout(set = 0, binding = 1, std430) restrict writeonly buffer Masks {
 	uint masks[];
 };
+layout(set = 0, binding = 2, r8ui) uniform restrict readonly uimage2D deco;
 
 layout(push_constant, std430) uniform Params {
 	ivec2 world_size;
@@ -32,6 +39,7 @@ uint mask_at(ivec2 g) {
 	if (is_solid(mat_of(imageLoad(world, g).r))) {
 		return MASK_BODY_ON_ROCK | MASK_SOLID;
 	}
+	uint found = is_vent_deco(deco_kind(imageLoad(deco, g).r)) ? MASK_VENT | MASK_BODY_ON_VENT : 0u;
 	for (int dy = -BODY_HALF; dy <= BODY_HALF; dy++) {
 		for (int dx = -BODY_HALF; dx <= BODY_HALF; dx++) {
 			ivec2 q = g + ivec2(dx, dy);
@@ -40,11 +48,14 @@ uint mask_at(ivec2 g) {
 			}
 			uint m = mat_of(imageLoad(world, q).r);
 			if (is_solid(m) || m == M_LAVA) {
-				return MASK_BODY_ON_ROCK; // No building stands on rock, trunks or lava.
+				return found | MASK_BODY_ON_ROCK; // No building stands on rock, trunks or lava.
+			}
+			if (is_vent_deco(deco_kind(imageLoad(deco, q).r))) {
+				found |= MASK_BODY_ON_VENT;
 			}
 		}
 	}
-	return 0u;
+	return found;
 }
 
 void main() {

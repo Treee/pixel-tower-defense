@@ -104,6 +104,8 @@ float ground_speed(uint m) {
 }
 // Blocks line of sight and fog: rock (stone, ore, bedrock). Walls and liquids don't.
 bool is_opaque(uint m) { return m == M_STONE || m == M_ORE || m == M_BEDROCK; }
+// Life of gas a vent leaked: it fades (world_step.glsl). Gas of a burst pocket or the map has 0.
+#define LEAKED 1u
 bool is_gas(uint m) { return m == M_POISON || m == M_EXPLOSIVE || m == M_SMOKE; }
 bool is_liquid(uint m) { return m == M_WATER || m == M_OIL || m == M_ACID; }
 

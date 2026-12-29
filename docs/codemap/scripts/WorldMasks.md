@@ -14,13 +14,16 @@ The world's masks on the CPU (user, 2026-12-16): one byte per world pixel, each 
 
 - `BODY_ON_ROCK: int = 1`: A building centered here would stand on rock (stone, ore, walls, bedrock, the core) or partly off the map. Mirrors MASK_BODY_ON_ROCK in masks.glsl.
 - `SOLID: int = 2`: The pixel itself is solid (rock, walls, the core): noise is damped here (NoiseMap). Mirrors MASK_SOLID in masks.glsl.
+- `BODY_ON_VENT: int = 4`: A building centered here would cover part of a vent. Mirrors MASK_BODY_ON_VENT.
+- `VENT: int = 8`: The pixel itself is a vent (no walls on it). Mirrors MASK_VENT.
+- `BLOCKS_BUILDING: int = BODY_ON_ROCK | BODY_ON_VENT`: Any reason in the ground why a building can't be centered here.
 
 ## Methods
 
 - `_init(world_size: int = 0) -> void`
 - `update(data: PackedByteArray) -> void`: Takes a readback (size × size bytes).
 - `is_ready() -> bool`: Whether there is a picture yet (none in unit tests unless one is made).
-- `has(at: Vector2, bit: int) -> bool`: Whether *bit* is set at *at* (a world position); off the map every bit is set.
+- `has(at: Vector2, bit: int) -> bool`: Whether *bit* (or any of several, or-ed together) is set at *at* (a world position); off the map every bit is set.
 - `static from_terrain(terrain: PackedByteArray, world_size: int) -> WorldMasks`: The same masks worked out on the CPU from a world image (4 bytes a pixel, material in the first), for unit tests; the game reads them from the GPU.
 
 ## Uses

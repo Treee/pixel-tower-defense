@@ -127,6 +127,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 
 ## Constants
 
+- `VENT_RADIUS: float = 2.5`: A vent is 5 px across. Mirrors VENT_RADIUS in deco.glslinc.
 - `DEN_HINT_RADIUS: float = 22.0`: How far the cracks round a sleeping den reach, in px (pockets.glsl MODE_DEN).
 - `LIGHT_MAP_CELL: int = 4`: World pixels per light map cell (CELL in light_map.glsl).
 - `AGENT_STATUS_WORDS: int = 8`: Enemy status words per agent (AGENT_STATUS_WORDS in common.glslinc): a tick count per StatusCatalog status, then this tick's push (x, y).
@@ -176,6 +177,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 - `debug_biomes(area: Rect2i) -> PackedByteArray`: Each pixel's biome id in *area* (BiomeCatalog; CLASSIC off the surface world), row by row (sync readback: tests and debugging only).
 - `debug_set_heights(heights: PackedByteArray) -> void`: Tests: replaces the whole height map with *heights* on the next tick, materials left as they are. The bytes are the rg32f height image, row by row: per pixel the height in levels (r) and the dig floor (g), as two floats.
 - `debug_stamp_pocket(center: Vector2, radius: float, explosive: bool) -> void`: Tests: makes every pixel within *radius* of *center* a sealed hazard pocket of explosive gas (*explosive*) or poison gas, whatever lies there (paint stone first for a pocket in rock). Applied after this tick's paints.
+- `place_vent(cell: Vector2i, gas: VentSpot.Gas, pocket_radius: float = 0.0) -> void`: Puts a vent of *gas* with its middle on pixel *cell*, over a sealed pocket of *pocket_radius* px (0 = none). It leaks for good, and nothing can be built on it. In rock it stays sealed until dug open. Applied after this tick's map and paints.
 - `debug_deco_spots(kinds: Array[int], cell: int = 32) -> Array[Vector2i]`: Where deco of *kinds* lies: the middle of each *cell* px square holding any, nearest the core first (sync readback: tests and playtests only, e.g. to find pockets).
 - `debug_deco(area: Rect2i) -> PackedByteArray`: Each pixel's floor decoration in *area* (DecoCatalog: kind in bits 0-4, variant in 5-7), row by row (sync readback: tests and debugging only).
 - `debug_canopy_share(area: Rect2i, biome: int = -1) -> float`: Share of the pixels in *area* under a tree crown (whose trunk still stands), only counting pixels of *biome* when it is 0 or more (sync readback: tests and playtests only).
@@ -339,7 +341,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Uses
 
-[BiomeCatalog](BiomeCatalog.md), [BuildingCatalog](BuildingCatalog.md), [CaveLayout](CaveLayout.md), [DecoCatalog](DecoCatalog.md), [ElementCatalog](ElementCatalog.md), [EnemyCatalog](EnemyCatalog.md), [EnemyVariant](EnemyVariant.md), [FrameCosts](FrameCosts.md), [HordeLayer](HordeLayer.md), [MapFile](MapFile.md), [PixelMaterial](PixelMaterial.md), [ProbeResult](ProbeResult.md), [StatusCatalog](StatusCatalog.md), [StructureSites](StructureSites.md), [SurfaceLayout](SurfaceLayout.md), [TerrainSettings](TerrainSettings.md)
+[BiomeCatalog](BiomeCatalog.md), [BuildingCatalog](BuildingCatalog.md), [CaveLayout](CaveLayout.md), [DecoCatalog](DecoCatalog.md), [ElementCatalog](ElementCatalog.md), [EnemyCatalog](EnemyCatalog.md), [EnemyVariant](EnemyVariant.md), [FrameCosts](FrameCosts.md), [HordeLayer](HordeLayer.md), [MapFile](MapFile.md), [PixelMaterial](PixelMaterial.md), [ProbeResult](ProbeResult.md), [StatusCatalog](StatusCatalog.md), [StructureSites](StructureSites.md), [SurfaceLayout](SurfaceLayout.md), [TerrainSettings](TerrainSettings.md), [VentSpot](VentSpot.md)
 
 ## Used by
 

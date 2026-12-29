@@ -151,3 +151,16 @@ func test_a_nest_claims_a_near_site_in_its_direction() -> void:
 	var near: SurfaceLayout.Site = layout.sites[0] # A first nest: in the near band.
 	var at: Vector2 = layout.claim(0, (near.position - layout.center).angle(), true)
 	assert_eq(at, near.position)
+
+
+func test_every_map_has_two_vents_in_its_meadow() -> void:
+	for map_seed: int in 40:
+		var layout: SurfaceLayout = _layout(map_seed)
+		assert_eq(layout.vents.size(), 2, "seed %d" % map_seed)
+		for spot: VentSpot in layout.vents:
+			var at: Vector2 = layout.center + Vector2(spot.offset)
+			assert_eq(layout.biome_at(at), BiomeCatalog.MEADOW)
+			assert_gt(at.distance_to(layout.center), HOLLOW + 20.0, "clear of the hollow")
+			for site: SurfaceLayout.Site in layout.sites:
+				assert_gt(at.distance_to(site.position), site.radius + SurfaceLayout.VENT_CLEARING, "clear of nests and dens")
+	assert_ne(_layout(1).vents[0].gas, _layout(1).vents[1].gas, "one of each gas")

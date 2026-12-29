@@ -56,6 +56,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [TerrainSettings](scripts/TerrainSettings.md) | Resource | 9 | Map generator settings: the shape of the land and how much water it holds. |
 | [TurretLevels](scripts/TurretLevels.md) | RefCounted | 1 | Turret levels earned from XP: the damage a turret has dealt, capped at what each target had left (so overkill earns nothing). |
 | [UpgradeCatalog](scripts/UpgradeCatalog.md) | RefCounted | 7 | Global upgrades for the current run: economy tracks are bought with rubble (Core repair with essence), combat tracks and unlocks with ore (see currency). |
+| [VentSpot](scripts/VentSpot.md) | Resource | 3 | One vent at an exact place on a map (TerrainSettings.vents; DESIGN.md "Gas vents"). |
 
 ## game/overlays/
 

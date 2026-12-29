@@ -34,4 +34,4 @@ Also: `MEADOW: int = 0`, `FOREST: int = 1`, `BADLANDS: int = 2`, `TUNDRA: int = 
 
 ## Tested by
 
-[bench_surface_scenarios](bench_surface_scenarios.md), [test_surface_layout](test_surface_layout.md), [test_surface_scenarios](test_surface_scenarios.md)
+[bench_surface_scenarios](bench_surface_scenarios.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_surface_layout](test_surface_layout.md), [test_surface_scenarios](test_surface_scenarios.md)

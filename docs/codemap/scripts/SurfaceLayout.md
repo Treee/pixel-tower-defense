@@ -19,6 +19,7 @@ Built on the CPU from the seed, so the same map always gets the same plan. GpuWo
 - `seeds: PackedVector2Array = PackedVector2Array()`: Each region's seed point and biome (row-major, side × side).
 - `biomes: PackedInt32Array = PackedInt32Array()`
 - `sites: Array[Site] = []`
+- `vents: Array[VentSpot] = []`: Vents every map gets in its Meadow (user, 2026-12-28), offsets counted from the core. They stand in small clearings of their own; GpuWorld places them after the map is made.
 
 ## Constants
 
@@ -28,9 +29,10 @@ Built on the CPU from the seed, so the same map always gets the same plan. GpuWo
 - `SMOOTH_ROUNDS: int = 2`: Smoothing: rounds, and the chance a region takes its neighbors' commonest biome in a round.
 - `FIRST_NEST_ANGLE: float = deg_to_rad(50.0)`: Least angle between the first nests (radians).
 - `FIRST_BAND: float = 0.1`: How wide the band of the first nests is (share of half the map past nest_near).
+- `VENT_CLEARING: float = 10.0`: Meadow vents: their clearing's radius (no tree crown reaches the vent), the sealed pocket round each, least distance from the hollow, and how far round them the ground must be Meadow (px).
 - `PX_PER_RADIAN: float = 120.0`: Claiming: a radian off in direction weighs like this many px farther out.
 
-Also: `SITE_BYTES: int = 16`, `DEN: int = 1`, `SMOOTH_CHANCE: float = 0.6`, `SITE_TRIES: int = 2000`
+Also: `SITE_BYTES: int = 16`, `DEN: int = 1`, `VENT: int = 2`, `SMOOTH_CHANCE: float = 0.6`, `SITE_TRIES: int = 2000`, `VENT_POCKET: float = 5.0`, `VENT_FROM_HOLLOW: float = 25.0`, `VENT_MEADOW: float = 20.0`
 
 ## Methods
 
@@ -39,13 +41,13 @@ Also: `SITE_BYTES: int = 16`, `DEN: int = 1`, `SMOOTH_CHANCE: float = 0.6`, `SIT
 - `region_count() -> int`
 - `biome_at(q: Vector2) -> int`: The biome of the region whose seed is nearest *q* (without the GPU's bent borders).
 - `regions_to_bytes() -> PackedByteArray`: The regions as the GPU buffer (REGION_BYTES each, row-major).
-- `sites_to_bytes(max_sites: int) -> PackedByteArray`: The sites as the GPU buffer (SITE_BYTES each), at most *max_sites* of them.
+- `sites_to_bytes(max_sites: int) -> PackedByteArray`: The clearings as the GPU buffer (SITE_BYTES each), at most *max_sites* of them: the sites, then the vents.
 - `claim(slot: int, angle: float, is_nest: bool) -> Vector2`: StructureSites: the free site of the right kind that is nearest in direction and distance (a radian off weighs like PX_PER_RADIAN px farther), so nests fill the near band first.
 - `free_sites() -> int`: Sites nobody has claimed yet.
 
 ## Private methods
 
-`_place_regions`, `_pick_biome`, `_smooth`, `_place_sites`, `_scatter`, `_fits`
+`_place_regions`, `_pick_biome`, `_smooth`, `_place_sites`, `_scatter`, `_place_vents`, `_meadow_around`, `_fits`
 
 ## class Site
 
@@ -63,7 +65,7 @@ A clearing for a nest or den.
 
 ## Uses
 
-[BiomeCatalog](BiomeCatalog.md), [StructureSites](StructureSites.md), [TerrainSettings](TerrainSettings.md)
+[BiomeCatalog](BiomeCatalog.md), [StructureSites](StructureSites.md), [TerrainSettings](TerrainSettings.md), [VentSpot](VentSpot.md)
 
 ## Used by
 

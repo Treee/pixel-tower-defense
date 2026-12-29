@@ -25,13 +25,13 @@ Every action that changes something emits `acted`, a readable log of the run.
 - `can_place(at: Vector2) -> bool`: Whether a building may stand at *at* (a cell center): spacing, core clearance, open ground and sight (user, 2026-12-28: build anywhere you can see). Costs and unlocks are checked by build.
 - `can_move(slots: Array[int], offset: Vector2) -> bool`: Whether the buildings in *slots* may all move by *offset*.
 - `refusal(at: Vector2, ignore: Array[int] = []) -> String`: Why a building can't go at *at* ("" when it can), ignoring the buildings in *ignore* (the ones being moved). Agrees with can_place and can_move.
-- `open_ground(at: Vector2) -> bool`: Open ground for a building's body: no rock under it, seen or not (while no masks have arrived yet, ground in sight).
+- `open_ground(at: Vector2) -> bool`: Open ground for a building's body: no rock or vent under it, seen or not (while no masks have arrived yet, ground in sight).
 - `is_visible(at: Vector2) -> bool`: True when the ground at *at* is in sight (always true without fog data).
 - `refund_of(slot: int) -> int`: Rubble selling *slot* would give back now.
 - `build(at: Vector2, kind: int) -> int`: Buys a *kind* blueprint at *at* (snapped to its cell's center) if the kind is unlocked, the spot allows it and the rubble is there. Returns its slot, or BuildingLayout.NO_BUILDING.
 - `sell(slots: Array[int]) -> int`: Sells the buildings in *slots*; returns the rubble given back.
 - `move(slots: Array[int], offset: Vector2) -> bool`: Moves the buildings in *slots* by *offset* if they may all go there (moves are free); returns whether they moved.
-- `paint_wall(cell: Vector2i) -> bool`: Buys a wall pixel at *cell* if it is in sight and the rubble is there.
+- `paint_wall(cell: Vector2i) -> bool`: Buys a wall pixel at *cell* if it is in sight, not on a vent, and the rubble is there.
 - `mark_stone(cells: Rect2i, on: bool) -> void`: Marks the stone in *cells* for cutting (*on*) or clears the marks.
 - `buy_upgrade(track: int) -> bool`: Buys the next level of upgrade *track* if possible; returns whether it did.
 - `toggle_overdrive() -> void`

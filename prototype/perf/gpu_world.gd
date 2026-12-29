@@ -109,6 +109,8 @@ const POCKETS_BURST: int = 0
 const POCKETS_DEN: int = 1
 const POCKETS_STAMP: int = 2
 const POCKET_TICKS: int = 2
+## A vent is 5 px across. Mirrors VENT_RADIUS in deco.glslinc.
+const VENT_RADIUS: float = 2.5
 ## How far the cracks round a sleeping den reach, in px (pockets.glsl MODE_DEN).
 const DEN_HINT_RADIUS: float = 22.0
 ## World pixels per light map cell (CELL in light_map.glsl).
@@ -533,7 +535,7 @@ var _set_pockets: RID
 var _den_hints: Dictionary[int, Vector2] = {}
 ## Den crack stamps waiting for the next tick: x, y in world px, z = 1 asleep / 0 awake.
 var _den_hint_ops: Array[Vector3] = []
-## Pockets stamped by tests: x, y, radius, deco kind.
+## Pockets and vents to stamp on the next tick, in order: x, y, radius, deco kind.
 var _pocket_stamps: Array[Vector4] = []
 var _p_probe: RID
 var _set_probe: RID
@@ -803,7 +805,7 @@ class TickInput:
 	var cursor: Vector3 # Canopy reveal: x, y in world px, z = radius (0 = none).
 	var pockets: bool # Check hazard pockets for bursting this tick.
 	var den_hints: Array[Vector3] # Den cracks to stamp: x, y, z = 1 asleep / 0 awake.
-	var pocket_stamps: Array[Vector4] # Test pockets: x, y, radius, deco kind.
+	var pocket_stamps: Array[Vector4] # Pockets and vents: x, y, radius, deco kind.
 
 
 func _ready() -> void:
@@ -877,8 +879,6 @@ func _run_tick(delta: float, view_only: bool) -> void:
 	tick.pockets = not view_only and _tick_id % POCKET_TICKS == 0
 	tick.den_hints = _den_hint_ops
 	_den_hint_ops = []
-	tick.pocket_stamps = _pocket_stamps
-	_pocket_stamps = []
 	tick.cursor = Vector3(probe_at.x, probe_at.y, canopy_cursor_radius if probing else 0.0)
 	if pixel_horde:
 		tick.horde_settings = horde_settings()
@@ -915,8 +915,16 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		if _regenerate_requested and surface_layout != null:
 			tick.region_bytes = surface_layout.regions_to_bytes()
 			tick.site_bytes = surface_layout.sites_to_bytes(MAX_SURFACE_SITES)
+		if _regenerate_requested:
+			var spots: Array[VentSpot] = terrain.vents.duplicate()
+			if surface_layout != null:
+				spots.append_array(surface_layout.vents)
+			for spot: VentSpot in spots:
+				place_vent(Vector2i.ONE * floori(world_size * 0.5) + spot.offset, spot.gas, spot.pocket_radius)
 	elif not view_only:
 		_ticks_since_map += 1
+	tick.pocket_stamps = _pocket_stamps
+	_pocket_stamps = []
 	var plan: StructureSites = surface_layout
 	if cave_layout != null:
 		plan = cave_layout
@@ -1054,6 +1062,18 @@ func debug_set_heights(heights: PackedByteArray) -> void:
 func debug_stamp_pocket(center: Vector2, radius: float, explosive: bool) -> void:
 	_pocket_stamps.append(Vector4(center.x, center.y, radius,
 		DecoCatalog.POCKET_GAS if explosive else DecoCatalog.POCKET_POISON))
+
+
+## Puts a vent of [param gas] with its middle on pixel [param cell], over a sealed pocket of
+## [param pocket_radius] px (0 = none). It leaks for good, and nothing can be built on it. In
+## rock it stays sealed until dug open. Applied after this tick's map and paints.
+func place_vent(cell: Vector2i, gas: VentSpot.Gas, pocket_radius: float = 0.0) -> void:
+	var at: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
+	var explosive: bool = gas == VentSpot.Gas.EXPLOSIVE
+	if pocket_radius > 0.0:
+		debug_stamp_pocket(at, pocket_radius, explosive)
+	_pocket_stamps.append(Vector4(at.x, at.y, VENT_RADIUS,
+		DecoCatalog.VENT_GAS if explosive else DecoCatalog.VENT_POISON))
 
 
 ## Where deco of [param kinds] lies: the middle of each [param cell] px square holding any,
@@ -2103,7 +2123,7 @@ func _init_gpu() -> void:
 	var masks_shader: RID = _make_shader(SHADER_MASKS)
 	_p_masks = _rd.compute_pipeline_create(masks_shader)
 	_masks_buf = _zero_buffer(world_size * world_size) # One byte per pixel.
-	_set_masks = _make_set(masks_shader, [_image(0, _world_tex), _buffer(1, _masks_buf)])
+	_set_masks = _make_set(masks_shader, [_image(0, _world_tex), _buffer(1, _masks_buf), _image(2, _deco_tex)])
 	var probe_shader: RID = _make_shader(SHADER_PROBE)
 	_p_probe = _rd.compute_pipeline_create(probe_shader)
 	var probe_words: PackedInt32Array = PackedInt32Array()

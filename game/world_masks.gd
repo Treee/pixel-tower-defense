@@ -13,6 +13,12 @@ const BODY_ON_ROCK: int = 1
 ## The pixel itself is solid (rock, walls, the core): noise is damped here (NoiseMap).
 ## Mirrors MASK_SOLID in masks.glsl.
 const SOLID: int = 2
+## A building centered here would cover part of a vent. Mirrors MASK_BODY_ON_VENT.
+const BODY_ON_VENT: int = 4
+## The pixel itself is a vent (no walls on it). Mirrors MASK_VENT.
+const VENT: int = 8
+## Any reason in the ground why a building can't be centered here.
+const BLOCKS_BUILDING: int = BODY_ON_ROCK | BODY_ON_VENT
 
 var size: int = 0
 var bytes: PackedByteArray = PackedByteArray()
@@ -37,7 +43,7 @@ func is_ready() -> bool:
 	return size > 0 and bytes.size() >= size * size
 
 
-## Whether [param bit] is set at [param at] (a world position); off the map every bit is set.
+## Whether [param bit] (or any of several, or-ed together) is set at [param at] (a world position); off the map every bit is set.
 func has(at: Vector2, bit: int) -> bool:
 	var x: int = floori(at.x)
 	var y: int = floori(at.y)

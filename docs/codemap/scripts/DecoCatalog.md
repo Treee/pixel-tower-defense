@@ -7,10 +7,11 @@ Floor decoration of the surface world (phase 2; DESIGN.md "Surface world, phase 
 ## Constants
 
 - `POCKET_GAS: int = 18`: Hidden things (phase 5): sealed gas pockets (variant = hint strength), their stains, den cracks (variant 4-7 glowing while the den sleeps).
+- `VENT_GAS: int = 23`: Vents: fixed openings that leak their gas for good (variant 0 = throat, 1 = rim).
 - `HINTS: Array[int]`: Hints at hidden things: placed by what they hint at, not by biome.
 - `BY_BIOME: Array[Array]`: The kinds each biome's generator may stamp (BiomeCatalog ids; scorch comes from fire anywhere).
 
-Also: `NONE: int = 0`, `FLOWER: int = 1`, `TUFT: int = 2`, `PEBBLE: int = 3`, `CLOVER: int = 4`, `LEAF: int = 5`, `ROOT: int = 6`, `MUSHROOM: int = 7`, `FERN: int = 8`, `CRACK: int = 9`, `RIPPLE: int = 10`, `BONE: int = 11`, `FROST: int = 12`, `DRIFT: int = 13`, `ASH: int = 14`, `CINDER: int = 15`, `EMBER: int = 16`, `SCORCH: int = 17`, `POCKET_POISON: int = 19`, `STAIN_GAS: int = 20`, `STAIN_POISON: int = 21`, `DEN_CRACK: int = 22`, `NAMES: Array[String]`
+Also: `NONE: int = 0`, `FLOWER: int = 1`, `TUFT: int = 2`, `PEBBLE: int = 3`, `CLOVER: int = 4`, `LEAF: int = 5`, `ROOT: int = 6`, `MUSHROOM: int = 7`, `FERN: int = 8`, `CRACK: int = 9`, `RIPPLE: int = 10`, `BONE: int = 11`, `FROST: int = 12`, `DRIFT: int = 13`, `ASH: int = 14`, `CINDER: int = 15`, `EMBER: int = 16`, `SCORCH: int = 17`, `POCKET_POISON: int = 19`, `STAIN_GAS: int = 20`, `STAIN_POISON: int = 21`, `DEN_CRACK: int = 22`, `VENT_POISON: int = 24`, `NAMES: Array[String]`
 
 ## Methods
 

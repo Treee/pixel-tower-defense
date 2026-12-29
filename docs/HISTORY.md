@@ -3,6 +3,11 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Gas vents, #42)
+- Floor pockets got a vent that leaks for good, instead of louder stains (DESIGN.md "Gas vents"). Pocket hints are solid patches now; before, about half the pixels had none.
+- Clouds after 75 s: 23 px poison, 13 px explosive. Test map: 32 floor vents (Forest 18, Badlands 4, Tundra 10), 2 pockets in rock, none in the Meadow (its pocket chance is 0.08), so SurfaceLayout now plans two there on every map.
+- GUT 432/432, scenarios 137/139 (pending: #27, #41). Run in two parallel groups; `test_many_hidden_diggers_stay_in_the_gpu_budget` fails when it shares the GPU and passes alone.
+
 ## 2026-12-28 (Scale checks, #13; milestone "Scale to 100k turrets" finished)
 - Bot bench after #10-#12, surface, 3 seeds, 25 min: L25 with the core at 100 on all three, as before. Bot decision p95 2.7-6.2 ms, max 6.4-21.4. Four single frames of 92-193 ms that no timed part explains: #44.
 - New `game/tools/scale_base.tscn` (F6): 100k buildings on a blank 2048² map; wrecks a turret in view now and then and times its alert. 24 wrecks: 1.7 to 4.8 s. The user finds that fine, and 100k so massive that a run would never get there.
