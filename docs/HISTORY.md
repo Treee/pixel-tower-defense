@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Scenario tests as a merge gate: #43, #27)
+- **Flow:** pull requests into `main` merge themselves once GUT passes; the nightly build runs at 09:00 UTC from `main`.
+- **#43:** not ammo. The spawn count is random (3-6 for a group of 5), and running alone shifts the first frames, so 4 came instead of 3; one Riveter kills about 3 before the rest reach the core. The test now uses two guns: 5 solo runs and 8 start moments (groups of 3 to 6) without a leak.
+- **#27:** `struct Blast` carries the shell's element; `blast_element` in `agents.glsl` and `horde.glsl` gives it to what stands in the blast, wherever the blast spreads. Element seconds moved from `hit.glslinc` to `common.glslinc`. Non-Fire blasts still leave fire, as before (open question on #27).
+- GUT 470/470, scenarios 149/150 (pending: #41). Scenario runs have their own log now, so two groups can run side by side.
+
 ## 2026-12-29 (Real pace against the simulator, #56)
 - New bench `test/scenarios/bench_pace_scenarios.gd`: the bot from no progress, two 30-minute runs per map with progress carried over (its own save file), 3 maps, 36 minutes of real time in all (`-Bench -Select bench_pace -Test seed_a` for one).
 - Averages, real against the simulator's preset: 10k worth at 21 min (22), 50k at 29 (41), kills by level 30 59k (14k), turret DPS there 17k (343). First tech level at 22-23 min. No core lost, so the wall is unknown.

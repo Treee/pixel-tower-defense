@@ -224,10 +224,19 @@ struct Blast {
 	float radius;
 	uint who; // Turret slot + 1 (0 = empty entry).
 	uint frame;
+	uint element; // The shell's element (EL_*; 0 = plain): what stands in the blast gets it.
 	uint pad0;
 	uint pad1;
-	uint pad2;
 };
+
+// What an element's hit leaves on an enemy, and for how long: turret shots (hit.glslinc,
+// horde_hit.glslinc) and Charge blasts (agents.glsl, horde.glsl).
+const float FIRE_BURN_SECONDS = 2.0;
+const float FROST_CHILL_SECONDS = 2.0;
+const float FROST_FREEZE_SECONDS = 1.5;
+const float ACID_CORRODE_SECONDS = 3.0;
+const float POISON_SECONDS = 3.0;
+const float LIGHTNING_WET = 1.5; // Lightning's damage on a wet enemy, times this.
 
 // Flying debris (debris.glsl): rubble and ore bits thrown from kills and hits, landing in the
 // world when they stop. A ring the agents pass writes.

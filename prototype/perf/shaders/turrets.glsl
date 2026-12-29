@@ -1071,7 +1071,7 @@ void main() {
 		ivec2 g0 = ivec2(target);
 		float blast_r = 2.24 * damage_scale;
 		uint entry = atomicAdd(blast_head, 1u) % BLAST_SLOTS;
-		blasts[entry] = Blast(vec2(g0) + 0.5, blast_r, idx + 1u, p.frame, 0u, 0u, 0u);
+		blasts[entry] = Blast(vec2(g0) + 0.5, blast_r, idx + 1u, p.frame, shot_element, 0u, 0u);
 		int br = int(ceil(blast_r));
 		for (int y = -br; y <= br; y++) {
 			for (int x = -br; x <= br; x++) {

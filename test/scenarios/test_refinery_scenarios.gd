@@ -133,10 +133,63 @@ func test_the_drill_carries_a_refinerys_element() -> void:
 	await _check_status(BuildingCatalog.RAIL, ElementCatalog.ACID, StatusCatalog.CORRODED)
 
 
-# Known bug, issue #27: the Charge's blast carries no element but Fire. When it is fixed, check
-# Corroded here like the other turrets (but not "nothing burns": a plain blast leaves fire).
+# The Charge's element travels with its blast (#27). A plain blast leaves fire too, so unlike the
+# other turrets nothing here checks that the target doesn't burn.
 func test_the_charge_carries_a_refinerys_element() -> void:
-	pending("issue #27: the Charge's blast ignores every element but Fire")
+	var expected: Dictionary[int, int] = {ElementCatalog.ACID: StatusCatalog.CORRODED,
+		ElementCatalog.FROST: StatusCatalog.CHILLED, ElementCatalog.POISON: StatusCatalog.POISONED}
+	await start_game()
+	await _charged(BuildingCatalog.MORTAR, ElementCatalog.ACID)
+	await _target()
+	var refinery: int = buildings.layout.slot_at(core_at + REFINERY_SPOT)
+	for element: int in expected:
+		actions.set_refinery_element(refinery, element)
+		var status: int = expected[element]
+		await run_until(func() -> bool: return followed_had(status), 8.0)
+		assert_true(followed_had(status), "Charge with %s: %s" % [ElementCatalog.AMMO_NAMES[element],
+			StatusCatalog.NAMES[status]])
+
+
+func test_a_plain_charge_leaves_no_element() -> void:
+	await start_game()
+	await _armed(BuildingCatalog.MORTAR)
+	await _target()
+	await run_for(4.0)
+	assert_gt(followed_hits().size(), 0, "the Charge hit it")
+	for status: int in [StatusCatalog.CORRODED, StatusCatalog.CHILLED, StatusCatalog.POISONED]:
+		assert_false(followed_had(status), "plain blasts leave no %s" % StatusCatalog.NAMES[status])
+
+
+func test_a_lightning_charge_hits_wet_enemies_harder() -> void:
+	await start_game()
+	await _charged(BuildingCatalog.MORTAR, ElementCatalog.ELECTRIC)
+	await _target()
+	await run_for(4.0)
+	var dry: Array[float] = followed_hits()
+	world.debug_set_status(followed_index(), StatusCatalog.WET, 30.0)
+	await run_for(0.5)
+	var before: int = followed_hits().size()
+	await run_for(4.0)
+	var wet: Array[float] = followed_hits().slice(before)
+	assert_gt(dry.size(), 0, "hit it dry")
+	assert_gt(wet.size(), 0, "hit it wet")
+	if dry.is_empty() or wet.is_empty():
+		return
+	# The biggest loss in a tick is the blast itself; the fire after it does far less.
+	assert_clearly_more(wet.max(), dry.max(), 1.3, "a lightning blast on a wet enemy against a dry one")
+
+
+func test_the_charge_carries_its_element_to_the_horde() -> void:
+	await start_game()
+	run_state.core_hp = 100000000
+	await _charged(BuildingCatalog.MORTAR, ElementCatalog.ACID)
+	spawn_horde(600, Vector2(50, 0), 60)
+	var area: Rect2i = Rect2i(Vector2i(core_at) + Vector2i(0, -40), Vector2i(80, 80))
+	var most: Array[int] = [0]
+	await run_until(func() -> bool:
+		most[0] = maxi(most[0], world.debug_horde_status(area)["corroded"])
+		return most[0] > 0, 8.0)
+	assert_gt(most[0], 0, "the blast corroded the horde (%d px)" % most[0])
 
 
 func test_the_emitter_carries_a_refinerys_element() -> void:
