@@ -176,7 +176,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: GpuWorld._finish_ammo_read
   - connected in: Main._ready → `buildings.set_ammo_levels`
 - **dark_read**
-  - emitted in: GpuWorld._on_status_read
+  - emitted in: GpuWorld._finish_ammo_read
   - connected in: Main._ready → `buildings.set_dark`
 - **element_shots_read**
   - emitted in: GpuWorld._finish_ammo_read

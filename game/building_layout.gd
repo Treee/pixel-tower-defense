@@ -22,6 +22,10 @@ var _kinds: PackedInt32Array = PackedInt32Array()
 var _progress: PackedInt32Array = PackedInt32Array()
 var _costs: PackedInt32Array = PackedInt32Array()
 var _free: Array[int] = []
+# Kind -> how many stand (blueprints and ruins included), and how many of those are built. Kept
+# up to date on every change, so nothing walks every slot to count (100k buildings, 2026-12-28).
+var _kind_counts: Dictionary[int, int] = {}
+var _built_counts: Dictionary[int, int] = {}
 ## Spatial grid (2026-12-15): bucket -> slots whose center lies in it, so spacing and
 ## hit checks look only at nearby buildings instead of all of them (the bot checks thousands
 ## of spots a decision; scanning every building each time cost it 50-65 ms late in a run).
@@ -66,6 +70,9 @@ func add(at: Vector2, kind: int, cost: int = 0) -> int:
 		_kinds[slot] = kind
 		_progress[slot] = 0
 		_costs[slot] = cost
+	_kind_counts[kind] = count_of(kind) + 1
+	if is_built(slot):
+		_built_counts[kind] = built_count_of(kind) + 1
 	_bucket_add(slot)
 	_stamp(slot, 1)
 	return slot
@@ -81,6 +88,10 @@ func remove(slot: int) -> void:
 		return
 	_bucket_remove(slot)
 	_stamp(slot, -1)
+	var kind: int = _kinds[slot]
+	_kind_counts[kind] -= 1
+	if is_built(slot):
+		_built_counts[kind] -= 1
 	_kinds[slot] = NO_BUILDING
 	_free.append(slot)
 	freed += 1
@@ -193,14 +204,31 @@ func add_progress(slot: int, amount: int) -> bool:
 	if not has(slot) or is_built(slot):
 		return false
 	_progress[slot] = mini(_progress[slot] + amount, _costs[slot])
-	return is_built(slot)
+	if not is_built(slot):
+		return false
+	_built_counts[_kinds[slot]] = built_count_of(_kinds[slot]) + 1
+	return true
 
 
 ## Turns a built building back into a blueprint with no progress (destroyed: a ruin that is
 ## rebuilt like any blueprint). Keeps its slot, position and kind.
 func ruin(slot: int) -> void:
-	if has(slot):
-		_progress[slot] = 0
+	if not has(slot):
+		return
+	var was_built: bool = is_built(slot)
+	_progress[slot] = 0
+	if was_built and not is_built(slot):
+		_built_counts[_kinds[slot]] -= 1
+
+
+## How many buildings of [param kind] stand, blueprints and ruins included.
+func count_of(kind: int) -> int:
+	return _kind_counts.get(kind, 0)
+
+
+## How many buildings of [param kind] are built.
+func built_count_of(kind: int) -> int:
+	return _built_counts.get(kind, 0)
 
 
 ## All slots in use, lowest first.

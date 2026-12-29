@@ -130,6 +130,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `DEN_HINT_RADIUS: float = 22.0`: How far the cracks round a sleeping den reach, in px (pockets.glsl MODE_DEN).
 - `LIGHT_MAP_CELL: int = 4`: World pixels per light map cell (CELL in light_map.glsl).
 - `AGENT_STATUS_WORDS: int = 8`: Enemy status words per agent (AGENT_STATUS_WORDS in common.glslinc): a tick count per StatusCatalog status, then this tick's push (x, y).
+- `REPORT_BYTES: int = 24`: Bytes the turrets pass reports per slot: vec4(ammo, ore, xp, wear), element charges, seconds left dark (Report in turrets.glsl; each part is its own block).
 - `MODE_OFFSET: int = 20`: Byte offsets in a turret record (see turret_common.glslinc): the two stores (ammo, ore) side by side, then their pending deliveries side by side.
 - `WEAR_OFFSET: int = 52`: A building's wear (damage taken) and the wear that wrecks it.
 - `XP_OFFSET: int = 60`: A turret's XP (damage dealt). After it (64-79): the Drill's held target and ramp, the element its shots carry, its element charges and the charges delivered this tick (then padding to 96); set_turret leaves target and ramp zero.
@@ -228,7 +229,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Private methods
 
-`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_status_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_slot_groups`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
+`_ready`, `_exit_tree`, `_process`, `_physics_process`, `_run_tick`, `_debug_bytes`, `_horde_variant`, `_slot_goes_to_horde`, `_spawn_wave_horde`, `_structure_spawns`, `_spawn_round_structure`, `_place_structure`, `_place_at_sites`, `_stats_words`, `_rock_start`, `_heat_side`, `_structure_slots`, `_route_count`, `_set_alive`, `_sites_push`, `_variant_bytes`, `_no_spawns`, `_regions_bytes`, `_init_gpu`, `_save_map`, `_gpu_frame`, `_canopy_push`, `_dispatch_sim`, `_update_fog_textures`, `_on_masks_read`, `_on_flow_read`, `_on_probe_read`, `_on_visibility_read`, `_on_sight_read`, `_on_ammo_read`, `_finish_ammo_read`, `_on_stats_read`, `_set_boss_slots`, `_emit_tick_stats`, `_read_heat`, `_read_rock`, `_set_open`, `_on_nests_read`, `_on_horde_read`, `_apply_horde_read`, `_buildings_block`, `_report_gpu_time`, `_free_gpu`, `_make_shader`, `_make_texture`, `_image`, `_buffer`, `_zero_buffer`, `_joined`, `_make_set`, `_slot_groups`, `_dispatch`, `_split_list`, `_set_pass_ms`, `_push`
 
 ## class MarkOp
 

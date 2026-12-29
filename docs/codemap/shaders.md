@@ -131,6 +131,7 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 | `occupancy` | uimage2D | agents 10 readonly, flow_cost 3 readonly, horde 5 readonly, occupancy 10 writeonly, pockets 2 readonly |
 | `Probe` | buffer | probe 3 |
 | `Regions` | buffer | world_generate 3 readonly |
+| `Report` | buffer | turrets 10 writeonly |
 | `reveal` | uimage2D | canopy 3 |
 | `route1_dist` | image2D | agents 20 readonly |
 | `route2_dist` | image2D | agents 21 readonly |
@@ -418,7 +419,7 @@ Runs every turret: cooldown, targeting through the spatial grid, firing and draw
 - workgroup 64
 - includes `common.glslinc`, `turret_common.glslinc`, `hit.glslinc`, `rock.glslinc`, `horde_common.glslinc`, `horde_hit.glslinc`, `sight.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md), [test_horde_cells](scripts/test_horde_cells.md)
-- bindings: 0 `world` uimage2D (r32ui); 2 `color_out` image2D (rgba8 writeonly); 3 `Agents` buffer (readonly); 4 `Damage` buffer; 5 `BinCounts` buffer (readonly); 6 `BinItems` buffer (readonly); 7 `Turrets` buffer; 8 `height` image2D (rg32f readonly); 9 `vis` uimage2D (r32ui readonly); 11 `XpGain` buffer; 12 `BuildingDamage` buffer; 13 `Blasts` buffer; 15 `Variants` buffer (readonly); 17 `BuildingStatus` buffer (readonly); 22 `Stats` buffer; 23 `AgentStatus` buffer; 24 `Bullets` buffer
+- bindings: 0 `world` uimage2D (r32ui); 2 `color_out` image2D (rgba8 writeonly); 3 `Agents` buffer (readonly); 4 `Damage` buffer; 5 `BinCounts` buffer (readonly); 6 `BinItems` buffer (readonly); 7 `Turrets` buffer; 8 `height` image2D (rg32f readonly); 9 `vis` uimage2D (r32ui readonly); 10 `Report` buffer (writeonly); 11 `XpGain` buffer; 12 `BuildingDamage` buffer; 13 `Blasts` buffer; 15 `Variants` buffer (readonly); 17 `BuildingStatus` buffer (readonly); 22 `Stats` buffer; 23 `AgentStatus` buffer; 24 `Bullets` buffer
 - push constants (112 bytes): `ivec2 world_size`, `uint bins`, `uint bin_px`, `uint bin_cap`, `uint turret_count`, `uint frame`, `float dt`, `uint use_sight`, `uint frozen`, `float hazard_scale`, `float magazine_scale`, `float damage_scale[5]`, `float rate_scale[5]`, `float range_scale[5]`, `uint flags`
 
 ### world_generate.glsl

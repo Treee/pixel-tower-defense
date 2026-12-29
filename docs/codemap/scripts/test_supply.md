@@ -29,6 +29,9 @@ The power grid (DESIGN.md "Power grid", 2026-12-23): one pool everything with po
 - `test_a_dark_transmitter_only_slows_the_work_near_it() -> void`
 - `test_transmitters_level_up_from_building() -> void`
 - `test_stores_go_home_at_once_with_power_and_wait_without() -> void`
+- `test_a_full_turret_is_refilled_once_a_read_shows_it_fired() -> void`
+- `test_a_slow_sweep_reaches_every_building_and_keeps_what_was_sent() -> void`
+- `test_generators_are_counted_as_they_come_and_go() -> void`
 - `test_flow_is_shown_from_the_relay_to_what_it_feeds() -> void`
 - `test_placing_costs_rubble_and_selling_refunds_it() -> void`
 - `test_placing_is_refused_without_the_rubble() -> void`
@@ -39,7 +42,7 @@ The power grid (DESIGN.md "Power grid", 2026-12-23): one pool everything with po
 
 ## Private methods
 
-`_run`, `_built`, `_empty_gun`, `_empty_pool`, `_darken`
+`_run`, `_built`, `_empty_gun`, `_read_level`, `_empty_pool`, `_darken`
 
 ## Uses
 

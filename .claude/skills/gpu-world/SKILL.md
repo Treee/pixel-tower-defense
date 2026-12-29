@@ -59,6 +59,7 @@ A new world-sized image (like the biome image `_biome_tex` or the deco image `_d
 | Horde cell layout, `struct HordeKind` (48 bytes), `HK_*`, `HORDE_KINDS` | **HordeLayer** (`KIND_BYTES`, `KIND_*`, `kind_bytes`) |
 | `TIER`, `CLIFF_STEP` | `TerrainSettings.TIER_LEVELS` |
 | Dig height `DIG_TIERS_UP`, `dig_ceiling` (`turret_common.glslinc`; turrets and probe) | hover text in **WorldText** `ground` |
+| Turret `Report` blocks (`turrets.glsl`: vec4 levels, charges, dark seconds) | `REPORT_BYTES`, `_on_ammo_read` in GpuWorld |
 | Probe output words | **ProbeResult** (`WORDS`, `decode`) |
 | Stats buffer slots (`STAT_*`) | GpuWorld `STAT_*`, `_on_stats_read` |
 | `struct Biome` (`biome.glslinc`, 176 bytes: six colors, seventeen floats, three pads) | **BiomeCatalog** (`BIOME_BYTES`, `COLORS_BYTES`, `to_bytes`) |
@@ -70,7 +71,7 @@ Structs in std430 buffers: keep every field 4 bytes (`float`/`uint`/`int`) and p
 
 ## CPU ↔ GPU traffic
 - CPU → GPU: queue on the main thread, write in `_gpu_frame` before `compute_list_begin` with `buffer_update`/`texture_update`. Per-slot fields (ammo adds, element adds) go in "add" fields the pass applies and zeroes, so a write never fights the GPU's own changes.
-- GPU → CPU: `buffer_get_data_async(buf, callback)` after the list. The callback runs on the render thread: decode there, then `signal.emit.call_deferred(...)` to reach the main thread. Read on an interval (`MASKS_READ_TICKS`, `AMMO_READ_TICKS`, `ROCK_READ_TICKS`), only the bytes needed.
+- GPU → CPU: `buffer_get_data_async(buf, callback)` after the list. The callback runs on the render thread: decode there, then `signal.emit.call_deferred(...)` to reach the main thread. Read on an interval (`MASKS_READ_TICKS`, `AMMO_READ_TICKS`, `ROCK_READ_TICKS`), only the bytes needed. For per-slot data, have the shader pack blocks that `slice().to_vector4_array()` / `to_float32_array()` copy in one go: a GDScript decode loop over 100k slots made ~190 ms spikes (2026-12-28).
 - `debug_*` methods read synchronously and stall the GPU: tests and playtests only, never in play.
 - Cost: measure with `time_passes` (splits the list and captures timestamps, `pass_ms`) or scenario `measure(s)`. Known: ~1.7 ms/tick at 512² with lighting, ~2.4 ms at 1024², 4-4.6 ms with ~10k horde stacks on three layers.
 

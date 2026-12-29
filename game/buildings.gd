@@ -119,6 +119,12 @@ signal element_changed(slot: int, element: int)
 ## walk every building each frame (scale bench, 2026-12-23).
 @export_range(1.0, 8.0, 0.5) var detail_min_zoom: float = 3.0
 
+## Milliseconds per frame spent taking in the GPU's levels (see set_ammo_levels): ammo, stores,
+## XP and wear are copied a slice of the buildings at a time, so with 100k buildings a full pass
+## takes about a second instead of a tenth of a second in one frame (scale bench, 2026-12-28). A
+## small base is taken in whole at once.
+@export_range(0.1, 4.0, 0.1) var level_sweep_ms: float = 1.0
+
 const POWER_COLOR: Color = Color(1.0, 0.85, 0.4)
 const AMMO_COLOR: Color = Color(1.0, 0.45, 0.35)
 const RUBBLE_COLOR: Color = Color(0.8, 0.6, 0.4)
@@ -155,8 +161,21 @@ var _build_carry: Dictionary[int, float] = {}
 var _ammo: Dictionary[int, float] = {}
 # Turret slot -> since when it has been empty.
 var _ammo_since: Dictionary[int, float] = {}
-# Turret slot -> its element charges, as last read from the GPU plus charges sent since.
-var _element_shots: Dictionary[int, float] = {}
+# Element charges by slot, as last read from the GPU plus charges sent since.
+var _element_shots: PackedFloat32Array = PackedFloat32Array()
+# Built refineries.
+var _refineries: Dictionary[int, bool] = {}
+# The slots with something to do, so the supply step visits only those and not every building:
+# turrets and refineries with room for a shot, transmitters holding a whole unit, and buildings
+# with wear worth repairing. Filled as the levels come in (_take_level).
+var _hungry: Dictionary[int, bool] = {}
+var _stocked: Dictionary[int, bool] = {}
+var _worn: Dictionary[int, bool] = {}
+# The GPU's last levels by slot (see set_ammo_levels), kept current with what was sent since, and
+# the sweep that copies them into the records above: the next slot and how many are left.
+var _levels: PackedVector4Array = PackedVector4Array()
+var _level_next: int = 0
+var _levels_left: int = 0
 # Turret slot -> the element a refinery's aura gave it (sent once per change).
 var _aura_element: Dictionary[int, int] = {}
 # Refinery slot -> the element the player set on it (absent = BuildingCatalog.REFINERY_ELEMENT).
@@ -265,6 +284,8 @@ func apply_upgrade(track: int, level: int) -> void:
 			_ammo_scale = value
 		UpgradeCatalog.MAGAZINE_SIZE:
 			_magazine_scale = value
+			for slot: int in _ammo:
+				_note_ammo(slot) # Full magazines have room again.
 		UpgradeCatalog.GENERATOR_DESIGN:
 			_generator_rise = UpgradeCatalog.generator_rise(level)
 		UpgradeCatalog.LINK_RANGE:
@@ -305,10 +326,7 @@ func placement_cost(kind: int, extra: int = 0) -> int:
 	var base: int = BuildingCatalog.RUBBLE_COSTS[kind]
 	if kind != BuildingCatalog.GENERATOR:
 		return base
-	var owned: int = extra
-	for slot: int in layout.slots():
-		if layout.kind_of(slot) == BuildingCatalog.GENERATOR:
-			owned += 1
+	var owned: int = extra + layout.count_of(kind)
 	return roundi(base * pow(1.0 + _generator_rise, owned))
 
 
@@ -377,8 +395,9 @@ func sell(slot: int) -> int:
 	_grid_version = network.version
 	FrameCosts.add(&"network", cost_start)
 	for record: Dictionary in [_build_since, _build_carry, _ammo, _ammo_since, _store, _xp, _paid, _wear,
-			_ruined, _unpaid, _element_shots, _aura_element, _refinery_element, _reach, _problem]:
+			_ruined, _unpaid, _aura_element, _refinery_element, _reach, _problem, _refineries, _hungry, _stocked, _worn]:
 		record.erase(slot)
+	_set_element_shots(slot, 0.0)
 	return refund
 
 
@@ -388,7 +407,7 @@ func toggle_overdrive() -> void:
 
 ## Build power per second the core and generators with power make now (overdrive included).
 func power_rate() -> float:
-	return (core_power_rate * _core_scale + _generators().size() * generator_power_rate * _generator_scale) * _boost()
+	return (core_power_rate * _core_scale + generator_count() * generator_power_rate * _generator_scale) * _boost()
 
 
 ## Rubble burned per point of build power now: none, unless overdrive is on.
@@ -456,7 +475,7 @@ func shut_down() -> void:
 ## Build power still missing across every blueprint (ruins included).
 func backlog() -> int:
 	var total: int = 0
-	for slot: int in layout.slots():
+	for slot: int in _build_since:
 		total += layout.remaining(slot)
 	return total
 
@@ -490,7 +509,11 @@ func longest_waiting(seconds: float) -> int:
 
 ## Built generators that aren't dark.
 func generator_count() -> int:
-	return _generators().size()
+	var count: int = layout.built_count_of(BuildingCatalog.GENERATOR)
+	for slot: int in _dark_until:
+		if is_dark(slot) and layout.is_built(slot) and layout.kind_of(slot) == BuildingCatalog.GENERATOR:
+			count -= 1
+	return count
 
 
 ## Whether [param slot] gets build power now: anything that isn't dark does, wherever it stands
@@ -513,10 +536,7 @@ func network_stats(limit: int = 8) -> Dictionary:
 			built[kind] = built.get(kind, 0) + 1
 		else:
 			blueprints += 1
-	var repairs: int = 0
-	for slot: int in _wear:
-		if _wear[slot] >= 1.0:
-			repairs += 1
+	var repairs: int = _worn.size()
 	var links: Array[Dictionary] = []
 	for key: Vector4 in _flow:
 		links.append({"from": _point_name(Vector2(key.x, key.y)), "to": _point_name(Vector2(key.z, key.w)),
@@ -739,8 +759,8 @@ func _relay_info(relay: int, result: BuildingInfo) -> void:
 	for slot: int in _build_since:
 		if not _unpaid.has(slot) and _reach_of(slot).has(relay):
 			result.work_count += 1
-	for slot: int in _wear:
-		if _wear[slot] >= 1.0 and _reach_of(slot).has(relay):
+	for slot: int in _worn:
+		if _reach_of(slot).has(relay):
 			result.work_count += 1
 
 
@@ -749,31 +769,90 @@ static func _num(value: float) -> String:
 
 
 ## Takes the turrets' ammo, the transmitters' stores and every building's wear as read from the
-## GPU (see [signal GpuWorld.ammo_read]); buildings worn down to nothing become ruins.
+## GPU (see [signal GpuWorld.ammo_read]); buildings worn down to nothing become ruins. They are
+## copied in a slice at a time (level_sweep_ms now and each frame): a small base at once.
 func set_ammo_levels(levels: PackedVector4Array) -> void:
-	for slot: int in _ammo:
-		if slot < levels.size():
-			_ammo[slot] = levels[slot].x
-			_xp[slot] = levels[slot].z
-	for slot: int in _store:
-		if slot < levels.size():
-			_store[slot] = Vector2(levels[slot].x, levels[slot].y)
-	var wrecked: Array[int] = []
-	for slot: int in _wear:
-		if slot < levels.size():
-			_wear[slot] = maxf(levels[slot].w, 0.0)
-			if _wear[slot] >= BuildingCatalog.HP[layout.kind_of(slot)]:
-				wrecked.append(slot)
-	for slot: int in wrecked:
+	_levels = levels
+	_levels_left = levels.size()
+	_sweep_levels(roundi(level_sweep_ms * 1000.0))
+
+
+# Takes in the last levels from where the sweep stopped, until every slot was seen once or
+# [param budget_usec] is used up. New levels arriving midway just start the count again: the
+# sweep goes on from its slot, so every slot gets its turn.
+func _sweep_levels(budget_usec: int) -> void:
+	var start: int = Time.get_ticks_usec()
+	var visited: int = 0
+	while _levels_left > 0:
+		if _level_next >= _levels.size():
+			_level_next = 0
+		_levels_left -= 1
+		_level_next += 1
+		_take_level(_level_next - 1)
+		visited += 1
+		if visited % 64 == 0 and Time.get_ticks_usec() - start >= budget_usec:
+			return
+
+
+# Copies [param slot]'s last levels into its records and notes what it needs.
+func _take_level(slot: int) -> void:
+	if not _wear.has(slot):
+		return # Empty, or not built.
+	var level: Vector4 = _levels[slot]
+	if _ammo.has(slot):
+		_ammo[slot] = level.x
+		_xp[slot] = level.z
+		_note_ammo(slot)
+	elif _store.has(slot):
+		_store[slot] = Vector2(level.x, level.y)
+		if level.x >= 1.0 or level.y >= 1.0:
+			_stocked[slot] = true
+	_wear[slot] = maxf(level.w, 0.0)
+	_note_wear(slot)
+	if _wear[slot] >= BuildingCatalog.HP[layout.kind_of(slot)]:
 		ruin(slot)
+
+
+# Notes whether [param slot] has room for a shot (_hungry) and since when it has been empty.
+func _note_ammo(slot: int) -> void:
+	var held: float = _ammo[slot]
+	if magazine_of(layout.kind_of(slot)) - held >= 1.0:
+		_hungry[slot] = true
+	else:
+		_hungry.erase(slot)
+	if held >= 1.0:
+		_ammo_since.erase(slot)
+	elif not _ammo_since.has(slot):
+		_ammo_since[slot] = _clock
+
+
+# Notes whether [param slot] has wear worth repairing.
+func _note_wear(slot: int) -> void:
+	if _wear[slot] >= 1.0:
+		_worn[slot] = true
+	else:
+		_worn.erase(slot)
+
+
+# Changes [param slot]'s last levels by [param change], which was just sent to the GPU, so a
+# sweep that gets to the slot later doesn't undo it.
+func _adjust_level(slot: int, change: Vector4) -> void:
+	if slot < _levels.size():
+		_levels[slot] += change
+
+
+func _set_element_shots(slot: int, shots: float) -> void:
+	if slot >= _element_shots.size():
+		if shots == 0.0:
+			return
+		_element_shots.resize(slot + 1)
+	_element_shots[slot] = shots
 
 
 ## Takes each slot's element charges as read from the GPU (see
 ## [signal GpuWorld.element_shots_read]), then lets the refineries' auras top turrets up.
 func set_element_shots(shots: PackedFloat32Array) -> void:
-	for slot: int in _ammo:
-		if slot < shots.size() and BuildingCatalog.is_turret(layout.kind_of(slot)):
-			_element_shots[slot] = shots[slot]
+	_element_shots = shots
 	_feed_auras()
 
 
@@ -800,13 +879,19 @@ func set_refinery_element(slot: int, element: int) -> bool:
 ## turret out of every aura keeps what charges it has; then it fires plain.
 func _feed_auras() -> void:
 	var refineries: Array[int] = []
-	for slot: int in _ammo:
-		if layout.kind_of(slot) == BuildingCatalog.REFINERY and layout.is_built(slot) and has_power(slot):
+	for slot: int in _refineries:
+		if has_power(slot):
 			refineries.append(slot)
 	if refineries.is_empty():
 		return
-	var reach_sq: float = BuildingCatalog.REFINERY_AURA * BuildingCatalog.REFINERY_AURA
-	for slot: int in _ammo:
+	var reach: float = BuildingCatalog.REFINERY_AURA
+	var reach_sq: float = reach * reach
+	var near: Dictionary[int, bool] = {} # Every building round a refinery, once.
+	for refinery: int in refineries:
+		var corner: Vector2 = layout.position_of(refinery) - Vector2(reach, reach)
+		for slot: int in layout.slots_in_rect(Rect2(corner, Vector2(reach, reach) * 2.0).grow(1.0)):
+			near[slot] = true
+	for slot: int in near:
 		var kind: int = layout.kind_of(slot)
 		if not BuildingCatalog.is_turret(kind) or not layout.is_built(slot):
 			continue
@@ -835,19 +920,21 @@ func _feed_auras() -> void:
 			continue
 		var per_power: float = shots_per_power(kind)
 		var reserve: float = element_reserve_power * per_power
-		var held: float = _element_shots.get(slot, 0.0)
+		var held: float = element_shots_of(slot)
 		if held >= reserve * 0.5:
 			continue
 		var fuel: float = minf((reserve - held) / per_power, _ammo[source])
 		_ammo[source] -= fuel
+		_adjust_level(source, Vector4(-fuel, 0.0, 0.0, 0.0))
+		_note_ammo(source)
 		ammo_delivered.emit(source, -fuel, 0.0)
-		_element_shots[slot] = held + fuel * per_power
+		_set_element_shots(slot, held + fuel * per_power)
 		element_delivered.emit(slot, fuel * per_power)
 
 
 ## The element charges the turret in [param slot] holds (as last read, plus charges sent since).
 func element_shots_of(slot: int) -> float:
-	return _element_shots.get(slot, 0.0)
+	return _element_shots[slot] if slot < _element_shots.size() else 0.0
 
 
 ## Takes the GPU's dark seconds per slot (an electric enemy's EMP), read with the ammo.
@@ -855,6 +942,8 @@ func set_dark(seconds: PackedFloat32Array) -> void:
 	for slot: int in _dark_until.keys():
 		if _dark_until[slot] <= _clock:
 			_dark_until.erase(slot)
+	if seconds.count(0.0) == seconds.size():
+		return # Nothing is dark, as nearly always: no walk over every slot.
 	for slot: int in seconds.size():
 		if seconds[slot] > 0.0 and layout.has(slot) and layout.is_built(slot):
 			_dark_until[slot] = _clock + seconds[slot]
@@ -884,9 +973,10 @@ func ruin(slot: int) -> void:
 		return
 	building_removed.emit(slot)
 	layout.ruin(slot)
-	for record: Dictionary in [_ammo, _ammo_since, _store, _wear, _dark_until, _element_shots, _aura_element,
-			_build_carry]:
+	for record: Dictionary in [_ammo, _ammo_since, _store, _wear, _dark_until, _aura_element, _build_carry,
+			_refineries, _hungry, _stocked, _worn]:
 		record.erase(slot)
+	_set_element_shots(slot, 0.0)
 	_ruined[slot] = true
 	_build_since[slot] = _clock
 	if not _run_state.spend(_paid.get(slot, 0), ResourceCatalog.RUBBLE, "Rebuilding"):
@@ -905,6 +995,9 @@ func _process(delta: float) -> void:
 	_pay_ruins()
 	_produce(delta)
 	FrameCosts.add(&"buildings_produce", cost_start)
+	cost_start = Time.get_ticks_usec()
+	_sweep_levels(roundi(level_sweep_ms * 1000.0))
+	FrameCosts.add(&"buildings_levels", cost_start)
 	_supply_elapsed += delta
 	if _supply_elapsed >= supply_interval:
 		cost_start = Time.get_ticks_usec()
@@ -960,26 +1053,28 @@ func _supply(dt: float) -> void:
 
 
 # Turrets that aren't dark refill their magazines from [param budget] (build power the pool can give),
-# each at the refill rate; returns what is left. Tracks who has run empty.
+# each at the refill rate; returns what is left. Visits only those with room (_hungry), and stops
+# when the budget is gone.
 func _refill(dt: float, budget: float) -> float:
 	var most: float = turret_refill_rate() * dt
 	var used: float = 0.0
-	for slot: int in _ammo:
+	for slot: int in _hungry.keys(): # A copy: _note_ammo takes full ones out.
+		if budget <= 0.0:
+			break
+		if not has_power(slot):
+			continue
 		var kind: int = layout.kind_of(slot)
 		var per_power: float = shots_per_power(kind)
 		var room: float = magazine_of(kind) - _ammo[slot]
-		if room >= 1.0 and budget > 0.0 and has_power(slot):
+		if room >= 1.0:
 			var power: float = minf(minf(room / per_power, most), budget)
 			budget -= power
 			used += power
 			_ammo[slot] += power * per_power
+			_adjust_level(slot, Vector4(power * per_power, 0.0, 0.0, 0.0))
 			ammo_delivered.emit(slot, power * per_power, 0.0)
 			_owed_ammo[kind] = _owed_ammo.get(kind, 0.0) + power
-		if _ammo[slot] < 1.0:
-			if not _ammo_since.has(slot):
-				_ammo_since[slot] = _clock
-		else:
-			_ammo_since.erase(slot)
+		_note_ammo(slot)
 	_ammo_rate = used / dt
 	return budget
 
@@ -990,8 +1085,8 @@ func _refill(dt: float, budget: float) -> float:
 # doesn't need goes to the rest).
 func _work(dt: float, budget: float, flow: Dictionary[Vector4, float]) -> void:
 	var tiers: Array[Array] = [[], [], []]
-	for slot: int in _wear:
-		if _wear[slot] >= 1.0 and has_power(slot):
+	for slot: int in _worn:
+		if has_power(slot):
 			tiers[Work.REPAIR].append(slot)
 	for slot: int in _build_since:
 		if not _unpaid.has(slot) and has_power(slot):
@@ -1064,6 +1159,8 @@ func _put_repair(slot: int, power: float) -> void:
 		return
 	var mended: float = minf(power * repair_per_power, _wear[slot])
 	_wear[slot] -= mended
+	_adjust_level(slot, Vector4(0.0, 0.0, 0.0, -mended))
+	_note_wear(slot)
 	_owed_repair += power
 	if mended > 0.0:
 		repaired.emit(slot, mended)
@@ -1110,16 +1207,18 @@ func _charge_pool() -> void:
 # Transmitters that aren't dark hand their stores to the core's stock in whole units. Shipped goods
 # leave the store at once (a negative delivery on the GPU), so they are never counted twice.
 func _ship_stores() -> void:
-	for slot: int in _store:
-		var held: Vector2 = _store[slot]
-		if (held.x < 1.0 and held.y < 1.0) or not has_power(slot):
+	for slot: int in _stocked.keys(): # A copy: emptied ones are taken out.
+		if not has_power(slot):
 			continue
+		var held: Vector2 = _store[slot]
 		var taken: Vector2 = held.floor()
 		if taken.x > 0.0:
 			_run_state.add(ResourceCatalog.RUBBLE, int(taken.x), "Transmitters")
 		if taken.y > 0.0:
 			_run_state.add(ResourceCatalog.ORE, int(taken.y), "Transmitters")
 		_store[slot] = held - taken
+		_stocked.erase(slot)
+		_adjust_level(slot, Vector4(-taken.x, -taken.y, 0.0, 0.0))
 		ammo_delivered.emit(slot, -taken.x, -taken.y)
 
 
@@ -1242,15 +1341,6 @@ static func _link_key(from: Vector2, to: Vector2) -> Vector4:
 	return Vector4(from.x, from.y, to.x, to.y)
 
 
-# Built generators that aren't dark.
-func _generators() -> Array[int]:
-	var result: Array[int] = []
-	for slot: int in layout.slots():
-		if layout.kind_of(slot) == BuildingCatalog.GENERATOR and layout.is_built(slot) and has_power(slot):
-			result.append(slot)
-	return result
-
-
 func _boost() -> float:
 	return overdrive_boost if overdrive else 1.0
 
@@ -1280,6 +1370,9 @@ func _add_progress(slot: int, amount: int) -> void:
 		_wear[slot] = 0.0
 		if BuildingCatalog.uses_ammo(layout.kind_of(slot)):
 			_ammo[slot] = 0.0 # Built empty: it refills (a refinery: fuels up) next.
+			_note_ammo(slot)
+			if layout.kind_of(slot) == BuildingCatalog.REFINERY:
+				_refineries[slot] = true
 			if BuildingCatalog.is_turret(layout.kind_of(slot)) and not _xp.has(slot):
 				_xp[slot] = 0.0 # A rebuilt ruin keeps its XP.
 		elif BuildingCatalog.has_store(layout.kind_of(slot)):
@@ -1292,6 +1385,8 @@ func _add_progress(slot: int, amount: int) -> void:
 # Hands a built building to the GPU world with what it holds.
 func _emit_built(slot: int) -> void:
 	var held: Vector2 = _store.get(slot, Vector2(_ammo.get(slot, 0.0), 0.0))
+	if slot < _levels.size(): # What was read before is about another building or another life.
+		_levels[slot] = Vector4(held.x, held.y, _xp.get(slot, 0.0), _wear.get(slot, 0.0))
 	building_built.emit(slot, layout.position_of(slot), layout.kind_of(slot), held.x, held.y,
 		_xp.get(slot, 0.0), _wear.get(slot, 0.0))
 

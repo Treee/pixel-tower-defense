@@ -3,6 +3,15 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-28 (Supply and production at 100k, #10)
+- `bench_scale` 100k, before → after (ms): `buildings_produce` median 35.5 → under 0.2; `buildings_supply` p95 101 → 0.03 idle, 0.07 in the fight; whole frame median 46 → 7 idle, 54 → 8.4 in the fight; frame p95 323 → 22 and 253 → 21.
+- **Production:** `BuildingLayout` counts buildings per kind (`count_of`, `built_count_of`) instead of walking every slot each frame.
+- **Supply:** visits only the slots that need something (`Buildings._hungry`, `_stocked`, `_worn`) and stops when the pool's budget is gone. The refill stayed on the CPU (the card's plan was the GPU): the pool is shared and only turrets that fired need a visit.
+- **Readback:** most of the frame spikes were an untimed cost, decoding every turret record in GDScript. The turrets pass now packs a `Report` buffer (24 bytes a slot) that is copied into arrays in one go (FrameCosts `ammo_read`, ~1.3). `Buildings` copies it into its records a slice a frame (`level_sweep_ms` 1.0, `buildings_levels`); at 100k a full pass takes about a second (estimate), so refills, repairs and ruins can start that much later. Small bases are taken in whole.
+- Not measured: 100k turrets all empty with a full pool (supply cost then grows with what the pool can pay for). One 219 ms supply step right after the bench's setup is its 75k new turrets being looked at once.
+- Left: one ~460 ms upload frame after setup (#11), `noise` 14 ms now and then, single frames up to 118 ms in the fight that no timed part explains.
+- GUT 424/424, scenarios 131/133 (pending: #27, #41). `test_combat` run by itself fails 5/5, on the old code too (#43).
+
 ## 2026-12-28 (Surface world checks, #4)
 - New `test_grove_scenarios.gd` (4), a pocket test and `bench_surface_scenarios.gd`; no game code changed. Scenarios 131/133 (pending: #27, #41). GUT not rerun.
 - Trunks: 30 agents cross a grove as dense as the Forest's in about the time open ground takes (1 px: 5.6 s open, 6.4 s grove; 5 px: 14.7 and 13.7). The horde leaves no stack behind. A Drill hits an enemy behind a trunk and bores the trunk along its line.

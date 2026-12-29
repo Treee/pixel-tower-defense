@@ -36,6 +36,17 @@ func _empty_gun(offset: Vector2) -> int:
 	return gun
 
 
+# A readback in which [param slot] holds [param level] (ammo or rubble, ore, XP, wear), as
+# GpuWorld sends it; the other slots keep what they hold.
+func _read_level(slot: int, level: Vector4) -> void:
+	var levels: PackedVector4Array = PackedVector4Array()
+	for other: int in buildings.layout.slot_end():
+		var held: Vector2 = buildings._store.get(other, Vector2(buildings._ammo.get(other, 0.0), 0.0))
+		levels.append(Vector4(held.x, held.y, buildings._xp.get(other, 0.0), buildings._wear.get(other, 0.0)))
+	levels[slot] = level
+	buildings.set_ammo_levels(levels)
+
+
 func _empty_pool() -> void:
 	state.spend(state.amount_of(ResourceCatalog.POWER), ResourceCatalog.POWER)
 
@@ -85,7 +96,7 @@ func test_a_short_pool_serves_ammo_before_construction() -> void:
 
 func test_a_relay_repairs_before_it_builds() -> void:
 	var gun: int = _built(Vector2(12, 0), BuildingCatalog.GUN)
-	buildings._wear[gun] = 20.0
+	_read_level(gun, Vector4(0.0, 0.0, 0.0, 20.0))
 	var rail: int = buildings.place(CORE_AT + Vector2(-12, 0), BuildingCatalog.RAIL)
 	buildings._process(0.1) # One step: each site puts in its own rate, the core only repairs.
 	var own: float = buildings.site_build_rate * 0.1
@@ -144,7 +155,7 @@ func test_buildings_out_of_every_reach_build_repair_and_refill_on_their_own() ->
 	var lone: int = buildings.place(CORE_AT + Vector2(60, 0), BuildingCatalog.RAIL)
 	var gun: int = _empty_gun(Vector2(60, 12))
 	var hurt: int = _built(Vector2(60, -12), BuildingCatalog.GUN)
-	buildings._wear[hurt] = 20.0
+	_read_level(hurt, Vector4(0.0, 0.0, 0.0, 20.0))
 	_run(1.0)
 	assert_almost_eq(buildings.layout.progress_of(lone), roundi(buildings.site_build_rate), 1, "it builds itself")
 	assert_lt(buildings._wear[hurt], 20.0, "it repairs itself")
@@ -170,7 +181,7 @@ func test_a_dark_transmitter_only_slows_the_work_near_it() -> void:
 	assert_gt(buildings._ammo[gun], 0.0, "the gun near it still refills")
 	assert_almost_eq(buildings.layout.progress_of(rail), roundi(buildings.site_build_rate), 1, "the blueprint has only its own rate")
 	_darken([gun], 10.0)
-	buildings._ammo[gun] = 0.0
+	_read_level(gun, Vector4.ZERO)
 	_run(1.0)
 	assert_eq(buildings._ammo[gun], 0.0, "a dark gun gets nothing")
 	assert_false(buildings.has_power(gun))
@@ -192,15 +203,67 @@ func test_stores_go_home_at_once_with_power_and_wait_without() -> void:
 	var relay: int = _built(Vector2(20, 0), BuildingCatalog.TRANSMITTER)
 	var rubble: int = state.amount_of(ResourceCatalog.RUBBLE)
 	var ore: int = state.amount_of(ResourceCatalog.ORE)
-	buildings._store[relay] = Vector2(12.5, 3.0)
+	_read_level(relay, Vector4(12.5, 3.0, 0.0, 0.0))
 	buildings._process(0.1)
 	assert_eq(buildings._store[relay], Vector2(0.5, 0.0), "whole units went, the fraction stays")
 	assert_eq(state.amount_of(ResourceCatalog.RUBBLE), rubble + 12)
 	assert_eq(state.amount_of(ResourceCatalog.ORE), ore + 3)
-	buildings._store[relay] = Vector2(8.0, 0.0)
+	_read_level(relay, Vector4(8.0, 0.0, 0.0, 0.0))
 	_darken([relay], 10.0)
 	buildings._process(0.1)
 	assert_eq(buildings._store[relay], Vector2(8.0, 0.0), "dark: it keeps what it holds")
+
+
+# Supply visits only what needs something (100k buildings, 2026-12-28).
+func test_a_full_turret_is_refilled_once_a_read_shows_it_fired() -> void:
+	var gun: int = _empty_gun(Vector2(12, 0))
+	var full: float = buildings.magazine_of(BuildingCatalog.GUN)
+	_run(10.0)
+	assert_true(buildings._hungry.is_empty(), "a full gun is left alone")
+	_read_level(gun, Vector4(full - 5.0, 0.0, 0.0, 0.0))
+	_run(3.0)
+	assert_almost_eq(buildings._ammo[gun], full, 1.0, "it fired, so it refills")
+
+
+func test_a_slow_sweep_reaches_every_building_and_keeps_what_was_sent() -> void:
+	var guns: Array[int] = []
+	for i: int in 200:
+		guns.append(_built(Vector2(20 + (i % 20) * 6, floori(i / 20.0) * 6), BuildingCatalog.GUN))
+	_empty_pool()
+	buildings.core_power_rate = 0.0
+	buildings.level_sweep_ms = 0.0 # One slice (64 buildings) a call.
+	var levels: PackedVector4Array = PackedVector4Array()
+	levels.resize(buildings.layout.slot_end())
+	levels.fill(Vector4(7.0, 0.0, 0.0, 0.0))
+	buildings.set_ammo_levels(levels)
+	var last: int = guns[-1]
+	assert_eq(buildings._ammo[last], 0.0, "not its turn yet")
+	state.add(ResourceCatalog.POWER, 500, "Test")
+	buildings._refill(0.1, 500.0) # Sent before the sweep gets to it.
+	var sent: float = buildings._ammo[last]
+	assert_gt(sent, 0.0)
+	for i: int in 5:
+		buildings._sweep_levels(0)
+	assert_almost_eq(buildings._ammo[last], 7.0 + sent, 0.01, "the read plus the refill sent since")
+	assert_almost_eq(buildings._ammo[guns[0]], 7.0 + sent, 0.01, "read before the refill: the same")
+
+
+func test_generators_are_counted_as_they_come_and_go() -> void:
+	var base: float = buildings.power_rate()
+	var first: int = _built(Vector2(12, 0), BuildingCatalog.GENERATOR)
+	var second: int = _built(Vector2(-12, 0), BuildingCatalog.GENERATOR)
+	buildings.place(CORE_AT + Vector2(0, 12), BuildingCatalog.GENERATOR)
+	assert_eq(buildings.generator_count(), 2, "the blueprint makes nothing yet")
+	assert_almost_eq(buildings.power_rate(), base + buildings.generator_power_rate * 2.0, 0.001)
+	_darken([first], 1.0)
+	assert_eq(buildings.generator_count(), 1, "a dark one makes nothing")
+	_run(1.2)
+	assert_eq(buildings.generator_count(), 3, "it woke up, and the blueprint got built")
+	buildings.ruin(first)
+	assert_eq(buildings.generator_count(), 2)
+	buildings.sell(second)
+	assert_eq(buildings.generator_count(), 1)
+	assert_eq(buildings.layout.count_of(BuildingCatalog.GENERATOR), 2, "the ruin still counts as owned")
 
 
 func test_flow_is_shown_from_the_relay_to_what_it_feeds() -> void:

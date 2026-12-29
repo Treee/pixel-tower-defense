@@ -60,6 +60,13 @@ layout(set = 0, binding = 12, std430) restrict buffer BuildingDamage {
 	int building_damage[];
 };
 
+// What the CPU reads back every few ticks (GpuWorld._on_ammo_read), packed so it can be copied
+// into arrays without decoding turret by turret (2026-12-28). One block after the other for the
+// first turret_count slots: vec4(ammo, ore, xp, wear), element charges, seconds left dark.
+layout(set = 0, binding = 10, std430) restrict writeonly buffer Report {
+	float report[];
+};
+
 // Chill and EMP frames per building, written by the agents pass (STATUS_CHILL in common.glslinc).
 layout(set = 0, binding = 17, std430) restrict readonly buffer BuildingStatus {
 	uint building_status[];
@@ -680,6 +687,22 @@ bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale, float c
 	return true;
 }
 
+void write_report(uint idx, vec4 levels, float charges, float dark_seconds) {
+	for (uint i = 0u; i < 4u; i++) {
+		report[idx * 4u + i] = levels[i];
+	}
+	report[p.turret_count * 4u + idx] = charges;
+	report[p.turret_count * 5u + idx] = dark_seconds;
+}
+
+// Writes the turret back, and what the CPU wants to know of it.
+void store(uint idx, Turret t) {
+	turrets[idx] = t;
+	uint until = building_status[idx * 2u + STATUS_DARK];
+	write_report(idx, vec4(t.ammo, t.ore, t.xp, t.wear), t.element_shots,
+		until > p.frame ? float(until - p.frame) * p.dt : 0.0);
+}
+
 void main() {
 	uint idx = gl_GlobalInvocationID.x;
 	if (idx >= p.turret_count) {
@@ -687,6 +710,7 @@ void main() {
 	}
 	Turret t = turrets[idx];
 	if (t.kind == T_NONE) {
+		write_report(idx, vec4(0.0), 0.0, 0.0);
 		building_damage[idx] = 0; // Bites that landed as it went don't carry over to the next one.
 		return; // Empty slot: the turret was sold.
 	}
@@ -749,7 +773,7 @@ void main() {
 		}
 	}
 	if (t.timer > 0.0 || t.kind >= T_UTILITY || empty || wrecked || dark || p.frozen != 0u) {
-		turrets[idx] = t; // Cooling down, a utility building (never fires), out of ammo, wrecked, dark or paused.
+		store(idx, t); // Cooling down, a utility building (never fires), out of ammo, wrecked, dark or paused.
 		return;
 	}
 
@@ -824,7 +848,7 @@ void main() {
 			}
 		}
 		t.range = turrets[idx].range; // Keep the base range stored.
-		turrets[idx] = t;
+		store(idx, t);
 		return;
 	}
 
@@ -885,7 +909,7 @@ void main() {
 			t.timer = IDLE_RETRY * (0.75 + 0.5 * rand01(h));
 		}
 		t.range = turrets[idx].range;
-		turrets[idx] = t;
+		store(idx, t);
 		return;
 	}
 	vec2 target = on_horde ? horde_at : agents[best].pos;
@@ -1097,5 +1121,5 @@ void main() {
 		}
 	}
 	t.range = turrets[idx].range;
-	turrets[idx] = t;
+	store(idx, t);
 }

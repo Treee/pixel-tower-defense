@@ -36,6 +36,8 @@ Also: `NO_BUILDING: int = -1`
 - `remaining(slot: int) -> int`: Build power still missing.
 - `add_progress(slot: int, amount: int) -> bool`: Delivers *amount* build power; returns true when this finished the building.
 - `ruin(slot: int) -> void`: Turns a built building back into a blueprint with no progress (destroyed: a ruin that is rebuilt like any blueprint). Keeps its slot, position and kind.
+- `count_of(kind: int) -> int`: How many buildings of *kind* stand, blueprints and ruins included.
+- `built_count_of(kind: int) -> int`: How many buildings of *kind* are built.
 - `slots() -> Array[int]`: All slots in use, lowest first.
 - `slot_end() -> int`: One past the highest slot ever used: every slot lies below it (freed ones included, see has), for walking all slots without building a list.
 - `slot_at(at: Vector2) -> int`: The slot whose body covers *at*, or NO_BUILDING.

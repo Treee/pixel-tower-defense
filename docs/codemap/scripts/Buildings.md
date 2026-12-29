@@ -49,6 +49,7 @@ All of the player's buildings and the power grid between them (DESIGN.md "Power 
 - `@export_range(0.0, 1.0, 0.05) hp_bar_below: float = 0.95`: The HP bar shows only below this share of full HP (a building above it draws none).
 - `@export_range(0.0, 1.0, 0.05) ammo_bar_below: float = 0.5`: The ammo bar shows only below this share of a full magazine, so firing turrets stay quiet.
 - `@export_range(1.0, 8.0, 0.5) detail_min_zoom: float = 3.0`: Zoom (screen pixels per world pixel) from which bars, level dots and flow dots are drawn: below it they are under a pixel and skipped, so a zoomed-out view of a huge base doesn't walk every building each frame (scale bench, 2026-12-23).
+- `@export_range(0.1, 4.0, 0.1) level_sweep_ms: float = 1.0`: Milliseconds per frame spent taking in the GPU's levels (see set_ammo_levels): ammo, stores, XP and wear are copied a slice of the buildings at a time, so with 100k buildings a full pass takes about a second instead of a tenth of a second in one frame (scale bench, 2026-12-28). A small base is taken in whole at once.
 - `layout: BuildingLayout = BuildingLayout.new()`
 - `network: Network = Network.new()`
 - `overdrive: bool = false`: The core's overdrive switch (see `overdrive_boost`).
@@ -103,7 +104,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 - `turret_dps(slot: int) -> float`: Rough damage per second of the turret in *slot*: its kind's base DPS with the combat upgrades and its turret level (0 for anything else).
 - `total_dps() -> float`: The whole base's rough turret damage per second: turret_dps of every built turret (for the wave log, against WaveDirector.expected_dps).
 - `combat_scales(kind: int) -> Vector3`: A turret kind's combat upgrade multipliers: (damage, fire rate, range).
-- `set_ammo_levels(levels: PackedVector4Array) -> void`: Takes the turrets' ammo, the transmitters' stores and every building's wear as read from the GPU (see `GpuWorld.ammo_read`); buildings worn down to nothing become ruins.
+- `set_ammo_levels(levels: PackedVector4Array) -> void`: Takes the turrets' ammo, the transmitters' stores and every building's wear as read from the GPU (see `GpuWorld.ammo_read`); buildings worn down to nothing become ruins. They are copied in a slice at a time (level_sweep_ms now and each frame): a small base at once.
 - `set_element_shots(shots: PackedFloat32Array) -> void`: Takes each slot's element charges as read from the GPU (see `GpuWorld.element_shots_read`), then lets the refineries' auras top turrets up.
 - `element_of(slot: int) -> int`: The element the refinery in *slot* makes (ElementCatalog id).
 - `set_refinery_element(slot: int, element: int) -> bool`: Sets the element the refinery in *slot* makes (one of ElementCatalog.AMMO); returns whether it changed. Turrets in its aura switch at the next feed (their charges carry over).
@@ -118,7 +119,7 @@ Also: `POWER_COLOR: Color = Color(1.0, 0.85, 0.4)`, `AMMO_COLOR: Color = Color(1
 
 ## Private methods
 
-`_point_name`, `_sweep_problems`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_put_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_relay_changed`, `_forget_reach_near`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_cache_links`, `_add_leg`, `_link_key`, `_generators`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_links`, `_draw_flow_dots`, `_draw_blueprints`, `_draw_blueprint`, `_draw_marks`, `_default_load_colors`, `_draw_bar`
+`_point_name`, `_sweep_problems`, `_turret_info`, `_core_info`, `_relay_info`, `_num`, `_sweep_levels`, `_take_level`, `_note_ammo`, `_note_wear`, `_adjust_level`, `_set_element_shots`, `_feed_auras`, `_process`, `_pay_ruins`, `_produce`, `_supply`, `_refill`, `_work`, `_put_work`, `_need_of`, `_put_repair`, `_put_build`, `_owed_total`, `_charge_pool`, `_ship_stores`, `_relay_changed`, `_forget_reach_near`, `_refresh_grid`, `_relay_powered`, `_reach_of`, `_update_flow`, `_cache_links`, `_add_leg`, `_link_key`, `_boost`, `_rebuild_network`, `_add_progress`, `_emit_built`, `_draw`, `_draw_links`, `_draw_flow_dots`, `_draw_blueprints`, `_draw_blueprint`, `_draw_marks`, `_default_load_colors`, `_draw_bar`
 
 ## In scenes and resources
 

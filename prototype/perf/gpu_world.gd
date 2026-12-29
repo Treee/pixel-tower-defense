@@ -119,6 +119,9 @@ const AGENT_BYTES: int = 32
 ## StatusCatalog status, then this tick's push (x, y).
 const AGENT_STATUS_WORDS: int = 8
 const TURRET_BYTES: int = 96
+## Bytes the turrets pass reports per slot: vec4(ammo, ore, xp, wear), element charges, seconds
+## left dark (Report in turrets.glsl; each part is its own block).
+const REPORT_BYTES: int = 24
 ## Byte offsets in a turret record (see turret_common.glslinc): the two stores (ammo, ore)
 ## side by side, then their pending deliveries side by side.
 const MODE_OFFSET: int = 20
@@ -643,6 +646,8 @@ var _occupancy_tex: RID
 var _building_damage_buf: RID
 # Per slot: the frame until which it is chilled (frost aura), and until which it is dark (EMP).
 var _status_buf: RID
+# What the CPU reads of every building slot (REPORT_BYTES each; Report in turrets.glsl).
+var _report_buf: RID
 # Per agent: its status timers and push (AGENT_STATUS_WORDS words).
 var _agent_status_buf: RID
 var _p_occupancy: RID
@@ -1895,6 +1900,7 @@ func _init_gpu() -> void:
 		_rd.texture_clear(blank, Color(0, 0, 0, 0), 0, 1, 0, 1)
 	_building_damage_buf = _zero_buffer(max_turrets * 4)
 	_status_buf = _zero_buffer(max_turrets * 8)
+	_report_buf = _zero_buffer(max_turrets * REPORT_BYTES)
 
 	var generate_shader: RID = _make_shader(SHADER_GENERATE)
 	var step_shader: RID = _make_shader(SHADER_STEP)
@@ -2011,7 +2017,7 @@ func _init_gpu() -> void:
 		_image(0, _world_tex), _image(2, _color_tex), _buffer(3, _agents_buf), _buffer(4, _damage_buf),
 		_buffer(5, _bin_counts_buf), _buffer(6, _bin_items_buf), _buffer(7, _turrets_buf), _image(8, _height_tex),
 		_image(9, _vis_tex), _buffer(11, _xp_gain_buf), _buffer(13, _blasts_buf), _buffer(15, _variants_buf),
-		_buffer(12, _building_damage_buf), _buffer(17, _status_buf), _buffer(22, _stats_buf), _buffer(23, _agent_status_buf),
+		_buffer(12, _building_damage_buf), _buffer(17, _status_buf), _buffer(10, _report_buf), _buffer(22, _stats_buf), _buffer(23, _agent_status_buf),
 		_buffer(24, _bullets_buf)]))
 	var bullets_shader: RID = _make_shader(SHADER_BULLETS)
 	_p_bullets = _rd.compute_pipeline_create(bullets_shader)
@@ -2281,8 +2287,7 @@ func _gpu_frame(tick: TickInput) -> void:
 	_rd.buffer_get_data_async(_stats_buf, _on_stats_read.bind(_rock_read_sent), 0,
 		(_stats_words() if _rock_read_sent else _rock_start()) * 4)
 	if tick.read_ammo and tick.turrets > 0:
-		_rd.buffer_get_data_async(_turrets_buf, _on_ammo_read.bind(tick.id), 0, tick.turrets * TURRET_BYTES)
-		_rd.buffer_get_data_async(_status_buf, _on_status_read.bind(_frame), 0, tick.turrets * 8)
+		_rd.buffer_get_data_async(_report_buf, _on_ammo_read.bind(tick.id), 0, tick.turrets * REPORT_BYTES)
 
 
 # canopy.glsl's push constants for [param mode] (its Params block: 12 values).
@@ -2401,22 +2406,20 @@ func _on_sight_read(data: PackedByteArray) -> void:
 	sight_read.emit.call_deferred(data)
 
 
+# The turrets pass packs the report so each part is one copy, however many buildings there are
+# (Report in turrets.glsl).
 func _on_ammo_read(data: PackedByteArray, tick_id: int) -> void:
-	var levels: PackedVector4Array = PackedVector4Array()
-	levels.resize(floori(data.size() / float(TURRET_BYTES)))
-	var charges: PackedFloat32Array = PackedFloat32Array()
-	charges.resize(levels.size())
-	for slot: int in levels.size():
-		var at: int = slot * TURRET_BYTES
-		levels[slot] = Vector4(data.decode_float(at + STORES_OFFSET), data.decode_float(at + STORES_OFFSET + 4),
-			data.decode_float(at + XP_OFFSET), data.decode_float(at + WEAR_OFFSET))
-		charges[slot] = data.decode_float(at + ELEMENT_SHOTS_OFFSET)
-	_finish_ammo_read.call_deferred(levels, charges, tick_id)
+	var count: int = floori(data.size() / float(REPORT_BYTES))
+	_finish_ammo_read.call_deferred(data.slice(0, count * 16).to_vector4_array(),
+		data.slice(count * 16, count * 20).to_float32_array(),
+		data.slice(count * 20, count * 24).to_float32_array(), tick_id)
 
 
 # Main thread: the read happened after tick [param tick_id], so deliveries and repairs uploaded
 # later aren't in it yet; add them so the levels are current.
-func _finish_ammo_read(levels: PackedVector4Array, charges: PackedFloat32Array, tick_id: int) -> void:
+func _finish_ammo_read(levels: PackedVector4Array, charges: PackedFloat32Array,
+		dark: PackedFloat32Array, tick_id: int) -> void:
+	var cost_start: int = Time.get_ticks_usec()
 	var still_pending: Array[Array] = []
 	for entry: Array in _ammo_pending:
 		if entry[0] > tick_id:
@@ -2447,18 +2450,11 @@ func _finish_ammo_read(levels: PackedVector4Array, charges: PackedFloat32Array, 
 		if slot < charges.size():
 			charges[slot] += _element_adds[slot]
 	element_shots_read.emit(charges)
+	dark_read.emit(dark)
+	FrameCosts.add(&"ammo_read", cost_start)
 
 
 # Dark seconds left per slot, from the status buffer read after frame [param frame].
-func _on_status_read(data: PackedByteArray, frame: int) -> void:
-	var seconds: PackedFloat32Array = PackedFloat32Array()
-	seconds.resize(floori(data.size() / 8.0))
-	for slot: int in seconds.size():
-		var until: int = data.decode_u32(slot * 8 + 4)
-		seconds[slot] = maxf(until - frame, 0) / float(Engine.physics_ticks_per_second)
-	dark_read.emit.call_deferred(seconds)
-
-
 func _on_stats_read(data: PackedByteArray, with_rock: bool) -> void:
 	if with_rock:
 		_read_rock(data)
@@ -2621,7 +2617,7 @@ func _free_gpu() -> void:
 	for rid: RID in [_world_tex, _height_tex, _color_tex, _lit_tex, _light_map_a, _light_map_b, _cost_tex, _dist_a, _dist_b, _sap_cost_tex, _sap_dist_a, _sap_dist_b, _fly_cost_tex, _fly_dist_a, _fly_dist_b,
 			_dig_cost_tex, _dig_dist_a, _dig_dist_b] + _route_dist_a + _route_dist_b + [_agents_buf, _damage_buf,
 			_xp_gain_buf, _blasts_buf, _debris_buf, _bullets_buf, _variants_buf, _bin_counts_buf, _bin_items_buf, _turrets_buf, _stats_buf, _vis_tex, _vis_build_tex, _memory_tex,
-			_occupancy_tex, _building_damage_buf, _status_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf,
+			_occupancy_tex, _building_damage_buf, _status_buf, _report_buf, _agent_status_buf, _sight_tex, _masks_buf, _probe_buf, _cave_buf,
 			_regions_buf, _sites_buf, _biome_table_buf, _biome_tex, _deco_tex, _canopy_tex, _reveal_tex]:
 		if rid.is_valid():
 			_rd.free_rid(rid)

@@ -136,7 +136,10 @@ func test_an_empty_gun_is_reported_only_after_a_grace() -> void:
 	assert_eq(_buildings.problem_of(slot), -1, "it may refill in a moment")
 	_buildings._clock += Buildings.AMMO_ALERT_SECONDS
 	assert_eq(_buildings.problem_of(slot), Buildings.Problem.NO_AMMO)
-	_buildings._ammo[slot] = 10.0
+	var levels: PackedVector4Array = PackedVector4Array()
+	levels.resize(slot + 1)
+	levels[slot] = Vector4(10.0, 0.0, 0.0, 0.0)
+	_buildings.set_ammo_levels(levels)
 	_buildings._process(0.1)
 	assert_eq(_buildings.problem_of(slot), -1, "not once it holds shots again")
 
