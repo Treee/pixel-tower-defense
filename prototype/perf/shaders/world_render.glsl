@@ -254,7 +254,8 @@ vec3 lava_color(vec2 at) {
 // Colors come from the palette in common.glslinc and the pixel's biome; [param mottle] is broad
 // value noise (0-1) that varies soil and rock in patches; [param at] is the pixel (for water's
 // ripples).
-vec3 material_color(uint m, uint life, float shade, uint flicker, float mottle, vec2 at, uint biome) {
+// [param element]: whose blast or smoke it is (blast_element_of), for its color.
+vec3 material_color(uint m, uint life, float shade, uint flicker, float mottle, vec2 at, uint biome, uint element) {
 	vec3 soil = soil_color(biome, mottle);
 	if (m == M_STONE) return stone_color(biome, mottle);
 	// Piles (life = units) get lighter and warmer as they grow: 1 unit plain, 255 the brightest.
@@ -269,11 +270,11 @@ vec3 material_color(uint m, uint life, float shade, uint flicker, float mottle, 
 	if (m == M_FIRE) return mix(vec3(0.9, 0.25, 0.05), vec3(1.0, 0.85, 0.3), rand01(flicker)) * (0.6 + 0.4 * min(float(life) / 30.0, 1.0));
 	if (m == M_POISON) return mix(soil, PAL_POISON, 0.55);
 	if (m == M_EXPLOSIVE) return mix(soil, PAL_EXPLOSIVE, 0.5);
-	if (m == M_BLAST) return vec3(1.0, 0.95, 0.75);
+	if (m == M_BLAST) return element == 0u ? vec3(1.0, 0.95, 0.75) : mix(vec3(1.0), ELEMENT_TINT[element], 0.75);
 	if (m == M_WALL) return PAL_WALL;
 	if (m == M_BEDROCK) return PAL_BEDROCK * (0.9 + 0.2 * mottle);
 	if (m == M_CORE) return p.core_color.rgb;
-	if (m == M_SMOKE) return mix(soil, PAL_SMOKE, 0.6);
+	if (m == M_SMOKE) return mix(soil, element == 0u ? PAL_SMOKE : ELEMENT_TINT[element], 0.6);
 	if (m == M_ORE) return PAL_ORE + 0.15 * step(0.4, shade); // Copper with glints.
 	// Surface materials (phase 3).
 	if (m == M_WOOD) return mix(PAL_BARK, PAL_BARK_LIGHT, step(0.15, shade)) * (0.9 + 0.2 * mottle);
@@ -302,7 +303,7 @@ void main() {
 	if (biome != BIOME_CLASSIC && biome >= uint(biomes.length())) {
 		biome = BIOME_CLASSIC;
 	}
-	vec3 col = material_color(m, life_of(c), shade, flicker, mottle, vec2(g), biome);
+	vec3 col = material_color(m, life_of(c), shade, flicker, mottle, vec2(g), biome, blast_element_of(c));
 	uint hard = hardness_of(c);
 	if (biome == BIOME_CLASSIC) {
 		if (hard == HARD_DIRT) {

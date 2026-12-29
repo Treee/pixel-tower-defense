@@ -96,6 +96,11 @@ float drift_chance(uint a, uint b) {
 	return 0.0;
 }
 
+// Blasts of a Charge's shell of Frost, Lightning, Acid or Poison light nothing: they leave a puff
+// of smoke in the element's color, for about this many ticks (user, 2026-12-29).
+const uint COLD_SMOKE = 20u;
+bool is_cold_blast(uint kind) { return kind > EL_FIRE && kind < BLAST_SPARING; }
+
 void main() {
 	ivec2 o = ivec2(gl_GlobalInvocationID.xy) * 2 + p.offset;
 	if (o.x + 1 >= p.size.x || o.y + 1 >= p.size.y) {
@@ -116,6 +121,7 @@ void main() {
 	bool water = false;
 	int acid = -1; // One acid cell in the block (it eats the rock next to it).
 	uint blast_life = 0u;
+	uint blast_from = BLAST_WILD; // The strongest blast's kind (blast_kind): it spreads that.
 	for (int i = 0; i < 4; i++) {
 		uint m = mat_of(c[i]);
 		fire = fire || m == M_FIRE || m == M_BLAST || m == M_LAVA;
@@ -125,9 +131,14 @@ void main() {
 			acid = i;
 		}
 		if (m == M_BLAST) {
-			blast_life = max(blast_life, life_of(c[i]));
+			if (life_of(c[i]) > blast_life) {
+				blast_life = life_of(c[i]);
+				blast_from = blast_kind(c[i]);
+			}
 		}
 	}
+
+	bool cold = is_cold_blast(blast_from);
 
 	// Aging and reactions.
 	for (int i = 0; i < 4; i++) {
@@ -182,9 +193,16 @@ void main() {
 			float floor_here = max(hg[i].y, highest_neighbor(pos[i]) - CRATER_SLOPE);
 			hg[i].x = min(hg[i].x, max(hg[i].x - p.dig_rate, floor_here)); // Digging never raises.
 			dug = true;
-			c[i] = life <= 1u ? make_cell(M_FIRE, 20u + (r >> 8) % 20u, sh) : make_cell(m, life - 1u, sh);
+			uint kind = blast_kind(c[i]);
+			if (life > 1u) {
+				c[i] = with_blast_kind(make_cell(m, life - 1u, sh), kind);
+			} else if (is_cold_blast(kind)) {
+				c[i] = with_blast_kind(make_cell(M_SMOKE, COLD_SMOKE + (r >> 8) % 15u, sh), kind);
+			} else {
+				c[i] = make_cell(M_FIRE, 20u + (r >> 8) % 20u, sh);
+			}
 		} else if (m == M_SMOKE) {
-			c[i] = life <= 1u ? make_cell(M_EMPTY, 0u, sh) : make_cell(m, life - 1u, sh);
+			c[i] = life <= 1u ? make_cell(M_EMPTY, 0u, sh) : with_blast_kind(make_cell(m, life - 1u, sh), blast_kind(c[i]));
 		} else if (blast_life > 0u) {
 			// An explosion in this block: chain into fuel, break solids, expand into open space.
 			if (m == M_EXPLOSIVE || m == M_OIL) {
@@ -195,15 +213,15 @@ void main() {
 				}
 				c[i] = make_cell(M_RUBBLE, 0u, sh);
 			} else if (m == M_GRASS || m == M_BRUSH) {
-				c[i] = make_cell(M_FIRE, 30u, sh);
+				c[i] = cold ? make_cell(M_EMPTY, 0u, sh) : make_cell(M_FIRE, 30u, sh);
 			} else if (m == M_WOOD) {
-				c[i] = rv < 0.5 ? make_cell(M_FIRE, WOOD_FIRE, sh) : make_cell(M_RUBBLE, 0u, sh);
+				c[i] = rv < 0.5 && !cold ? make_cell(M_FIRE, WOOD_FIRE, sh) : make_cell(M_RUBBLE, 0u, sh);
 			} else if (m == M_SNOW && rv < 0.5) {
 				c[i] = make_cell(M_EMPTY, 0u, sh);
 			} else if (m == M_ICE) {
 				c[i] = make_cell(M_WATER, 0u, sh);
 			} else if ((m == M_EMPTY || m == M_SMOKE || m == M_POISON) && blast_life > 2u) {
-				c[i] = make_cell(M_BLAST, blast_life - 2u, sh);
+				c[i] = with_blast_kind(make_cell(M_BLAST, blast_life - 2u, sh), blast_from);
 			}
 		} else if (fire) {
 			if (m == M_EXPLOSIVE) {

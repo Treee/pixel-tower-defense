@@ -51,7 +51,7 @@ A new world-sized image (like the biome image `_biome_tex` or the deco image `_d
 | GPU | CPU |
 |---|---|
 | Material ids `M_*` (`common.glslinc`) | `pixel_material.gd` **PixelMaterial** |
-| Cell bits: 0-7 material, 8-15 life/pile, 16-23 shade, 24 mark, 25-26 hardness (`HARD_*`, `rock_ease`) | PixelMaterial, MapFile (saved maps keep the raw cells) |
+| Cell bits: 0-7 material, 8-15 life/pile, 16-23 shade, 24 mark, 25-26 hardness (`HARD_*`, `rock_ease`), 27-29 whose blast (`blast_kind`; GPU only) | PixelMaterial, MapFile (saved maps keep the raw cells) |
 | `struct Turret` (`turret_common.glslinc`, 96 bytes) | `TURRET_BYTES` and `*_OFFSET` consts in GpuWorld, `set_turret` |
 | Agent record (32 bytes), status words `ST_*` | `AGENT_BYTES`, `AGENT_STATUS_WORDS`, **StatusCatalog** |
 | Elements `EL_*` | **ElementCatalog** |

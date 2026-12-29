@@ -45,7 +45,8 @@ vec3 emission(ivec2 q, vec4 drawn) {
 		return ACID_LIGHT * min(life / 60.0, 1.0);
 	}
 	if (m == M_BLAST) {
-		return BLAST_LIGHT;
+		uint element = blast_element_of(c);
+		return element == 0u ? BLAST_LIGHT : ELEMENT_TINT[element] * 1.9; // As bright, in its color.
 	}
 	if (m == M_LAVA) {
 		return LAVA_LIGHT;

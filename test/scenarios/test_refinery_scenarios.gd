@@ -133,8 +133,7 @@ func test_the_drill_carries_a_refinerys_element() -> void:
 	await _check_status(BuildingCatalog.RAIL, ElementCatalog.ACID, StatusCatalog.CORRODED)
 
 
-# The Charge's element travels with its blast (#27). A plain blast leaves fire too, so unlike the
-# other turrets nothing here checks that the target doesn't burn.
+# The Charge's element travels with its blast (#27), and only Fire and plain shells leave fire.
 func test_the_charge_carries_a_refinerys_element() -> void:
 	var expected: Dictionary[int, int] = {ElementCatalog.ACID: StatusCatalog.CORRODED,
 		ElementCatalog.FROST: StatusCatalog.CHILLED, ElementCatalog.POISON: StatusCatalog.POISONED}
@@ -148,6 +147,28 @@ func test_the_charge_carries_a_refinerys_element() -> void:
 		await run_until(func() -> bool: return followed_had(status), 8.0)
 		assert_true(followed_had(status), "Charge with %s: %s" % [ElementCatalog.AMMO_NAMES[element],
 			StatusCatalog.NAMES[status]])
+	assert_false(followed_had(StatusCatalog.BURNING), "no fire from another element")
+
+
+# Most pixels of fire seen at once round the target over [param seconds].
+func _most_fire(seconds: float) -> int:
+	var area: Rect2i = Rect2i(Vector2i((core_at + TARGET).floor()) - Vector2i(10, 10), Vector2i(21, 21))
+	var most: int = 0
+	for i: int in int(seconds / 0.1):
+		await run_for(0.1)
+		most = maxi(most, world.debug_materials(area).count(PixelMaterial.FIRE))
+	return most
+
+
+func test_a_frost_charge_leaves_no_fire_and_spares_our_buildings() -> void:
+	await start_game()
+	await _charged(BuildingCatalog.MORTAR, ElementCatalog.FROST)
+	var neighbor: int = place_built(TARGET + Vector2(0, 6), BuildingCatalog.GUN)
+	assert_ne(neighbor, BuildingLayout.NO_BUILDING, "the gun beside the target fits")
+	await _target()
+	assert_eq(await _most_fire(4.0), 0, "Frost blasts leave no fire")
+	assert_true(followed_had(StatusCatalog.CHILLED), "the Charge hit the target")
+	assert_eq(buildings.hp_of(neighbor), BuildingCatalog.HP[BuildingCatalog.GUN], "the blasts spare the gun beside it")
 
 
 func test_a_plain_charge_leaves_no_element() -> void:
@@ -156,6 +177,7 @@ func test_a_plain_charge_leaves_no_element() -> void:
 	await _target()
 	await run_for(4.0)
 	assert_gt(followed_hits().size(), 0, "the Charge hit it")
+	assert_gt(await _most_fire(4.0), 0, "a plain blast still leaves fire")
 	for status: int in [StatusCatalog.CORRODED, StatusCatalog.CHILLED, StatusCatalog.POISONED]:
 		assert_false(followed_had(status), "plain blasts leave no %s" % StatusCatalog.NAMES[status])
 

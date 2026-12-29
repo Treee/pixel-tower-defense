@@ -902,9 +902,7 @@ void apply(ivec2 c, bool inside) {
 // --- Damage and kills (phase B) ---------------------------------------------------
 
 // The Charge (slot + 1) whose recent blast covers pixel [param c], newest first; 0 = none.
-// [param element] gets that blast's element.
-uint blast_credit(ivec2 c, out uint element) {
-	element = 0u;
+uint blast_credit(ivec2 c) {
 	vec2 pos = vec2(c) + 0.5;
 	uint who = 0u;
 	uint newest = 0u;
@@ -913,7 +911,6 @@ uint blast_credit(ivec2 c, out uint element) {
 		if (b.who != 0u && p.frame - b.frame < BLAST_MEMORY && b.frame >= newest
 				&& distance(pos, b.pos) < b.radius + BLAST_REACH) {
 			who = b.who;
-			element = b.element;
 			newest = b.frame;
 		}
 	}
@@ -1066,10 +1063,9 @@ void take_damage(ivec2 c, bool inside) {
 			ground *= p.dt * float(n);
 			uint charge = 0u; // The Charge whose blast or fire this is (it earns the XP).
 			if (ground > 0.0 && m != M_POISON) {
-				uint element;
-				charge = blast_credit(c, element);
+				charge = blast_credit(c);
 				if (m == M_BLAST) {
-					ground *= blast_element(si, element, hstatus_ticks(w0, w1, ST_WET) > 0u);
+					ground *= blast_element(si, blast_element_of(imageLoad(world, c).r), hstatus_ticks(w0, w1, ST_WET) > 0u);
 				}
 			}
 			float dot_loss = (burning && !is_hot(m) ? BURN_DPS * k.fire : 0.0) + (poisoned && !digger ? POISONED_DPS : 0.0);

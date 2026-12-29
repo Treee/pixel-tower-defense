@@ -72,6 +72,18 @@ const uint HARDNESS_MASK = 3u << HARDNESS_SHIFT;
 #define HARD_ROCK 2u
 uint hardness_of(uint c) { return mat_of(c) == M_STONE ? (c >> HARDNESS_SHIFT) & 3u : HARD_STONE; }
 uint with_hardness(uint c, uint tier) { return (c & ~HARDNESS_MASK) | (tier << HARDNESS_SHIFT); }
+// Bits 27-29: whose blast a M_BLAST cell is (#27, #41): BLAST_WILD (0: gas or oil going off, which
+// hurts buildings), the element of a Charge's shell (EL_*), or BLAST_SPARING (a plain shell or a
+// sapper's flash). Only wild blasts hurt buildings. The smoke a cold elemental blast leaves
+// keeps its element, for the color. make_cell leaves the bits off.
+#define BLAST_SHIFT 27
+#define BLAST_WILD 0u
+#define BLAST_SPARING 6u
+uint blast_kind(uint c) { return (c >> BLAST_SHIFT) & 7u; }
+uint with_blast_kind(uint c, uint kind) { return (c & ~(7u << BLAST_SHIFT)) | (kind << BLAST_SHIFT); }
+// The element (EL_*, 0 = none) of blast or smoke cell [param c].
+uint blast_element_of(uint c) { return blast_kind(c) < BLAST_SPARING ? blast_kind(c) : 0u; }
+
 // How much easier than plain stone a cell is to break by chance (blasts, acid, chewing):
 // dirt 2x, stone 1x, hard rock a quarter.
 float rock_ease(uint c) {
@@ -224,10 +236,14 @@ struct Blast {
 	float radius;
 	uint who; // Turret slot + 1 (0 = empty entry).
 	uint frame;
-	uint element; // The shell's element (EL_*; 0 = plain): what stands in the blast gets it.
 	uint pad0;
 	uint pad1;
+	uint pad2;
 };
+
+// Each element's color (by EL_*): a turret's middle pixel, a Charge's blast and its smoke.
+const vec3 ELEMENT_TINT[6] = vec3[6](vec3(1.0), vec3(1.0, 0.4, 0.1), vec3(0.6, 0.85, 1.0),
+	vec3(1.0, 1.0, 0.6), vec3(0.4, 1.0, 0.3), vec3(0.6, 0.9, 0.2));
 
 // What an element's hit leaves on an enemy, and for how long: turret shots (hit.glslinc,
 // horde_hit.glslinc) and Charge blasts (agents.glsl, horde.glsl).
