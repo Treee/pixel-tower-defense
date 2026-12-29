@@ -300,6 +300,16 @@ func set_core_hp(hp: int, max_hp: int) -> void:
 	_core_hp = hp
 
 
+## The player's totals over all runs (see MilestoneTracker.show_totals).
+func show_lifetime(kills: int, worth: float, kill_worth: float, counting: bool) -> void:
+	floating.milestone_tracker.show_totals(kills, worth, kill_worth, counting)
+
+
+## A lifetime milestone was reached: its pop-up.
+func show_milestone(milestone: MilestoneCatalog.Milestone) -> void:
+	floating.milestone_popup.show_milestone(milestone)
+
+
 ## A break of [param seconds] before wave [param next].
 func show_break(seconds: float, next: int) -> void:
 	floating.time_module.show_break(next, seconds)

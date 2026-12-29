@@ -11,6 +11,7 @@ What the player has earned over all runs (autoload `Lifetime`; DESIGN.md "Progre
 
 - `totals_changed(kills: int, worth: float)`: `kills` or `worth` changed.
 - `multiplier_changed(source: StringName, value: float)`: The multiplier from *source* changed.
+- `milestone_reached(milestone: MilestoneCatalog.Milestone)`: `worth` just passed *milestone* (sent once each, lowest first; loading sends none).
 
 ## Properties
 
@@ -40,10 +41,14 @@ Also: `PATH: String = "user://lifetime.cfg"`, `DAMAGED: String = ".damaged"`
 
 `_ready`, `_exit_tree`, `_read`
 
+## Uses
+
+[MilestoneCatalog](MilestoneCatalog.md)
+
 ## Used by
 
 [Main](Main.md)
 
 ## Tested by
 
-[test_lifetime_progress](test_lifetime_progress.md), [test_lifetime_scenarios](test_lifetime_scenarios.md)
+[test_lifetime_progress](test_lifetime_progress.md), [test_lifetime_scenarios](test_lifetime_scenarios.md), [test_milestones](test_milestones.md)

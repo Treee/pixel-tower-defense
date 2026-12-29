@@ -17,7 +17,7 @@ Drive and observe the game only through Godot MCP tools. Never write Python or o
 ## 2. Launch
 - `editor_get_console` (errors only) first. Fix or report any errors before playing.
 - `game_start` with the main scene.
-- **Keep the player's lifetime totals out of it:** `get_node('/root/Lifetime').set('recording', false)` in the first setup `execute_code`, before unpausing. An MCP game is the real main scene, so its kills would count.
+- **Keep the player's lifetime totals out of it:** `get_node('/root/Lifetime').set('recording', false)` in the first setup `execute_code`, before unpausing. An MCP game is the real main scene, so its kills would count. To test milestones, point it at a scratch file instead: `.call('load_from', 'user://playtest_lifetime.cfg')`, then `.call('add_kills', n)`; delete the file afterwards.
 - **Unlock every turret first** (user, 2026-12-18: tests check behavior, not progression) unless the test is about unlocks: `get_node('/root/Main/RunState').call('unlock_all')` in the first setup `execute_code`. Otherwise `debug_place` refuses locked kinds (railgun, mortar, pulse, flame) with no reason given.
 
 ## Budget (always, every playtest and every quick check; user, 2026-12-12)

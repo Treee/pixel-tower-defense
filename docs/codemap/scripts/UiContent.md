@@ -23,15 +23,19 @@ The UI's view of the game's content: resource and build-tool names, colors, icon
 - `static tool_icon(tool_id: int, scale: int = 4) -> Texture2D`
 - `static is_building(tool_id: int) -> bool`: Whether *tool_id* places a building (with a rubble price and a build-power cost).
 - `static tool_description(tool_id: int, price: int, locked: bool) -> String`: The hover text of a tool: what it does and what it costs. *price*: its rubble price now (a generator's rises).
+- `static milestone_reward(milestone: MilestoneCatalog.Milestone) -> String`: What *milestone* gives, e.g. "Drill unlocked for good".
+- `static milestone_icon(milestone: MilestoneCatalog.Milestone, scale: int = 2) -> Texture2D`
+- `static grouped_number(value: int) -> String`: A whole number with its thousands apart: 1234567 -> "1,234,567".
+- `static short_number(value: float) -> String`: A big number in short: 1250 -> "1.2k", 3e6 -> "3M". Rounded down, so a goal never looks reached before it is.
 
 ## Uses
 
-[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [ResourceCatalog](ResourceCatalog.md), [UiIcons](UiIcons.md), [UpgradeCatalog](UpgradeCatalog.md)
+[BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [MilestoneCatalog](MilestoneCatalog.md), [ResourceCatalog](ResourceCatalog.md), [UiIcons](UiIcons.md), [UpgradeCatalog](UpgradeCatalog.md)
 
 ## Used by
 
-[BuildCatalog](BuildCatalog.md), [CoreResources](CoreResources.md), [Hud](Hud.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [QuickbarSlot](QuickbarSlot.md), [ResourceDrawer](ResourceDrawer.md), [ResourceGauge](ResourceGauge.md), [ResourceRow](ResourceRow.md), [StatisticsWindow](StatisticsWindow.md), [UiPreferences](UiPreferences.md), [UpgradeRow](UpgradeRow.md)
+[BuildCatalog](BuildCatalog.md), [CoreResources](CoreResources.md), [Hud](Hud.md), [MilestonePopup](MilestonePopup.md), [MilestoneTracker](MilestoneTracker.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [QuickbarSlot](QuickbarSlot.md), [ResourceDrawer](ResourceDrawer.md), [ResourceGauge](ResourceGauge.md), [ResourceRow](ResourceRow.md), [StatisticsWindow](StatisticsWindow.md), [UiPreferences](UiPreferences.md), [UpgradeRow](UpgradeRow.md)
 
 ## Tested by
 
-[test_floating_hud](test_floating_hud.md), [test_phase5](test_phase5.md)
+[test_floating_hud](test_floating_hud.md), [test_milestones](test_milestones.md), [test_phase5](test_phase5.md)

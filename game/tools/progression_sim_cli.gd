@@ -31,8 +31,8 @@ func _init() -> void:
 	var marks: Array[float] = [1e4, 1e5, 1e6, 1e7, 1e8, 2e8, 5e8, 1e9]
 	var out: String = "reached at h:"
 	for hit: ProgressionSim.MilestoneHit in c.hits:
-		if hit.milestone.kills in marks:
-			out += " %s=%.1f" % [ProgressionSim.short_number(hit.milestone.kills), hit.hours]
+		if hit.milestone.worth in marks:
+			out += " %s=%.1f" % [ProgressionSim.short_number(hit.milestone.worth), hit.hours]
 	print(out)
 	var gap: float = 0.0
 	var last: float = 0.0

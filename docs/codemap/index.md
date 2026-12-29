@@ -45,11 +45,12 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [BiomeCatalog](scripts/BiomeCatalog.md) | RefCounted | 2 | Biomes of the surface world (user, 2026-12-21; DESIGN.md "Surface world and biomes")… |
-| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 22 | Building kinds for the playable slice. |
+| [BuildingCatalog](scripts/BuildingCatalog.md) | RefCounted | 24 | Building kinds for the playable slice. |
 | [DecoCatalog](scripts/DecoCatalog.md) | RefCounted | 1 | Floor decoration of the surface world (phase 2; DESIGN.md "Surface world, phase 2 as built"): looks only. |
 | [ElementCatalog](scripts/ElementCatalog.md) | RefCounted | 11 | Elemental affinities an enemy variant can roll (shown by its color). |
 | [EnemyCatalog](scripts/EnemyCatalog.md) | RefCounted | 9 | Enemy kinds (base bodies) and their base numbers. |
 | [EnemyVariant](scripts/EnemyVariant.md) | RefCounted | 9 | One kind of enemy in a wave: a base body (EnemyCatalog kind) with a level, a size, an element and affixes, and how many of it come. |
+| [MilestoneCatalog](scripts/MilestoneCatalog.md) | RefCounted | 8 | The milestone ladder (DESIGN.md "Milestone ladder" and "Progression: the first slice"): steps of lifetime worth, each with a fixed reward. |
 | [ProgressionSettings](scripts/ProgressionSettings.md) | Resource | 3 | Knobs for ProgressionSim, the model that paces the road to a billion kills (DESIGN.md "Progression"). |
 | [RelayLevels](scripts/RelayLevels.md) | RefCounted | 1 | Transmitter levels earned by building (DESIGN.md "Power grid", 2026-12-23)… |
 | [ResourceCatalog](scripts/ResourceCatalog.md) | RefCounted | 13 | The materials the player collects and spends, in display order. |
@@ -102,8 +103,8 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [SpawnTools](scripts/SpawnTools.md) | ScrollContainer | 2 | The debug panel's Spawns tab… |
 | [StatisticsText](scripts/StatisticsText.md) | RefCounted | 1 | The statistics window's tables as text rows: only measured numbers (the wave log, the resource flows, the network), nothing estimated. |
 | [StatisticsWindow](scripts/StatisticsWindow.md) | Control | 1 | The centered statistics window (I): measured numbers only, in three tabs. |
-| [UiContent](scripts/UiContent.md) | RefCounted | 12 | The UI's view of the game's content: resource and build-tool names, colors, icons and the rules the HUD shows them by. |
-| [UiIcons](scripts/UiIcons.md) | RefCounted | 17 | Pixel icons for the UI, made in code (the project has no art files). |
+| [UiContent](scripts/UiContent.md) | RefCounted | 14 | The UI's view of the game's content: resource and build-tool names, colors, icons and the rules the HUD shows them by. |
+| [UiIcons](scripts/UiIcons.md) | RefCounted | 18 | Pixel icons for the UI, made in code (the project has no art files). |
 | [UiPreferences](scripts/UiPreferences.md) | Node | 5 | The player's own settings, kept between runs and apart from run state (autoload `Preferences`)… |
 | [UpdatePanel](scripts/UpdatePanel.md) | VBoxContainer |  | The settings window's update row: this build's version, what the Updater found, and one button that checks, updates or retries. |
 | [WorldText](scripts/WorldText.md) | RefCounted | 1 | The words for things in the world that aren't the player's buildings… |
@@ -122,6 +123,8 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [Inspector](scripts/Inspector.md) | PanelContainer | 3 | The selection inspector above the management grid. |
 | [ManagementGrid](scripts/ManagementGrid.md) | PanelContainer | 2 | The bottom-right 3×2 grid of buttons that open the management windows: Build (catalog), Blueprints, Upgrades / Statistics, Resources, Overlays. |
 | [MeterRow](scripts/MeterRow.md) | HBoxContainer | 2 | One labelled bar in the inspector: health, ammo, build progress, a store, XP. |
+| [MilestonePopup](scripts/MilestonePopup.md) | PanelContainer | 1 | Says that a milestone was reached and what it gave: a small banner under the time controls that fades in, stays a moment and fades out by itself. |
+| [MilestoneTracker](scripts/MilestoneTracker.md) | PanelContainer | 1 | Top left, under the core and resources: enemies killed over all runs, and how close the next milestone is (MilestoneCatalog). |
 | [Minimap](scripts/Minimap.md) | PanelContainer | 2 | The bottom-left minimap… |
 | [OverlayDrawer](scripts/OverlayDrawer.md) | PanelContainer | 2 | The overlays drawer (M or the grid's Overlays button), opening upward above the management grid like the other drawers… |
 | [Quickbar](scripts/Quickbar.md) | PanelContainer | 2 | The bottom-center tool bar… |
@@ -228,6 +231,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_lifetime_progress](scripts/test_lifetime_progress.md) | GutTest |  | LifetimeProgress: kills, their worth and the multipliers kept apart, and a save that survives damage. |
 | [test_management](scripts/test_management.md) | GutTest |  | Phase 2 UI… |
 | [test_mark_tool](scripts/test_mark_tool.md) | GutTest |  | Mark tool: which cells a drag covers (the GPU marks the stone and ore in them). |
+| [test_milestones](scripts/test_milestones.md) | GutTest |  | The milestone ladder (MilestoneCatalog), what reaching one gives, and how the HUD tells it. |
 | [test_nests](scripts/test_nests.md) | GutTest |  | Nests (user, 2026-12-15): NestDirector's list, growth and rewards; waves streaming out of nests (WaveDirector.pick_nests) and the forecast naming them. |
 | [test_network](scripts/test_network.md) | GutTest |  | Network, the power field… |
 | [test_noise](scripts/test_noise.md) | GutTest |  | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |

@@ -3,6 +3,10 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Milestones, #54)
+- New `game/data/milestone_catalog.gd` (the ladder and its rewards; ProgressionSim's own copy is gone), `milestone_tracker` and `milestone_popup` in `game/ui/hud`. `LifetimeProgress.milestone_reached`, `RunState.unlock(kind)`, `Main.lifetime` (the autoload in the real game; tests can hand in their own).
+- GUT 456/456, scenarios 143/145 (pending: #27, #41). In the game, with simulated kill counts: the Drill opened at 2k worth and the pop-ups came one after another. Not yet seen in a real fight.
+
 ## 2026-12-29 (Lifetime kills, #53)
 - New `game/lifetime_progress.gd` (LifetimeProgress, autoload `Lifetime`): real kills, worth (each kill at the multipliers of its moment) and the multipliers by source. Milestones and the billion count worth. Saved every 10 s and on exit, through a temporary file, with the previous save as backup; a damaged file is set aside.
 - `Main.counts_for_lifetime()`: only when main.tscn is the running scene itself, and until a cheat, sandbox tool, the turret element picker or the line of sight switch is used. The bot, custom maps and Next wave still count.

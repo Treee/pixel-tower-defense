@@ -14,6 +14,8 @@ extends Node
 signal totals_changed(kills: int, worth: float)
 ## The multiplier from [param source] changed.
 signal multiplier_changed(source: StringName, value: float)
+## [member worth] just passed [param milestone] (sent once each, lowest first; loading sends none).
+signal milestone_reached(milestone: MilestoneCatalog.Milestone)
 
 const PATH: String = "user://lifetime.cfg"
 ## Added to the save's path: the save before the last one, and a file that couldn't be read.
@@ -53,10 +55,13 @@ func _exit_tree() -> void:
 func add_kills(count: int) -> void:
 	if count <= 0 or not recording:
 		return
+	var before: float = worth
 	kills += count
 	worth += count * total_multiplier()
 	_unsaved = true
 	totals_changed.emit(kills, worth)
+	for milestone: MilestoneCatalog.Milestone in MilestoneCatalog.between(before, worth):
+		milestone_reached.emit(milestone)
 
 
 ## Sets what [param source] multiplies the worth of later kills by (1 = nothing).

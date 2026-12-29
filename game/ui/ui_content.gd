@@ -96,3 +96,37 @@ static func tool_description(tool_id: int, price: int, locked: bool) -> String:
 	if locked:
 		lines.append("Locked: unlock it in Upgrades (U).")
 	return "\n".join(lines)
+
+
+## What [param milestone] gives, e.g. "Drill unlocked for good".
+static func milestone_reward(milestone: MilestoneCatalog.Milestone) -> String:
+	if milestone.turret >= 0:
+		return "%s unlocked for good" % tool_name(milestone.turret)
+	return "+%s tech points" % grouped_number(milestone.points)
+
+
+static func milestone_icon(milestone: MilestoneCatalog.Milestone, scale: int = 2) -> Texture2D:
+	if milestone.turret >= 0:
+		return UiIcons.building(milestone.turret, scale)
+	return UiIcons.symbol(&"tech", scale, MilestoneCatalog.RARITY_COLORS[milestone.rarity])
+
+
+## A whole number with its thousands apart: 1234567 -> "1,234,567".
+static func grouped_number(value: int) -> String:
+	var digits: String = str(absi(value))
+	for at: int in range(digits.length() - 3, 0, -3):
+		digits = digits.insert(at, ",")
+	return "-" + digits if value < 0 else digits
+
+
+## A big number in short: 1250 -> "1.2k", 3e6 -> "3M". Rounded down, so a goal never looks
+## reached before it is.
+static func short_number(value: float) -> String:
+	var units: PackedStringArray = ["", "k", "M", "B", "T"]
+	var index: int = 0
+	while value >= 1000.0 and index < units.size() - 1:
+		value /= 1000.0
+		index += 1
+	if index == 0:
+		return str(floori(value))
+	return ("%.1f" % (floorf(value * 10.0 + 0.0001) / 10.0)).trim_suffix(".0") + units[index]

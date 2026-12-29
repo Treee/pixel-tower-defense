@@ -5,32 +5,16 @@ extends RefCounted
 ## wave can't be beaten (the wall); then a fresh run with the tree kept. It answers how long
 ## each kill milestone takes and how many runs that is, so the curve's knobs can be tuned in
 ## seconds instead of 100-hour playtests. Knobs: ProgressionSettings.
-
-enum Rarity { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }
-const RARITY_NAMES: PackedStringArray = ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
+## The milestones are the game's own (MilestoneCatalog).
 
 ## The tree tracks the model buys, in this order when costs tie.
 enum Track { DAMAGE, ECONOMY, WORTH, START }
 const TRACK_NAMES: PackedStringArray = ["Damage", "Economy", "Worth", "Start"]
 
-## Commons sit on these steps within each power of ten (about ×1.25 apart, so they come at a
-## steady pace when kills grow exponentially); 2 and 5 are uncommon, 1 is rare (epic at
-## 1M, 10M and 100M).
-const LADDER_STEPS: PackedFloat64Array = [1.0, 1.2, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0]
-
-
-class Milestone:
-	var kills: float
-	var rarity: Rarity
-
-	func _init(at: float, kind: Rarity) -> void:
-		kills = at
-		rarity = kind
-
 
 ## A milestone and when the model reached it.
 class MilestoneHit:
-	var milestone: Milestone
+	var milestone: MilestoneCatalog.Milestone
 	## Lifetime hours of play when it was reached, and in which run (1 = the first).
 	var hours: float
 	var run: int
@@ -86,25 +70,6 @@ func _init(knobs: ProgressionSettings = null) -> void:
 	settings = knobs if knobs != null else ProgressionSettings.new()
 	if settings.calibrate_wall > 0:
 		calibrate(settings.calibrate_wall)
-
-
-## The milestone ladder: 10 a decade from 1k to 100M, then a Legendary every 100M to 1B
-## (the ten blocks of the completion bar).
-static func ladder() -> Array[Milestone]:
-	var list: Array[Milestone] = []
-	for decade: int in range(3, 8):
-		var scale: float = pow(10.0, decade)
-		for step: float in LADDER_STEPS:
-			var rarity: Rarity = Rarity.COMMON
-			if step == 1.0:
-				rarity = Rarity.EPIC if decade >= 6 else Rarity.RARE
-			elif step == 2.0 or step == 5.0:
-				rarity = Rarity.UNCOMMON
-			list.append(Milestone.new(step * scale, rarity))
-	list.append(Milestone.new(1e8, Rarity.EPIC))
-	for block: int in range(2, 11):
-		list.append(Milestone.new(block * 1e8, Rarity.LEGENDARY))
-	return list
 
 
 # --- The wave curve -----------------------------------------------------------------------
@@ -318,7 +283,7 @@ func spend(tree: TechTree, best_wave: int) -> void:
 func play() -> Campaign:
 	var campaign: Campaign = Campaign.new()
 	var tree: TechTree = TechTree.new()
-	var milestones: Array[Milestone] = ladder()
+	var milestones: Array[MilestoneCatalog.Milestone] = MilestoneCatalog.ladder()
 	var next_milestone: int = 0
 	var best_wave: int = 0
 	while campaign.runs.size() < settings.max_runs and campaign.hours < settings.max_hours:
@@ -350,7 +315,7 @@ func play() -> Campaign:
 			run.end_wave = level
 			tree.points += kills
 			campaign.kills += kills
-			while next_milestone < milestones.size() and campaign.kills >= milestones[next_milestone].kills:
+			while next_milestone < milestones.size() and campaign.kills >= milestones[next_milestone].worth:
 				var hit: MilestoneHit = MilestoneHit.new()
 				hit.milestone = milestones[next_milestone]
 				hit.hours = campaign.hours + run.hours
@@ -409,7 +374,7 @@ static func report(campaign: Campaign) -> String:
 	lines.append("milestone  rarity      hours   run  gap(h)")
 	var last: float = 0.0
 	for hit: MilestoneHit in campaign.hits:
-		lines.append("%-9s  %-10s %6.1f  %4d  %6.2f" % [short_number(hit.milestone.kills), RARITY_NAMES[hit.milestone.rarity], hit.hours, hit.run, hit.hours - last])
+		lines.append("%-9s  %-10s %6.1f  %4d  %6.2f" % [short_number(hit.milestone.worth), MilestoneCatalog.RARITY_NAMES[hit.milestone.rarity], hit.hours, hit.run, hit.hours - last])
 		last = hit.hours
 	return "\n".join(lines)
 

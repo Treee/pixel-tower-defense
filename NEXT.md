@@ -12,11 +12,12 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **Terrain depth:** shading, terraces, hill shadows in `light.glsl` (+0.15 ms/tick; `GpuWorld.terrain_depth` switches it). Lighting off is flat. Eyes stay at 1 level (user).
 - **Gas vents** (2026-12-28, #42, DESIGN.md): floor pockets leak from a fixed vent for good; only an **Extractor** (#45) builds on one: it stops the leak and pays rubble straight to the core (2/s explosive, 1/s poison); the bot doesn't build them yet. Exact spots: `TerrainSettings.vents`, `GpuWorld.place_vent`.
 - **UI** redesign done, paused. **Progression pacing** accepted (`progression_default.tres`).
-- **Lifetime totals** (2026-12-29, #53): autoload `Lifetime` keeps kills, their worth and the multipliers apart, in `user://lifetime.cfg`. Nothing shows them yet but `debug_snapshot`. Cheats and sandbox tools stop a run's count; MCP playtests switch `recording` off.
-- **Tests:** GUT 448/448; scenarios 141/143 (2026-12-29; pending on #27 and #41; `test_combat` fails when run alone, #43). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
+- **Lifetime totals** (2026-12-29, #53): autoload `Lifetime` keeps kills, their worth and the multipliers apart, in `user://lifetime.cfg`. Cheats and sandbox tools stop a run's count; MCP playtests switch `recording` off.
+- **Milestones** (2026-12-29, #54): `MilestoneCatalog` ladder on lifetime worth; turrets free at 2k/5k/10k/20k, the others give tech points (`points_at`, nothing spends them until #55). Tracker top left, pop-up under the time controls. `Main.lifetime` is null in tests unless they hand one in.
+- **Tests:** GUT 456/456; scenarios 143/145 (2026-12-29; pending on #27 and #41; `test_combat` fails when run alone, #43). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
-On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Current milestone: "Kills count for something" (#54 to #56), design in DESIGN.md "Progression: the first slice". Next card: #54.
+On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Current milestone: "Kills count for something" (#55, #56), design in DESIGN.md "Progression: the first slice". Next card: #55.
 
 ## Known costs
 - 100k buildings: frame median ~8 ms in a fight, p95 ~21. `Buildings` takes GPU levels in by slices (`level_sweep_ms`), so there ammo, wear and stores lag about a second. A wrecked building's alert takes 2-5 s there (user: fine). See it by hand: `game/tools/scale_base.tscn` (F6).

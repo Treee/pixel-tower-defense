@@ -272,8 +272,13 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **totals_changed**
   - emitted in: LifetimeProgress.add_kills, LifetimeProgress.load_from
+  - connected in: Main._setup_lifetime → `_show_lifetime.unbind(2)`
 - **multiplier_changed**
   - emitted in: LifetimeProgress.set_multiplier
+  - connected in: Main._setup_lifetime → `_show_lifetime.unbind(2)`
+- **milestone_reached**
+  - emitted in: LifetimeProgress.add_kills
+  - connected in: Main._setup_lifetime → `_on_milestone_reached`, test_milestones.test_each_milestone_is_announced_once → `(lambda)`
 
 ## [ManagementGrid](scripts/ManagementGrid.md)
 
@@ -422,17 +427,17 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: RunState.damage_core
   - connected in: Main._ready → `_on_core_destroyed`
 - **upgrade_changed**
-  - emitted in: RunState.buy_upgrade, RunState.reset, RunState.unlock_all
+  - emitted in: RunState.buy_upgrade, RunState.reset, RunState.unlock
   - connected in: Main._ready → `_on_upgrade_changed`, UpgradeDrawer.setup → `(lambda)`
 
 ## [SandboxInput](scripts/SandboxInput.md)
 
 - **painted**
   - emitted in: SandboxInput._paint_to
-  - connected in: Main._ready → `gpu_world.paint`, Main._watch_for_cheats → `tamper.unbind(3)`
+  - connected in: Main._ready → `gpu_world.paint`, Main._watch_for_cheats → `_tamper.unbind(3)`
 - **spawn_clicked**
   - emitted in: SandboxInput._unhandled_input
-  - connected in: Main._ready → `_on_spawn_clicked`, Main._watch_for_cheats → `tamper.unbind(1)`
+  - connected in: Main._ready → `_on_spawn_clicked`, Main._watch_for_cheats → `_tamper.unbind(1)`
 - **point_clicked**
   - emitted in: SandboxInput._unhandled_input
   - connected in: Main._ready → `_on_point_clicked`
@@ -447,13 +452,13 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **sandbox_changed**
   - emitted in: SpawnTools._ready
-  - connected in: Main._ready → `wave_director.set_sandbox`, Main._watch_for_cheats → `tamper.unbind(1)`
+  - connected in: Main._ready → `wave_director.set_sandbox`, Main._watch_for_cheats → `_tamper.unbind(1)`
 - **spawn_requested** *(shared)*
   - emitted in: SpawnTools._on_spawn_pressed
-  - connected in: Main._ready → `_on_spawn_requested`, Main._watch_for_cheats → `tamper.unbind(3)`
+  - connected in: Main._ready → `_on_spawn_requested`, Main._watch_for_cheats → `_tamper.unbind(3)`
 - **horde_spawn_requested** *(shared)*
   - emitted in: SpawnTools._on_spawn_pressed
-  - connected in: Main._ready → `_on_horde_spawn_requested`, Main._watch_for_cheats → `tamper.unbind(3)`
+  - connected in: Main._ready → `_on_horde_spawn_requested`, Main._watch_for_cheats → `_tamper.unbind(3)`
 - **click_spawn_changed**
   - emitted in: SpawnTools._on_where_selected
   - connected in: Main._ready → `_on_click_spawn_changed`
@@ -465,13 +470,13 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `spawn_points.clear`
 - **kill_all_requested**
   - emitted in: SpawnTools._ready
-  - connected in: Main._ready → `gpu_world.kill_all`, Main._watch_for_cheats → `tamper`
+  - connected in: Main._ready → `gpu_world.kill_all`, Main._watch_for_cheats → `_tamper`
 - **stream_changed**
   - emitted in: SpawnTools._on_stream_toggled
   - connected in: Main._ready → `wave_director.set_stream`
 - **surge_requested**
   - emitted in: SpawnTools._ready
-  - connected in: Main._ready → `wave_director.surge_now`, Main._watch_for_cheats → `tamper`
+  - connected in: Main._ready → `wave_director.surge_now`, Main._watch_for_cheats → `_tamper`
 
 ## [TimeModule](scripts/TimeModule.md)
 

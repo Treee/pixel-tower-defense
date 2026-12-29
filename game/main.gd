@@ -93,6 +93,10 @@ var _click_spawning: bool = false
 var _placing_points: bool = false
 # A cheat or sandbox tool changed this run, so its kills no longer count for Lifetime.
 var _tampered: bool = false
+## Where this run's kills count over all runs, and whose milestones make turrets free: the
+## Lifetime autoload in the real game. Tests and tools, which put this scene inside their own,
+## leave it null or hand in one of their own before the scene enters the tree.
+var lifetime: LifetimeProgress
 # Agent groups waiting for their spawn point: [variant, hp_scale, at]. One goes out per physics
 # tick, since GpuWorld spawns a tick's agents round a single spot.
 var _point_spawns: Array[Array] = []
@@ -276,6 +280,7 @@ func _ready() -> void:
 	hud.next_wave_pressed.connect(wave_director.skip_break)
 
 	run_state.reset()
+	_setup_lifetime()
 	wave_director.start(MapSetup.run_seed)
 	if gpu_world.terrain.caves:
 		# The closed underground world has no outer land to send waves from: enemies stream out
@@ -766,35 +771,64 @@ func _on_tick_stats(core_damage: int, kills: int, rubble: int, alive: int, ore: 
 	wave_director.report_alive(alive)
 	wave_director.add_kills(kills)
 	if counts_for_lifetime():
-		Lifetime.add_kills(kills)
+		lifetime.add_kills(kills)
 	wave_director.boss_alive = gpu_world.wave_boss_alive()
 	debug_overlay.set_info(alive, gpu_world.turret_count, gpu_world.world_size, "-", 0)
 
 
-## Whether this run's kills go to the player's lifetime totals: only in the real game (tests and
-## tools put this scene inside their own), and until a cheat or sandbox tool is used.
+## Whether this run's kills go to the player's lifetime totals: only in the real game (see
+## [member lifetime]), and until a cheat or sandbox tool is used.
 func counts_for_lifetime() -> bool:
-	return not _tampered and get_tree().current_scene == self
+	return not _tampered and lifetime != null
+
+
+# Turrets whose milestone is reached are free from the start; the HUD follows the totals.
+func _setup_lifetime() -> void:
+	if lifetime == null and get_tree().current_scene == self:
+		lifetime = Lifetime
+	if lifetime == null:
+		return
+	for kind: int in MilestoneCatalog.turrets_at(lifetime.worth):
+		run_state.unlock(kind)
+	lifetime.totals_changed.connect(_show_lifetime.unbind(2))
+	lifetime.multiplier_changed.connect(_show_lifetime.unbind(2))
+	lifetime.milestone_reached.connect(_on_milestone_reached)
+	_show_lifetime()
+
+
+func _show_lifetime() -> void:
+	if lifetime != null:
+		hud.show_lifetime(lifetime.kills, lifetime.worth, lifetime.total_multiplier(), counts_for_lifetime())
+
+
+func _on_milestone_reached(milestone: MilestoneCatalog.Milestone) -> void:
+	if milestone.turret >= 0:
+		run_state.unlock(milestone.turret) # At once, not only from the next run.
+	hud.show_milestone(milestone)
+
+
+func _tamper() -> void:
+	_tampered = true
+	_show_lifetime()
 
 
 # Cheats and sandbox tools that make kills easier or enemies out of nothing end the run's count.
 # Skipping to the next wave is a normal player action, and looks, the bot and map settings are fine.
 func _watch_for_cheats() -> void:
-	var tamper: Callable = func() -> void: _tampered = true
 	debug_panel.cheat_pressed.connect(func(cheat: StringName) -> void:
 		if cheat != &"next_wave":
-			_tampered = true)
+			_tamper())
 	debug_panel.setting_changed.connect(func(setting: StringName, _value: Variant) -> void:
 		if setting == &"turret_element" or setting == &"line_of_sight":
-			_tampered = true)
+			_tamper())
 	var tools: SpawnTools = debug_panel.spawn_tools
-	tools.sandbox_changed.connect(tamper.unbind(1))
-	tools.surge_requested.connect(tamper)
-	tools.spawn_requested.connect(tamper.unbind(3))
-	tools.horde_spawn_requested.connect(tamper.unbind(3))
-	tools.kill_all_requested.connect(tamper)
-	sandbox_input.painted.connect(tamper.unbind(3))
-	sandbox_input.spawn_clicked.connect(tamper.unbind(1))
+	tools.sandbox_changed.connect(_tamper.unbind(1))
+	tools.surge_requested.connect(_tamper)
+	tools.spawn_requested.connect(_tamper.unbind(3))
+	tools.horde_spawn_requested.connect(_tamper.unbind(3))
+	tools.kill_all_requested.connect(_tamper)
+	sandbox_input.painted.connect(_tamper.unbind(3))
+	sandbox_input.spawn_clicked.connect(_tamper.unbind(1))
 
 
 # Once a second (with the fog picture): the bot keeps clear of sleeping dens, and placement
