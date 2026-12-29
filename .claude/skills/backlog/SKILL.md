@@ -22,13 +22,13 @@ The user finds the admin side hard: do it for them. They talk normally; you keep
 The user wants cards carried through without a prompt at each step. Once they've started you on work, go from card to merge, then take the next one, without asking.
 - **Next card:** the order under "What's next?". Take build work only from Next: the user fills that column, so don't pull cards out of Backlog yourself.
 - **Stop and say why** when: Next is empty (suggest 2-3 Backlog cards to move there); the card needs a design decision (move it to Needs your input with the question in a comment, then take the next card); To test is over 5 and only **By hand** checks are left; the same check keeps failing after real attempts to fix it; or the context nears 150k tokens (say it's time to `/clear`, and which card is next).
-- **Still the user's call:** design and balance decisions, promoting to `nightly`, deleting issues, and changing repo settings or branch rules.
+- **Still the user's call:** design and balance decisions, deleting issues, and changing repo settings or branch rules.
 
 ## From card to merge
 Branch and release rules are in CLAUDE.md ("Branches and releases"). For each card:
 1. **Start:** card to In progress; new branch from an up-to-date `main`: `feature/`, `fix/`, `docs/`, `test/` or `ci/` plus a short name.
 2. **Commit:** one commit per card where possible. The subject says what changed and ends with the issue number, `Add the milestone ladder (#54)`; the body says why in a few lines. Stage only files that belong to the card.
-3. **Check locally:** GUT, plus the scenario tests when behavior changed. CI runs only GUT, so scenario failures are yours to catch: a new one blocks the merge. Update `NEXT.md` and the docs on the same branch.
+3. **Check locally:** GUT, plus the scenario tests when behavior changed. CI runs only GUT, so scenario failures are yours to catch: a new one blocks the pull request, because `main` goes to testers every night. Update `NEXT.md` and the docs on the same branch.
 4. **Pull request:** what changed for the player, what was tested and what wasn't. `Closes #54` when every check on the issue is done; `Part of #54` when it still goes to To test, so merging doesn't close it.
 5. **Merge:** switch on auto-merge; GitHub merges once "Unit tests" passes. If it fails, fix it on the branch. Never go around the check.
 6. **Clean up:** once it's merged, update `main`, delete the local branch, update the board. GitHub deletes the remote branch.
