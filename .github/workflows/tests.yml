@@ -1,11 +1,11 @@
-# Unit tests (GUT, test/unit) on every pull request into main or nightly. The job name "Unit tests"
+# Unit tests (GUT, test/unit) on every pull request into main. The job name "Unit tests"
 # is the check the branch rules require: renaming it means changing those rules too.
-# Scenario tests need a GPU window: run them locally before promoting main to nightly.
+# Scenario tests need a GPU window: run them locally before opening the pull request.
 name: Tests
 
 on:
   pull_request:
-    branches: [main, nightly]
+    branches: [main]
 
 permissions:
   contents: read

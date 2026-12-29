@@ -1,9 +1,9 @@
 # Nightly build: exports the Windows game and publishes it as a GitHub release, which the
-# in-game updater (game/update/updater.gd) picks up. It always builds the nightly branch, whichever
-# branch it is started from; main gets there through a pull request. Runs every night, and by hand
-# (Actions tab > Nightly build > Run workflow). It skips the build when nightly has no new commits
-# since the last release, unless "force" is ticked in a run by hand. GitHub reads the schedule from
-# this file on main, and may start it late.
+# in-game updater (game/update/updater.gd) picks up. It always builds main as it is at that moment,
+# whichever branch it is started from. Runs every night, and by hand (Actions tab > Nightly build >
+# Run workflow). It skips the build when main has no new commits since the last release, unless
+# "force" is ticked in a run by hand. GitHub reads the schedule from this file on main, and may
+# start it late.
 #
 # The release is a normal release (not a prerelease): the updater reads /releases/latest,
 # which skips prereleases. The version is the project's (minus "-dev") plus
@@ -37,7 +37,7 @@ concurrency:
 env:
   GODOT_VERSION: "4.8"
   KEEP_RELEASES: 14
-  BUILD_BRANCH: nightly
+  BUILD_BRANCH: main
 
 jobs:
   build:
