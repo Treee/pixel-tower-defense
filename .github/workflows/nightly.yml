@@ -1,7 +1,8 @@
 # Nightly build: exports the Windows game and publishes it as a GitHub release, which the
-# in-game updater (game/update/updater.gd) picks up. Runs only by hand for now (Actions tab >
-# Nightly build > Run workflow); it skips the build when main has no new commits since the
-# last release, unless "force" is ticked. To run it every night, put the schedule back:
+# in-game updater (game/update/updater.gd) picks up. It always builds the nightly branch, whichever
+# branch it is started from; main gets there through a pull request. Runs only by hand for now
+# (Actions tab > Nightly build > Run workflow); it skips the build when nightly has no new commits
+# since the last release, unless "force" is ticked. To run it every night, put the schedule back:
 #   schedule:
 #     - cron: "0 9 * * *" # 09:00 UTC every day
 #
@@ -35,6 +36,7 @@ concurrency:
 env:
   GODOT_VERSION: "4.8"
   KEEP_RELEASES: 14
+  BUILD_BRANCH: nightly
 
 jobs:
   build:
@@ -46,7 +48,7 @@ jobs:
       - name: Check out
         run: |
           git --version
-          git clone --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" .
+          git clone --branch "$BUILD_BRANCH" "https://github.com/$GITHUB_REPOSITORY.git" .
           git rev-parse --show-object-format
           git log --oneline -1
 

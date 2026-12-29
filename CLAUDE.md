@@ -36,6 +36,11 @@ The generated map (`docs/codemap/index.md`) has every script: what it is, who us
 - The code map generator has smoke tests (plain unittest): `tools/codemap/.venv/Scripts/python -m unittest discover tools/codemap`.
 - Testable game logic gets a GUT unit test. Behavior across systems (costs, combat, element effects) and CPU performance at scale get a scenario test. Feel and visuals get an MCP playtest.
 
+## Branches and releases
+- **Feature branch → PR → `main` → PR → `nightly` → build** (DESIGN.md "Releases and in-game updates"). Never commit or push straight to `main` or `nightly`; start each piece of work on a new branch from `main`. The user decides when to merge and when to promote.
+- **Promote:** run the scenario tests on `main`, then open a PR from `main` into `nightly` that lists what testers get. Merge it with a **merge commit**, never squash or rebase, or the two branches drift apart. Fixes go into `main` first too.
+- **Build:** the "Nightly build" workflow, started by hand, always builds `nightly`. PRs into either branch run the GUT tests (`.github/workflows/tests.yml`).
+
 ## Addons
 - `addons/gut`: GUT 9.7.1, **locally patched** for Godot 4.8: `gui/GutBottomPanel.gd` `_on_resized` returns early while `_ctrls` is null. Re-apply if GUT is updated and still lacks the fix.
 - `addons/godot_mcp_toolkit`: tested up to 4.7; a 4.8 warning at startup is expected.
