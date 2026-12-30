@@ -29,11 +29,14 @@ signal overlay_picked(id: StringName)
 ## The player switched "tools show their overlay" on or off.
 signal overlay_follow_tool_toggled(on: bool)
 
+## The hint line when nothing is selected.
+const INSPECT_HINT: String = "Hold right click: details under the cursor"
+
 ## A warning shows in the hint line for this long (show_alert).
 @export var alert_seconds: float = 6.0
 var _alert: String = ""
 var _alert_left: float = 0.0
-var _selection_hint: String = ""
+var _selection_hint: String = INSPECT_HINT
 # Per resource: [nearly full, losing income], for the grid's storage dot.
 var _pressure: Dictionary[int, Array] = {}
 # Per resource: the latest show_resource arguments after the id, replayed when the drawer opens.
@@ -106,6 +109,7 @@ func _ready() -> void:
 	Preferences.hud_changed.connect(_apply_preferences)
 	get_viewport().size_changed.connect(_apply_ui_scale)
 	_apply_preferences()
+	_refresh_hint()
 	select_tool(BuildController.TOOL_NONE) # Nothing on the cursor at the start.
 
 
@@ -390,11 +394,11 @@ func show_selection(slots: Array[int], refund: int) -> void:
 	inspector.show_selection(slots, refund)
 	var count: int = slots.size()
 	if count == 0 or slots[0] == Network.CORE:
-		_selection_hint = ""
+		_selection_hint = INSPECT_HINT
 	elif count == 1:
-		_selection_hint = "Drag it to move  ·  drag on ground to copy  ·  Del: sell (+%d)  ·  Right click: deselect" % refund
+		_selection_hint = "Drag it to move  ·  drag on ground to copy  ·  Del: sell (+%d)  ·  Right click: deselect, hold: details" % refund
 	else:
-		_selection_hint = "Drag to move  ·  Del: sell %d (+%d)  ·  Right click: deselect" % [count, refund]
+		_selection_hint = "Drag to move  ·  Del: sell %d (+%d)  ·  Right click: deselect, hold: details" % [count, refund]
 	_refresh_hint()
 
 

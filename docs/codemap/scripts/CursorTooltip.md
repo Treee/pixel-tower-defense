@@ -2,7 +2,7 @@
 
 `game/ui/hud/cursor_tooltip.gd` · extends `PanelContainer`
 
-A small panel next to the mouse: what a hovered building is doing (no controls), or what placing or relocating right now would cost and why spots are refused. Sits below and right of the cursor, flips to the other side near the screen's edges and never leaves the screen. Hud feeds it; the placement text wins over the hover. Under it, one line from the shown map overlay (OverlayLayer.value_at), when there is one.
+A small panel next to the mouse: what a hovered building is doing (no controls), or what placing or relocating right now would cost and why spots are refused. Sits below and right of the cursor, flips to the other side near the screen's edges and never leaves the screen. Shown only while the inspect action (right mouse button) is held, so it never covers the view otherwise; a shorter press is a click (BuildController.INSPECT_HOLD_MSEC). Hud feeds it; the placement text wins over the hover. Under it, one line from the shown map overlay (OverlayLayer.value_at), when there is one.
 
 ## Properties
 
@@ -28,7 +28,7 @@ Also: `MARGIN: float = 4.0`
 
 ## Private methods
 
-`_ready`, `_input`, `_process`, `_show_building`, `_show_placement`, `_show_overlay`, `_show_status`, `_show_body`, `_follow_mouse`
+`_ready`, `_input`, `_notification`, `_let_go`, `_process`, `_show_building`, `_show_placement`, `_show_overlay`, `_show_status`, `_show_body`, `_follow_mouse`
 
 ## In scenes and resources
 
@@ -36,8 +36,12 @@ Also: `MARGIN: float = 4.0`
 
 ## Uses
 
-[BuildingInfo](BuildingInfo.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [InspectorText](InspectorText.md), [UiIcons](UiIcons.md)
+[BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [InspectorText](InspectorText.md), [UiIcons](UiIcons.md)
 
 ## Used by
 
 [FloatingHud](FloatingHud.md), [Hud](Hud.md)
+
+## Tested by
+
+[test_inspect_hold](test_inspect_hold.md)

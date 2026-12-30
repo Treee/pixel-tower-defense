@@ -9,7 +9,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [ActivityMap](scripts/ActivityMap.md) | RefCounted | 3 | Where the fighting is (user, 2026-12-15): a coarse heat grid over the world. |
-| [BuildController](scripts/BuildController.md) | Node2D | 7 | Turns the player's mouse and tool input into buildings and walls. |
+| [BuildController](scripts/BuildController.md) | Node2D | 8 | Turns the player's mouse and tool input into buildings and walls. |
 | [BuildingInfo](scripts/BuildingInfo.md) | RefCounted | 9 | A snapshot of one building (or the core) for the UI: what it is, what state it is in and the capabilities it has, as plain fields. |
 | [BuildingLayout](scripts/BuildingLayout.md) | RefCounted | 13 | The player's buildings as numbered slots: position, kind and build progress per slot. |
 | [Buildings](scripts/Buildings.md) | Node2D | 13 | All of the player's buildings and the power grid between them (DESIGN.md "Power grid", 2026-12-23). |
@@ -231,6 +231,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_frame_costs](scripts/test_frame_costs.md) | GutTest |  | FrameCosts (2026-12-15): per-frame CPU totals for the lag spike log. |
 | [test_frame_stats](scripts/test_frame_stats.md) | GutTest |  | FrameStats: per-part percentiles over frames, for the scenario tests' performance checks. |
 | [test_horde_cells](scripts/test_horde_cells.md) | GutTest |  | The pixel horde's cell maths on the CPU side (HordeLayer mirrors horde_common.glslinc and take_damage in horde.glsl)… |
+| [test_inspect_hold](scripts/test_inspect_hold.md) | GutTest |  | Right click: held it shows the cursor tooltip, let go quickly it cancels. |
 | [test_inspector](scripts/test_inspector.md) | GutTest |  | Phase 3 of the UI… |
 | [test_lifetime_progress](scripts/test_lifetime_progress.md) | GutTest |  | LifetimeProgress: kills, their worth and the multipliers kept apart, and a save that survives damage. |
 | [test_management](scripts/test_management.md) | GutTest |  | Phase 2 UI… |

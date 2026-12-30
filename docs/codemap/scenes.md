@@ -99,6 +99,8 @@ Loaded by: [test_floating_hud](scripts/test_floating_hud.md)
 
 Instanced in: `game/ui/hud/floating_hud.tscn`
 
+Loaded by: [test_inspect_hold](scripts/test_inspect_hold.md)
+
 ## game/ui/hud/enemy_card.tscn
 
 - `.` (PanelContainer): [EnemyCard](scripts/EnemyCard.md)

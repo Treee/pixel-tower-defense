@@ -41,6 +41,10 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `@onready alert_strip: AlertStrip = floating.alert_strip`
 - `@onready exception_overlay: ExceptionOverlay = floating.exception_overlay`
 
+## Constants
+
+- `INSPECT_HINT: String = "Hold right click: details under the cursor"`: The hint line when nothing is selected.
+
 ## Methods
 
 - `raise_alert(id: StringName, symbol: StringName, severity: BuildingInfo.Severity, title: String, text: String, at: Variant, seconds: float, arrow: bool = false) -> void`: An event for the alert strip (see AlertBoard.raise): *at* is a world position for Locate (or null); *arrow* points an edge arrow at it while it is off screen.

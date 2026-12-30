@@ -81,4 +81,4 @@ A snapshot of one building (or the core) for the UI: what it is, what state it i
 
 ## Tested by
 
-[test_alerts](test_alerts.md), [test_extractor](test_extractor.md), [test_horde_digger_scenarios](test_horde_digger_scenarios.md), [test_horde_scenarios](test_horde_scenarios.md), [test_inspector](test_inspector.md), [test_world_probe](test_world_probe.md)
+[test_alerts](test_alerts.md), [test_extractor](test_extractor.md), [test_horde_digger_scenarios](test_horde_digger_scenarios.md), [test_horde_scenarios](test_horde_scenarios.md), [test_inspect_hold](test_inspect_hold.md), [test_inspector](test_inspector.md), [test_world_probe](test_world_probe.md)
