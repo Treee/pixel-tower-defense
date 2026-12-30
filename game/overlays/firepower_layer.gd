@@ -4,6 +4,7 @@ extends OverlayLayer
 ## built turret's rough DPS (Buildings.turret_dps) added over its range, not split by element.
 ## Blue where one weak gun reaches, through yellow to red where the most guns overlap. Read
 ## again only when the turrets change (count, DPS or place), so a quiet base costs nothing.
+## The grid and its picture are built on a worker thread (about 12 ms for 500 turrets).
 
 ## World pixels per field pixel. 4: a 23 px gun covers ~110 cells.
 const CELL: float = 4.0
@@ -35,6 +36,7 @@ func _init(buildings: Buildings = null, world_size: int = 0) -> void:
 func shown(on: bool) -> void:
 	if on:
 		_drawn = false # Read again: turrets may have changed while hidden.
+		drop_build()
 
 
 func field() -> Image:
@@ -54,15 +56,28 @@ func field() -> Image:
 	var signature: int = turrets.hash()
 	if _drawn and signature == _signature:
 		return null
-	_signature = signature
-	_drawn = true
-	var size: int = ceili(_world_size / CELL)
-	grid = firepower_grid(turrets, size, CELL)
-	highest = 0.0
-	for value: float in grid:
-		highest = maxf(highest, value)
+	# A copy of the ramp: the drawer reads this one on the main thread.
+	var colors: Gradient = ramp.duplicate() as Gradient
+	if start_build(FirepowerLayer._build.bind(turrets, ceili(_world_size / CELL), colors)):
+		_signature = signature
+		_drawn = true
+	return null
+
+
+# On a worker thread: the grid, its highest cell and its picture.
+static func _build(turrets: Array[Vector4], size: int, colors: Gradient) -> Dictionary:
+	var values: PackedFloat32Array = firepower_grid(turrets, size, CELL)
+	var top: float = 0.0
+	for value: float in values:
+		top = maxf(top, value)
+	return {grid = values, highest = top, image = to_image(values, size, top, colors)}
+
+
+func _take_build(built: Variant) -> Image:
+	grid = built.grid
+	highest = built.highest
 	legend_high = "%d DPS" % roundi(highest)
-	return to_image(grid, size, highest, ramp)
+	return built.image
 
 
 func value_at(at: Vector2) -> String:

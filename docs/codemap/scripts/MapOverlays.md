@@ -22,11 +22,12 @@ The map overlays (DESIGN.md "Overlays", user 2026-12-23): holds every OverlayLay
 - `chosen() -> StringName`
 - `set_chosen(id: StringName) -> void`: The layer picked by hand ("" for none); unknown ids count as none.
 - `set_tool_layer(id: StringName) -> void`: The layer the picked tool brings ("" when it brings none); it shows over the chosen one.
-- `refresh() -> void`: Reads the active layer's field again and redraws its marks now.
+- `refresh() -> void`: Reads the active layer's field again and redraws its marks now. A layer that builds its field on a worker thread shows it a few frames later (take_built).
+- `take_built() -> void`: Shows the picture a worker finished for the active layer, if there is one.
 
 ## Private methods
 
-`_ready`, `_apply`, `_process`, `_draw`
+`_ready`, `_apply`, `_process`, `_show_field`, `_draw`
 
 ## In scenes and resources
 

@@ -89,30 +89,50 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 	# Real time (delta stops with Engine.time_scale; a paused game still refreshes).
 	var now: int = Time.get_ticks_msec()
-	if now < _next_refresh_msec:
-		return
-	_next_refresh_msec = now + roundi(_active.refresh_seconds * 1000.0)
-	refresh()
+	if now >= _next_refresh_msec:
+		_next_refresh_msec = now + roundi(_active.refresh_seconds * 1000.0)
+		refresh()
+	take_built()
 
 
-## Reads the active layer's field again and redraws its marks now.
+## Reads the active layer's field again and redraws its marks now. A layer that builds its field
+## on a worker thread shows it a few frames later (take_built).
 func refresh() -> void:
 	if _active == null:
 		return
 	var cost_start: int = Time.get_ticks_usec()
-	var image: Image = _active.field()
-	if image != null:
-		var texture: ImageTexture = field_sprite.texture as ImageTexture
-		if texture != null and Vector2i(texture.get_size()) == image.get_size():
-			texture.update(image)
-		else:
-			field_sprite.texture = ImageTexture.create_from_image(image)
-			field_changed.emit(field_sprite.texture, field_sprite.scale.x, _active.tint)
-		field_sprite.show()
+	_show_field(_active.field())
 	queue_redraw()
 	FrameCosts.add(&"overlay", cost_start)
 
 
+## Shows the picture a worker finished for the active layer, if there is one.
+func take_built() -> void:
+	if _active == null:
+		return
+	var cost_start: int = Time.get_ticks_usec()
+	var image: Image = _active.built_field()
+	if image != null:
+		_show_field(image)
+		queue_redraw()
+	FrameCosts.add(&"overlay", cost_start)
+
+
+func _show_field(image: Image) -> void:
+	if image == null:
+		return
+	var texture: ImageTexture = field_sprite.texture as ImageTexture
+	if texture != null and Vector2i(texture.get_size()) == image.get_size():
+		texture.update(image)
+	else:
+		field_sprite.texture = ImageTexture.create_from_image(image)
+		field_changed.emit(field_sprite.texture, field_sprite.scale.x, _active.tint)
+	field_sprite.show()
+
+
 func _draw() -> void:
-	if _active != null:
-		_active.draw_marks(self)
+	if _active == null:
+		return
+	var cost_start: int = Time.get_ticks_usec()
+	_active.draw_marks(self)
+	FrameCosts.add(&"overlay", cost_start)

@@ -5,6 +5,7 @@ extends OverlayLayer
 ## cells, no corner cutting past a blocked one). Brighter where more burrows' routes share a
 ## path; chevrons along it point toward the core. Shows the true field only: big waves split
 ## over the alternate routes too, and diggers and flyers follow fields of their own.
+## Traced and painted on a worker thread (about 20 ms on the full map) once the flow field is read.
 
 ## A route's color, from one burrow (low) to MANY or more sharing the path (high).
 const MANY: int = 4
@@ -14,19 +15,21 @@ const HIGH: Color = Color(1.0, 0.2, 0.15, 0.9)
 const HALO_ALPHA: float = 0.35
 ## Cells between two chevrons along a route.
 const CHEVRON_EVERY: int = 10
-## Longest route traced, in cells (the world's flow grid is 256 on a side).
+## Longest route traced, in cells (the full map's flow grid is 512 on a side).
 const MAX_STEPS: int = 4096
 
 var _world: GpuWorld
 var _size: int = 0
-var _dist: PackedFloat32Array = PackedFloat32Array()
-var _fresh: bool = false
+## A refresh asked for the flow field: trace it when it arrives.
+var _asked: bool = false
 ## Burrows' routes per flow cell (row by row), from the last trace, for the tooltip.
 var counts: PackedByteArray = PackedByteArray()
 ## Nests and dens per flow cell, as [nests, dens] for cells on a route.
 var _sources_at: Dictionary[int, Vector2i] = {}
-## Each route as flow cells from its burrow to the core, for the chevrons.
+## Each route as flow cells from its burrow to the core.
 var _paths: Array[PackedInt32Array] = []
+## The chevrons along the routes as line segments (point pairs, world px).
+var _chevrons: PackedVector2Array = PackedVector2Array()
 
 
 func _init(world: GpuWorld = null) -> void:
@@ -46,45 +49,57 @@ func _init(world: GpuWorld = null) -> void:
 
 
 func shown(on: bool) -> void:
-	if on and _world != null:
-		_world.request_flow_read()
+	_asked = false
+	if on:
+		drop_build() # Traced before it was hidden.
 
 
+## Asks for the flow field; the picture follows in built_field() some frames after it arrives.
 func field() -> Image:
-	if _world == null:
-		return null
-	_world.request_flow_read() # For the next refresh: buildings and digging move the routes.
-	if not _fresh:
-		return null
-	_fresh = false
-	_trace(_world.structure_positions)
-	return to_image(counts, _size)
+	if _world != null:
+		_asked = true
+		_world.request_flow_read()
+	return null
 
 
 func _on_flow_read(dist: PackedFloat32Array) -> void:
-	_dist = dist
-	_size = _world.flow_size()
-	_fresh = dist.size() == _size * _size
+	var size: int = _world.flow_size()
+	if not _asked or dist.size() != size * size:
+		return
+	# A copy of the burrows: the world changes its own while the worker reads.
+	if start_build(RoutesLayer._build.bind(dist, size, maxf(cell, 1.0), _world.structure_positions.duplicate())):
+		_asked = false
 
 
-func _trace(burrows: Dictionary[int, Vector2]) -> void:
-	counts = PackedByteArray()
-	counts.resize(_size * _size)
-	_sources_at.clear()
-	_paths.clear()
-	var c: float = maxf(cell, 1.0)
+# On a worker thread: every burrow's route, what the tooltip and marks need, and the picture.
+static func _build(dist: PackedFloat32Array, size: int, c: float, burrows: Dictionary[int, Vector2]) -> Dictionary:
+	var route_counts: PackedByteArray = PackedByteArray()
+	route_counts.resize(size * size)
+	var sources: Dictionary[int, Vector2i] = {}
+	var paths: Array[PackedInt32Array] = []
 	for slot: int in burrows:
 		var at: Vector2 = burrows[slot]
 		var start: Vector2i = Vector2i(floori(at.x / c), floori(at.y / c))
-		var path: PackedInt32Array = trace_route(_dist, _size, start)
+		var path: PackedInt32Array = trace_route(dist, size, start)
 		if path.size() < 2:
 			continue
-		_paths.append(path)
+		paths.append(path)
 		var den: bool = slot >= GpuWorld.NEST_SLOTS
 		for index: int in path:
-			counts[index] = mini(counts[index] + 1, 255)
-			var had: Vector2i = _sources_at.get(index, Vector2i.ZERO)
-			_sources_at[index] = had + (Vector2i(0, 1) if den else Vector2i(1, 0))
+			route_counts[index] = mini(route_counts[index] + 1, 255)
+			var had: Vector2i = sources.get(index, Vector2i.ZERO)
+			sources[index] = had + (Vector2i(0, 1) if den else Vector2i(1, 0))
+	return {size = size, counts = route_counts, sources = sources, paths = paths,
+		chevrons = chevron_lines(paths, size, c), image = to_image(route_counts, size)}
+
+
+func _take_build(built: Variant) -> Image:
+	_size = built.size
+	counts = built.counts
+	_sources_at = built.sources
+	_paths = built.paths
+	_chevrons = built.chevrons
+	return built.image
 
 
 func value_at(at: Vector2) -> String:
@@ -113,22 +128,30 @@ static func route_text(sources: Vector2i) -> String:
 
 
 func draw_marks(canvas: CanvasItem) -> void:
-	var c: float = maxf(cell, 1.0)
-	for path: PackedInt32Array in _paths:
+	if not _chevrons.is_empty():
+		canvas.draw_multiline(_chevrons, HIGH, 1.0)
+
+
+## The chevrons along [param paths] (cells of [param c] world px on a [param size]² grid) as
+## line segments, two per chevron, pointing the way the route goes.
+static func chevron_lines(paths: Array[PackedInt32Array], size: int, c: float) -> PackedVector2Array:
+	var lines: PackedVector2Array = PackedVector2Array()
+	for path: PackedInt32Array in paths:
 		for i: int in range(floori(CHEVRON_EVERY * 0.5), path.size() - 1, CHEVRON_EVERY):
-			var here: Vector2 = _middle(path[i], c)
-			var there: Vector2 = _middle(path[mini(i + 2, path.size() - 1)], c)
+			var here: Vector2 = _middle(path[i], size, c)
+			var there: Vector2 = _middle(path[mini(i + 2, path.size() - 1)], size, c)
 			if there == here:
 				continue
 			var dir: Vector2 = (there - here).normalized()
 			var side: Vector2 = dir.orthogonal() * c * 0.6
 			var tip: Vector2 = here + dir * c * 0.6
 			var back: Vector2 = here - dir * c * 0.4
-			canvas.draw_polyline(PackedVector2Array([back + side, tip, back - side]), HIGH, 1.0)
+			lines.append_array([back + side, tip, tip, back - side])
+	return lines
 
 
-func _middle(index: int, c: float) -> Vector2:
-	return (Vector2(index % _size, floori(index / float(_size))) + Vector2(0.5, 0.5)) * c
+static func _middle(index: int, size: int, c: float) -> Vector2:
+	return (Vector2(index % size, floori(index / float(size))) + Vector2(0.5, 0.5)) * c
 
 
 ## The cells (index y * size + x) ground enemies walk from [param start] to the core down the

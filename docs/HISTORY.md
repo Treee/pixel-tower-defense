@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Overlays without a hitch: #38)
+- Enemy routes and Firepower build on a worker thread now (`OverlayLayer.start_build` / `built_field`, WorkerThreadPool). Work on the main thread in the worst frame, full surface map: Enemy routes 23.4 -> 0.4 ms, Firepower with 500 turrets 12.3 -> 2.7 ms (that rest is reading the turrets, once a second). The build itself still takes 22 and 12 ms, on the worker.
+- Enemy routes appear as soon as the flow field is read, not at the next refresh 2 s later. Chevrons go out as one `draw_multiline`.
+- The `overlay` part in FrameCosts counts drawing the marks too.
+- GUT 480/480, scenarios 156/156.
+
 ## 2026-12-29 (The Drill's beam stays lit: #28)
 - The beam was drawn only on the tick of each pulse. The turret record now keeps where it ends (`beam_x`, `beam_y`, from the old padding) and `turrets.glsl` draws it every tick: between pulses it follows the held enemy, and it goes out on the tick that enemy dies, or the Drill is dry, dark or wrecked. Damage, ramp and ammo are unchanged.
 - While digging it now whitens with the ramp too (it had one fixed color), and it starts at the edge of the building, not over its icon.
