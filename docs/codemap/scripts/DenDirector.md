@@ -30,6 +30,7 @@ The GPU owns the dens (reserved agents, structure slots after the nests; see Gpu
 - `@export fill_seconds: float = 150.0`: Seconds of full noise that take a den from calm to awake, and of quiet that calm it fully.
 - `@export calm_seconds: float = 240.0`
 - `@export_range(0.0, 1.0) stir_at: float = 0.5`: Restlessness at which a den shows as stirring (an alert and its hover text).
+- `hears_noise: bool = true`: Off, noise never wakes a den: only a hit or a building near it does (main's noise_on).
 - `@export start_rate: float = 0.5`: Like a tap opening (user, 2026-12-15: "slow at first then eventually at maximum rate"): start_rate enemies per second when a den wakes, easing in (squared) to max_rate over ramp_seconds, then max_rate until empty. Was 2/s climbing 1.5/s every second to 30/s, which let most of a horde out in the first minute.
 - `@export ramp_seconds: float = 90.0`
 - `@export max_rate: float = 15.0`

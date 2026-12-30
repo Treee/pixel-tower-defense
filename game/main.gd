@@ -25,6 +25,10 @@ const CLOUD_SHADOWS: float = 0.3
 ## How long a den waking stays in the alert strip (real seconds).
 @export var den_alert_seconds: float = 30.0
 @export_group("Noise")
+## Whether what the player does makes noise that stirs nests and wakes dens. Off as a trial (user,
+## 2026-12-30, DESIGN.md "Enemy flow"): nests stream at their normal rate, dens wake only when hit
+## or built near, and there is no Noise overlay. Set it before the scene starts.
+@export var noise_on: bool = false
 ## Noise (DESIGN.md "Stream, surges and noise"; revised 2026-12-17: rock loud, shots quiet):
 ## per rock pixel the player's turrets and blasts break (ore counts double, see
 ## ROCK_NOISE_* in common.glslinc); per shot a turret is loaded with, by kind (gun, railgun,
@@ -133,6 +137,8 @@ func _ready() -> void:
 	drops = ActivityMap.new(gpu_world.world_size, GpuWorld.HEAT_CELL)
 	noise = NoiseMap.new(gpu_world.world_size, 16.0, noise_half_life, noise_spread)
 	noise.rock_carry = noise_rock_carry
+	nest_director.hears_noise = noise_on
+	den_director.hears_noise = noise_on
 	gpu_world.rock_broken.connect(_on_rock_broken)
 	buildings.ammo_delivered.connect(_on_ammo_delivered)
 	buildings.building_built.connect(_on_building_built_noise)
@@ -422,7 +428,8 @@ func _on_probe_read(result: ProbeResult) -> void:
 		den = -1
 		nest = -1
 	if nest >= 0 and (black or result.is_explored()):
-		hud.show_world_hover(WorldText.nest(nest_director.activity_of(nest), nest_director.rate_of(nest)),
+		hud.show_world_hover(WorldText.nest(nest_director.activity_of(nest), nest_director.rate_of(nest),
+			noise_on),
 			UiIcons.symbol(&"nest", 2))
 	elif result.hovered != null:
 		var variant: EnemyVariant = gpu_world.variant_in_slot(result.hovered.variant_slot)
@@ -436,7 +443,7 @@ func _on_probe_read(result: ProbeResult) -> void:
 		var state: DenDirector.State = den_director.state_of(den)
 		var left: int = den_director.expected_horde(den) if state == DenDirector.State.ASLEEP else den_director.left_in(den)
 		hud.show_world_hover(WorldText.den(state, left, den_director.kinds_in(den), den_director.restless_of(den),
-			den_director.stir_at), UiIcons.symbol(&"den", 2))
+			den_director.stir_at, noise_on), UiIcons.symbol(&"den", 2))
 	else:
 		hud.show_world_hover(WorldText.ground(result, black), null)
 
@@ -981,6 +988,8 @@ func _on_surge_warned(seconds: float, count: int, angle: float) -> void:
 # Noise (DESIGN.md "Stream, surges and noise"): spreads and fades in game time; nests and dens
 # listen to it; the Noise overlay (NoiseLayer) reads it while shown.
 func _step_noise(seconds: float) -> void:
+	if not noise_on:
+		return
 	var cost_start: int = Time.get_ticks_usec()
 	noise.update_openness(masks, ceili(noise.size() / 16.0)) # The whole grid every ~8 s (~1 ms a call).
 	noise.step(seconds)
@@ -995,7 +1004,8 @@ func _setup_overlays() -> void:
 	map_overlays.add_layer(PowerLayer.new(buildings, gpu_world.world_size))
 	map_overlays.add_layer(RoutesLayer.new(gpu_world))
 	map_overlays.add_layer(FightingLayer.new(activity))
-	map_overlays.add_layer(NoiseLayer.new(noise, noise_overlay_full))
+	if noise_on:
+		map_overlays.add_layer(NoiseLayer.new(noise, noise_overlay_full))
 	map_overlays.add_layer(BotLayer.new(bot_player))
 	map_overlays.set_palette(OverlayPalette.preset(Preferences.overlay_palette))
 	Preferences.overlay_palette_changed.connect(func(preset: int) -> void:
@@ -1054,6 +1064,8 @@ func _on_rock_broken(cells: Dictionary[Vector2, float]) -> void:
 
 
 func _make_noise(source: StringName, at: Vector2, amount: float) -> void:
+	if not noise_on:
+		return
 	noise.add(at, amount)
 	_noise_made[source] = _noise_made.get(source, 0.0) + amount
 

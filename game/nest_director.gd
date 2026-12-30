@@ -65,6 +65,8 @@ const MAX_SLOTS: int = 8
 
 ## The core, to turn positions into directions.
 var center: Vector2 = Vector2.ZERO
+## Off, noise changes nothing: every nest streams at 1x (main's noise_on).
+var hears_noise: bool = true
 ## The current wave's HP scale (main sets it each wave): new nests are this much tougher.
 var hp_scale: float = 1.0
 
@@ -153,7 +155,7 @@ func sources() -> Dictionary[int, float]:
 ## Lets [param seconds] pass under [param noise]: each nest's activity moves toward the noise in
 ## its cell (as a share of noise_full), rising over rise_seconds and falling over fall_seconds.
 func listen(noise: NoiseMap, seconds: float) -> void:
-	if _positions.is_empty():
+	if _positions.is_empty() or not hears_noise:
 		return
 	for slot: int in _positions:
 		var target: float = clampf(noise.level_at(_positions[slot]) / maxf(noise_full, 0.001), 0.0, 1.0)
@@ -174,8 +176,11 @@ func activity_of(slot: int) -> float:
 	return _activity.get(slot, 0.0)
 
 
-## Nest [param slot]'s share of the stream: quiet_rate to stirred_rate by its activity.
+## Nest [param slot]'s share of the stream: quiet_rate to stirred_rate by its activity (1 when it
+## doesn't hear noise).
 func rate_of(slot: int) -> float:
+	if not hears_noise:
+		return 1.0
 	return lerpf(quiet_rate, stirred_rate, activity_of(slot))
 
 

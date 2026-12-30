@@ -8,7 +8,7 @@ const MEASURED: float = 120.0
 
 func test_noise_step_in_a_bot_run() -> void:
 	arena = 0
-	await start_game(false, true)
+	await start_game(false, true, func(game: Main) -> void: game.noise_on = true)
 	waves.set_stream(true)
 	main.bot_player.set_active(true)
 	await run_for(WARM_UP)

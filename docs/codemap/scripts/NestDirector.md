@@ -31,6 +31,7 @@ The GPU owns the nests themselves (reserved agents, see GpuWorld.place_nest): th
 - `@export essence_per_nest: int = 10`: Essence for destroying one.
 - `@export spacing_degrees: float = 50.0`: Least angle (seen from the core) between a new nest and the others (and the one just destroyed).
 - `center: Vector2 = Vector2.ZERO`: The core, to turn positions into directions.
+- `hears_noise: bool = true`: Off, noise changes nothing: every nest streams at 1x (main's noise_on).
 - `hp_scale: float = 1.0`: The current wave's HP scale (main sets it each wave): new nests are this much tougher.
 
 ## Constants
@@ -50,7 +51,7 @@ The GPU owns the nests themselves (reserved agents, see GpuWorld.place_nest): th
 - `listen(noise: NoiseMap, seconds: float) -> void`: Lets *seconds* pass under *noise*: each nest's activity moves toward the noise in its cell (as a share of noise_full), rising over rise_seconds and falling over fall_seconds.
 - `static approach(current: float, target: float, seconds: float, rise: float, fall: float) -> float`: *current* moved toward *target* for *seconds*: up by 1 / rise per second, down by 1 / fall per second, never past it.
 - `activity_of(slot: int) -> float`: How stirred up nest *slot* is, 0 to 1.
-- `rate_of(slot: int) -> float`: Nest *slot*'s share of the stream: quiet_rate to stirred_rate by its activity.
+- `rate_of(slot: int) -> float`: Nest *slot*'s share of the stream: quiet_rate to stirred_rate by its activity (1 when it doesn't hear noise).
 - `rates() -> Dictionary[int, float]`: Every placed nest's rate_of.
 - `nest_at(at: Vector2, pad: float = 1.0) -> int`: The nest whose body covers *at* (world px, with *pad* px to spare), or -1.
 - `on_wave_started(number: int) -> void`: A wave began: every grow_every_waves waves a new nest grows.

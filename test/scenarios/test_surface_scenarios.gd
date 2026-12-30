@@ -135,3 +135,19 @@ func test_scorch_marks_fade() -> void:
 	assert_gt(fresh, 0, "the fire left marks")
 	assert_clearly_more(fresh, later, 1.15, "scorch marks fade")
 
+
+# Noise is off as a trial (DESIGN.md "Enemy flow"): building and digging change nothing about
+# the nests, and the overlay isn't offered.
+func test_noise_is_off() -> void:
+	await start_game(false, true)
+	var nests: NestDirector = main.nest_director
+	assert_true(await run_until(func() -> bool: return not nests.sources().is_empty(), 10.0), "a nest is open")
+	for i: int in 4:
+		assert_ne(place_built(Vector2(20.0 + 8.0 * i, 20.0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING, "a gun is built")
+	await run_for(3.0)
+	assert_null(main.map_overlays.layer(&"noise"), "no Noise overlay")
+	assert_eq(main.noise.noise_at(core_at + Vector2(20, 20)), 0.0, "building made no noise")
+	for slot: int in nests.sources():
+		assert_eq(nests.rate_of(slot), 1.0, "nest %d at its normal rate" % slot)
+		assert_eq(waves.rate_of_nest(slot), 1.0, "and so does its stream")
+	assert_eq(waves.surge_clock(), 1.0, "surges keep their normal clock")

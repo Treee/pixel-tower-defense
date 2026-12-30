@@ -3,6 +3,10 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-30 (Noise off as a trial: #78)
+- `Main.noise_on` (off) makes no noise, skips its step and leaves out the Noise overlay; `NestDirector.hears_noise` and `DenDirector.hears_noise` follow it. A nest that doesn't hear noise streams at 1x, where a quiet one used to give 0.5x. Hover texts leave noise out. `bench_noise` switches it on.
+- GUT 489/489, scenarios 159/159. The user hasn't played it yet.
+
 ## 2026-12-29 (Black undiscovered ground gives nothing away: #50)
 - The fog's memory (which ground was ever seen) now reaches the CPU: mask bit `WorldMasks.EXPLORED` and probe bit `ProbeResult.VIS_REMEMBERED`. `PlayerActions.is_hidden(at)` answers for the UI; `Main.set_undiscovered_black` switches all of it.
 - Overlays are cut on the GPU by `known_ground.gdshader`, which samples `GpuWorld.memory_texture` (live, no readback). The minimap draws its field and its marks on two nodes of their own.

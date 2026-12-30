@@ -107,17 +107,21 @@ static func damage_taken(resist: Vector4) -> String:
 
 
 ## A den in [param state] (DenDirector.State): [param left] enemies still inside (a sleeping
-## den's would-be horde), of [param kinds].
+## den's would-be horde), of [param kinds]. [param noise_on]: noise can wake it, by how
+## [param restless] it is.
 static func den(state: DenDirector.State, left: int, kinds: String, restless: float = 0.0,
-		stir_at: float = 0.5) -> Dictionary:
+		stir_at: float = 0.5, noise_on: bool = true) -> Dictionary:
 	var lines: PackedStringArray = []
 	if kinds != "" and state != DenDirector.State.EMPTY:
 		lines.append(kinds)
 	match state:
 		DenDirector.State.ASLEEP:
-			lines.append("A building near it, a hit or noise wakes it")
-			lines.append("Restless from noise: %d%%" % roundi(restless * 100.0))
-			if restless >= stir_at:
+			if noise_on:
+				lines.append("A building near it, a hit or noise wakes it")
+				lines.append("Restless from noise: %d%%" % roundi(restless * 100.0))
+			else:
+				lines.append("A building near it or a hit wakes it")
+			if noise_on and restless >= stir_at:
 				return _text("Den", "Stirring: about %d enemies inside" % left, BuildingInfo.Severity.DANGER, lines)
 			return _text("Den", "Asleep: about %d enemies inside" % left, BuildingInfo.Severity.WARNING, lines)
 		DenDirector.State.WAITING:
@@ -131,8 +135,11 @@ static func den(state: DenDirector.State, left: int, kinds: String, restless: fl
 
 ## A nest (the player knows it as a burrow, user 2026-12-17: an exit of the horde's tunnels,
 ## it can't be destroyed): how stirred up noise has made it ([param activity] 0 to 1) and its share of the
-## stream ([param rate], a multiplier).
-static func nest(activity: float, rate: float) -> Dictionary:
+## stream ([param rate], a multiplier). Without noise ([param noise_on]) it always streams the same.
+static func nest(activity: float, rate: float, noise_on: bool = true) -> Dictionary:
+	if not noise_on:
+		return _text("Burrow", "Active", BuildingInfo.Severity.WARNING,
+			["An exit of the horde's tunnels: can't be destroyed, only held"])
 	var lines: PackedStringArray = ["An exit of the horde's tunnels: can't be destroyed, only held", "Streaming %s× the usual" % _num(snappedf(rate, 0.1))]
 	if activity >= 0.66:
 		return _text("Burrow", "Stirred up: %d%%" % roundi(activity * 100.0), BuildingInfo.Severity.DANGER, lines)
