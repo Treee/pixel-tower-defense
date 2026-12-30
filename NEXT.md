@@ -8,14 +8,14 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **Bosses and surges:** medium boss every 5 waves from W10, big every 25; HP follows `expected_dps(wave)`; they drop essence only when killed. A living boss holds surges up to `boss_hold_seconds` 60. Surge size grows with wave and kills, capped at 5x.
 - **Remote build power** (2026-12-28, DESIGN.md): build on any open ground in sight; every site builds and repairs itself (5/s), the core and each transmitter in reach add 10/s. One pool feeds ammo everywhere. An EMP on a transmitter only stops its help.
 - **Turrets:** Riveter/Drill/Charge/Emitter/Sprayer, element statuses, the Refinery aura. Transmitters pick up piles.
-- **Overlays:** Firepower, Build speed (`PowerLayer`), Noise, Routes, Fighting heat, Bot; drawer on M, value in the cursor tooltip (hold right click, #37), active field on the minimap.
+- **Overlays:** Firepower, Build speed (`PowerLayer`), Noise, Routes, Fighting heat, Bot; drawer on M, value in the cursor tooltip (hold right click, #37), active field on the minimap. Colors come from `OverlayPalette` (#71: Good to bad / Amount, presets in Settings); a layer never names its own.
 - **Terrain depth:** shading, terraces, hill shadows in `light.glsl` (+0.15 ms/tick; `GpuWorld.terrain_depth` switches it). Lighting off is flat. Eyes stay at 1 level (user).
 - **Gas vents** (2026-12-28, #42, DESIGN.md): floor pockets leak from a fixed vent for good; only an **Extractor** (#45) builds on one: it stops the leak and pays rubble straight to the core (2/s explosive, 1/s poison); the bot doesn't build them yet. Exact spots: `TerrainSettings.vents`, `GpuWorld.place_vent`.
 - **UI** redesign done, paused. **Progression pacing** accepted (`progression_default.tres`).
 - **Lifetime totals** (2026-12-29, #53): autoload `Lifetime` keeps kills, their worth and the multipliers apart, in `user://lifetime.cfg`. Cheats and sandbox tools stop a run's count; MCP playtests switch `recording` off.
 - **Milestones** (2026-12-29, #54): `MilestoneCatalog` ladder on lifetime worth; turrets free at 2k/5k/10k/20k, the others give tech points. Tracker top left, pop-up under the time controls. `Main.lifetime` is null in tests unless they hand one in.
 - **Tech tree** (2026-12-29, #55): `TechCatalog`, levels in `Lifetime`, window on T; Damage, Economy, Worth, Head start, 3 levels each. For MCP playtests point progress at a throwaway file: `Lifetime.load_from("user://mcp_tech.cfg")`, then restart.
-- **Tests:** GUT 480/480; scenarios 156/156 (2026-12-29). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
+- **Tests:** GUT 484/484; scenarios 156/156 (2026-12-29). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
 On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Milestone "Kills count for something" is built (#52 to #56). Next: #61, a design talk on how many enemies come over a run; the user defines it before any pacing or simulator change.

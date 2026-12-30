@@ -2,8 +2,8 @@ class_name FirepowerLayer
 extends OverlayLayer
 ## Firepower (DESIGN.md "Overlays"): raw damage per second that can reach each cell, every
 ## built turret's rough DPS (Buildings.turret_dps) added over its range, not split by element.
-## Blue where one weak gun reaches, through yellow to red where the most guns overlap. Read
-## again only when the turrets change (count, DPS or place), so a quiet base costs nothing.
+## Darkest where one weak gun reaches, palest where the most guns overlap. Read again
+## only when the turrets change (count, DPS or place), so a quiet base costs nothing.
 ## The grid and its picture are built on a worker thread (about 12 ms for 500 turrets).
 
 ## World pixels per field pixel. 4: a 23 px gun covers ~110 cells.
@@ -26,11 +26,14 @@ func _init(buildings: Buildings = null, world_size: int = 0) -> void:
 	cell = CELL
 	_buildings = buildings
 	_world_size = world_size
-	ramp = Gradient.new()
-	ramp.set_color(0, Color(0.2, 0.45, 1.0, 0.3))
-	ramp.add_point(0.5, Color(1.0, 0.85, 0.2, 0.5))
-	ramp.set_color(ramp.get_point_count() - 1, Color(1.0, 0.18, 0.1, 0.7))
+	use_palette(OverlayPalette.preset())
 	legend_low = "0"
+
+
+func use_palette(palette: OverlayPalette) -> void:
+	ramp = palette.amount
+	_drawn = false
+	drop_build()
 
 
 func shown(on: bool) -> void:

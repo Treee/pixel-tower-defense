@@ -8,15 +8,14 @@ Fighting heat (DESIGN.md "Overlays"): where the fighting is and was, from the ac
 
 - `MIN_SHARE: float = 0.01`: Cells below this share of the hottest stay clear.
 
-Also: `COOL: Color = Color(1.0, 0.8, 0.35, 0.12)`, `HOT: Color = Color(0.85, 0.05, 0.05, 0.75)`
-
 ## Methods
 
 - `_init(activity: ActivityMap = null) -> void`
+- `use_palette(palette: OverlayPalette) -> void`
 - `field() -> Image`
 - `value_at(at: Vector2) -> String`
 - `static heat_text(heat: float, hottest: float) -> String`: The tooltip line for a cell holding *heat* when the hottest holds *hottest*.
-- `static to_image(heat: PackedFloat32Array, size: int, hottest: float) -> Image`: Heat per cell (*size*² cells) as a picture: clear below MIN_SHARE of *hottest*, else from COOL to HOT by the square root of the share.
+- `static to_image(heat: PackedFloat32Array, size: int, hottest: float, colors: Gradient) -> Image`: Heat per cell (*size*² cells) as a picture: clear below MIN_SHARE of *hottest*, else along *colors* by the square root of the share.
 
 ## Private methods
 
@@ -24,7 +23,7 @@ Also: `COOL: Color = Color(1.0, 0.8, 0.35, 0.12)`, `HOT: Color = Color(0.85, 0.0
 
 ## Uses
 
-[ActivityMap](ActivityMap.md), [OverlayLayer](OverlayLayer.md)
+[ActivityMap](ActivityMap.md), [OverlayLayer](OverlayLayer.md), [OverlayPalette](OverlayPalette.md)
 
 ## Used by
 

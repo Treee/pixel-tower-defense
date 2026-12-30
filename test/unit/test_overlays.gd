@@ -192,7 +192,7 @@ func test_power_coverage_powered_wins_over_dark_and_planned() -> void:
 		Vector3(8, 8, PowerLayer.Cover.DARK)]
 	var grid: PackedByteArray = PowerLayer.coverage_grid(relays, 8.0, 4, 4.0)
 	assert_eq(grid[1 * 4 + 1], PowerLayer.Cover.POWERED)
-	var image: Image = PowerLayer.to_image(grid, 4)
+	var image: Image = PowerLayer.to_image(grid, 4, OverlayPalette.preset().amount)
 	assert_eq(image.get_pixel(3, 3).a, 0.0, "no cover is clear")
 
 
@@ -201,10 +201,61 @@ func test_overlay_choice_is_kept_between_runs() -> void:
 	saved.load_from(TEST_PATH)
 	saved.set_overlay("firepower")
 	saved.set_overlay_follows_tool(false)
+	saved.set_overlay_palette(OverlayPalette.Preset.COLORBLIND)
 	var loaded: UiPreferences = autofree(UiPreferences.new())
 	loaded.load_from(TEST_PATH)
 	assert_eq(loaded.overlay, "firepower")
 	assert_false(loaded.overlay_follows_tool)
+	assert_eq(loaded.overlay_palette, OverlayPalette.Preset.COLORBLIND)
+	var file: ConfigFile = ConfigFile.new()
+	file.set_value(UiPreferences.HUD, "overlay_palette", 99)
+	file.save(TEST_PATH)
+	loaded.load_from(TEST_PATH)
+	assert_eq(loaded.overlay_palette, OverlayPalette.Preset.STANDARD, "an unknown preset falls back")
+
+
+func test_every_preset_follows_the_strength_scheme() -> void:
+	for which: int in OverlayPalette.PRESET_NAMES.size():
+		var palette: OverlayPalette = OverlayPalette.preset(which)
+		for ramp: Gradient in [palette.good_to_bad, palette.amount] as Array[Gradient]:
+			assert_almost_eq(ramp.sample(0.0).a, OverlayPalette.FAINT_ALPHA, 0.001)
+			assert_almost_eq(ramp.sample(1.0).a, OverlayPalette.STRONG_ALPHA, 0.001)
+			assert_almost_eq(OverlayPalette.for_lines(ramp).sample(1.0).a, OverlayPalette.LINE_STRONG_ALPHA, 0.001)
+			assert_eq(OverlayPalette.fading_in(ramp, 0.2).sample(0.0).a, 0.0)
+
+
+func test_layers_of_one_meaning_share_their_colors() -> void:
+	var palette: OverlayPalette = OverlayPalette.preset()
+	assert_eq(FirepowerLayer.new().ramp.colors, palette.amount.colors)
+	assert_eq(PowerLayer.new().ramp.colors, palette.amount.colors)
+	assert_eq(FightingLayer.new().ramp.colors, palette.good_to_bad.colors)
+
+
+func test_another_palette_recolors_every_layer_and_the_legend() -> void:
+	var overlays: MapOverlays = _overlays()
+	overlays.set_chosen(&"firepower")
+	watch_signals(overlays)
+	var palette: OverlayPalette = OverlayPalette.preset(OverlayPalette.Preset.COLORBLIND)
+	overlays.set_palette(palette)
+	assert_eq(overlays.layer(&"firepower").ramp.colors, palette.amount.colors)
+	assert_eq(overlays.layer(&"noise").ramp.sample(1.0), palette.good_to_bad.sample(1.0), "hidden ones too")
+	assert_signal_emitted_with_parameters(overlays, "active_changed", [&"firepower", &"firepower"])
+
+
+func test_planned_and_dark_cover_are_patterns() -> void:
+	var colors: Gradient = OverlayPalette.preset().amount
+	var grid: PackedByteArray = PackedByteArray()
+	grid.resize(64)
+	grid.fill(PowerLayer.Cover.PLANNED)
+	var planned: Image = PowerLayer.to_image(grid, 8, colors)
+	assert_gt(planned.get_pixel(0, 3).a, 0.0, "an outline")
+	assert_gt(planned.get_pixel(2, 2).a, 0.0, "a stripe")
+	assert_eq(planned.get_pixel(2, 3).a, 0.0, "the ground shows between stripes")
+	grid.fill(PowerLayer.Cover.DARK)
+	var dark: Image = PowerLayer.to_image(grid, 8, colors)
+	assert_gt(dark.get_pixel(3, 3).v, 0.5, "a pale stripe")
+	assert_lt(dark.get_pixel(3, 4).v, 0.1, "on near black")
+	assert_gt(dark.get_pixel(3, 4).a, 0.0)
 
 
 func test_cell_index_finds_the_cell_under_a_world_spot() -> void:
@@ -279,11 +330,12 @@ func test_route_off_the_grid_is_empty() -> void:
 
 func test_route_picture_is_brighter_where_routes_meet() -> void:
 	var counts: PackedByteArray = PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 4])
-	var image: Image = RoutesLayer.to_image(counts, 3)
-	assert_eq(image.get_pixel(0, 0).to_rgba32(), RoutesLayer.LOW.to_rgba32(), "one route: the low color")
-	assert_eq(image.get_pixel(2, 2).to_rgba32(), RoutesLayer.HIGH.to_rgba32(), "four routes: the high color")
+	var colors: Gradient = RoutesLayer.new().ramp
+	var image: Image = RoutesLayer.to_image(counts, 3, colors)
+	assert_eq(image.get_pixel(0, 0).to_rgba32(), colors.sample(0.0).to_rgba32(), "one route: the low color")
+	assert_eq(image.get_pixel(2, 2).to_rgba32(), colors.sample(1.0).to_rgba32(), "four routes: the high color")
 	assert_gt(image.get_pixel(1, 1).a, 0.0, "a soft edge round the routes")
-	assert_lt(image.get_pixel(1, 1).a, RoutesLayer.LOW.a)
+	assert_lt(image.get_pixel(1, 1).a, colors.sample(0.0).a)
 
 
 func test_routes_tooltip_names_nests_and_dens() -> void:
@@ -293,10 +345,11 @@ func test_routes_tooltip_names_nests_and_dens() -> void:
 
 func test_fighting_heat_shows_cool_to_hot_and_hides_the_faintest() -> void:
 	var heat: PackedFloat32Array = PackedFloat32Array([100.0, 25.0, 0.5, 0.0])
-	var image: Image = FightingLayer.to_image(heat, 2, 100.0)
-	assert_eq(image.get_pixel(0, 0).to_rgba32(), FightingLayer.HOT.to_rgba32(), "the hottest cell")
-	assert_gt(image.get_pixel(1, 0).a, FightingLayer.COOL.a, "a quarter of the hottest is well on the way")
-	assert_lt(image.get_pixel(1, 0).a, FightingLayer.HOT.a)
+	var colors: Gradient = FightingLayer.new().ramp
+	var image: Image = FightingLayer.to_image(heat, 2, 100.0, colors)
+	assert_eq(image.get_pixel(0, 0).to_rgba32(), colors.sample(1.0).to_rgba32(), "the hottest cell")
+	assert_gt(image.get_pixel(1, 0).a, colors.sample(0.0).a, "a quarter of the hottest is well on the way")
+	assert_lt(image.get_pixel(1, 0).a, colors.sample(1.0).a)
 	assert_eq(image.get_pixel(0, 1).a, 0.0, "under 1% of the hottest stays clear")
 	assert_eq(image.get_pixel(1, 1).a, 0.0)
 

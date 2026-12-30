@@ -17,10 +17,11 @@ One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how i
 - `ramp: Gradient`: The legend for a field: low to high along this gradient, labelled by legend_low and legend_high. Null: no ramp.
 - `legend_low: String = ""`
 - `legend_high: String = ""`
-- `keys: Array[Dictionary] = []`: The legend for marks: one row per color, [{color: Color, text: String}].
+- `keys: Array[Dictionary] = []`: The legend for marks: one row each, [{color: Color, text: String}], or with picture: Texture2D in place of color for a pattern.
 
 ## Methods
 
+- `use_palette(_palette: OverlayPalette) -> void`: Takes its colors from *_palette* (ramp and keys) and drops what it drew in the old ones. Called with the standard preset when a layer is made, and by MapOverlays when the player picks another.
 - `field() -> Image`: The field as a picture (one pixel per cell, from the world's top left), or null when the layer has none, it hasn't changed since the last call, or a worker is building it now.
 - `built_field(wait: bool = false) -> Image`: The picture a worker finished since the last call, or null. *wait*: blocks until the running build is done (for tests).
 - `start_build(work: Callable) -> bool`: Runs *work* on a worker thread; what it returns goes to _take_build() on the main thread. False (and nothing started) while an earlier build still runs. *work* must be a static function with everything it reads bound to it: never nodes or the layer itself.
@@ -33,6 +34,10 @@ One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how i
 ## Private methods
 
 `_notification`, `_run_build`, `_take_build`
+
+## Uses
+
+[OverlayPalette](OverlayPalette.md)
 
 ## Used by
 

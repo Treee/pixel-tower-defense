@@ -5,7 +5,7 @@ extends Node
 ## HUD shows (pins, by resource name so they survive id changes). Saved as a ConfigFile in
 ## user://. Anything missing or unknown in the file falls back to the default, so a file from an
 ## older or newer build never breaks the game. Also the core's color (user, 2026-12-21: the player
-## picks it) and the map overlay (which one, and whether tools bring theirs).
+## picks it) and the map overlay (which one, its colors, and whether tools bring theirs).
 
 ## The display changed (the window was resized or switched mode).
 signal display_changed
@@ -13,6 +13,8 @@ signal display_changed
 signal hud_changed
 ## The player picked a new core color.
 signal core_color_changed(color: Color)
+## The player picked other overlay colors ([enum OverlayPalette.Preset]).
+signal overlay_palette_changed(preset: int)
 
 enum WindowMode { WINDOWED, FULLSCREEN }
 const WINDOW_MODE_NAMES: PackedStringArray = ["Windowed", "Fullscreen"]
@@ -44,6 +46,8 @@ var quickbar: Array = []
 var core_color: Color = DEFAULT_CORE_COLOR
 ## The map overlay picked by hand (OverlayLayer.id; "" for none).
 var overlay: String = ""
+## The overlays' colors.
+var overlay_palette: OverlayPalette.Preset = OverlayPalette.Preset.STANDARD
 ## Picking a tool shows the overlay it brings (a turret: Firepower) while it is picked.
 var overlay_follows_tool: bool = true
 var _path: String = PATH
@@ -76,6 +80,10 @@ func load_from(path: String) -> void:
 	overlay = shown if shown is String else ""
 	var follows: Variant = file.get_value(HUD, "overlay_follows_tool", true)
 	overlay_follows_tool = follows if follows is bool else true
+	var colors: Variant = file.get_value(HUD, "overlay_palette", OverlayPalette.Preset.STANDARD)
+	overlay_palette = colors as OverlayPalette.Preset \
+		if colors is int and colors >= 0 and colors < OverlayPalette.PRESET_NAMES.size() \
+		else OverlayPalette.Preset.STANDARD
 
 
 ## Writes the settings to the file they were loaded from.
@@ -90,6 +98,7 @@ func save() -> void:
 	file.set_value(DISPLAY, "core_color", core_color)
 	file.set_value(HUD, "overlay", overlay)
 	file.set_value(HUD, "overlay_follows_tool", overlay_follows_tool)
+	file.set_value(HUD, "overlay_palette", overlay_palette)
 	file.save(_path)
 
 
@@ -159,6 +168,13 @@ func set_overlay(id: String) -> void:
 func set_overlay_follows_tool(on: bool) -> void:
 	overlay_follows_tool = on
 	save()
+
+
+## Sets the overlays' colors, saves and tells whoever shows them.
+func set_overlay_palette(preset: OverlayPalette.Preset) -> void:
+	overlay_palette = preset
+	save()
+	overlay_palette_changed.emit(overlay_palette)
 
 
 ## Puts the window in the chosen mode; a window gets the chosen size, made to fit the screen's

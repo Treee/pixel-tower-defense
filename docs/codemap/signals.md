@@ -304,7 +304,7 @@ Every signal a project script declares, with where it is emitted and who connect
 ## [MapOverlays](scripts/MapOverlays.md)
 
 - **active_changed**
-  - emitted in: MapOverlays._apply
+  - emitted in: MapOverlays._apply, MapOverlays.set_palette
   - connected in: Main._setup_overlays → `hud.show_overlay`
 - **field_changed**
   - emitted in: MapOverlays._apply, MapOverlays._show_field
@@ -524,6 +524,9 @@ Every signal a project script declares, with where it is emitted and who connect
 - **core_color_changed**
   - emitted in: UiPreferences.set_core_color
   - connected in: CoreResources._ready → `_show_core_color`, Main._ready → `(lambda)`
+- **overlay_palette_changed**
+  - emitted in: UiPreferences.set_overlay_palette
+  - connected in: Main._setup_overlays → `(lambda)`
 
 ## [UpgradeDrawer](scripts/UpgradeDrawer.md)
 

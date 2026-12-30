@@ -89,10 +89,8 @@ func show_active(id: StringName, chosen: StringName) -> void:
 		child.queue_free()
 	for key: Dictionary in overlay.keys:
 		var row: HBoxContainer = HBoxContainer.new()
-		var swatch: ColorRect = ColorRect.new()
-		swatch.custom_minimum_size = Vector2(12, 12)
+		var swatch: Control = _swatch(key)
 		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		swatch.color = Color(key.color, 1.0)
 		var label: Label = Label.new()
 		label.text = key.text
 		label.add_theme_font_size_override(&"font_size", 12)
@@ -100,6 +98,18 @@ func show_active(id: StringName, chosen: StringName) -> void:
 		row.add_child(label)
 		keys_list.add_child(row)
 	legend_hint.text = overlay.hint
+
+
+# A legend row's square: its color, or its picture for a pattern.
+static func _swatch(key: Dictionary) -> Control:
+	if key.has("picture"):
+		var picture: TextureRect = TextureRect.new()
+		picture.texture = key.picture
+		return picture
+	var square: ColorRect = ColorRect.new()
+	square.custom_minimum_size = Vector2(12, 12)
+	square.color = Color(key.color, 1.0)
+	return square
 
 
 # The legend's ends change as the field is read again (Firepower's top DPS).

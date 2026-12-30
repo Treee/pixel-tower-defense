@@ -980,6 +980,9 @@ func _setup_overlays() -> void:
 	map_overlays.add_layer(FightingLayer.new(activity))
 	map_overlays.add_layer(NoiseLayer.new(noise, noise_overlay_full))
 	map_overlays.add_layer(BotLayer.new(bot_player))
+	map_overlays.set_palette(OverlayPalette.preset(Preferences.overlay_palette))
+	Preferences.overlay_palette_changed.connect(func(preset: int) -> void:
+		map_overlays.set_palette(OverlayPalette.preset(preset)))
 	hud.setup_overlays(map_overlays.layers(dev_tools()), Preferences.overlay_follows_tool)
 	map_overlays.active_changed.connect(hud.show_overlay)
 	map_overlays.field_changed.connect(hud.show_overlay_field)

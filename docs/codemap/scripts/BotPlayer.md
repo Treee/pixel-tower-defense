@@ -73,6 +73,7 @@ While on, it says what it last did (status label); its fronts show in the "Bot f
 - `expedition_note: String = ""`: Why the expedition isn't growing ("" when it is or hasn't started); in the wave summary.
 - `fronts: Array[Vector2] = []`: Fronts found at the last think: the activity map's hot spots (world positions).
 - `activity: ActivityMap`: Where the fighting is (main hands it down; null: no fronts, only the opening ring).
+- `heat_ramp: Gradient = OverlayPalette.preset().good_to_bad`: Colors of the fighting heat it draws, few hits to hottest (BotLayer hands it the player's palette).
 - `drops: ActivityMap`: Rubble and ore bits lying out past the core's pickup, units per cell (main refreshes it from GpuWorld.drops_seen); transmitters are placed to reach it.
 - `caves: bool = false`: The cave world (main sets it): the bot prospects (digs out to burrows and dens) instead of sending expeditions over open ground.
 
@@ -81,10 +82,9 @@ While on, it says what it last did (status label); its fronts show in the "Bot f
 - `PROFILES: Array[BotProfile]`: The profiles the debug panel offers, in its order (game/bot/profiles/).
 - `DEFAULT_PROFILE: int = 2`: Which of PROFILES plays; kept across restarts like stay_on. Greedy economy by default (user, 2026-12-15).
 - `RUBBLE_PLAN: Array[int]`: Rubble upgrades, bought once the turrets wanted are placed and the reserve stays.
-- `HEAT_COOL: Color = Color(1.0, 0.75, 0.35)`: The heat overlay's colors: a few hits, and the hottest front.
 - `FRONT_COLOR: Color = Color(0.5, 0.9, 1.0, 0.5)`: The fronts, the piles it goes for and the expedition, in its overlay (BotLayer).
 
-Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `DROP_COLOR: Color = Color(0.85, 0.62, 0.3)`, `EXPEDITION_COLOR: Color = Color(1.0, 0.6, 0.9, 0.5)`, `SPOT_STEP: float = 2.0`, `SPOT_REACH: float = 100.0`
+Also: `DROP_COLOR: Color = Color(0.85, 0.62, 0.3)`, `EXPEDITION_COLOR: Color = Color(1.0, 0.6, 0.9, 0.5)`, `SPOT_STEP: float = 2.0`, `SPOT_REACH: float = 100.0`
 
 ## Methods
 
@@ -115,7 +115,7 @@ Also: `HEAT_HOT: Color = Color(0.55, 0.0, 0.02)`, `DROP_COLOR: Color = Color(0.8
 
 ## Uses
 
-[ActivityMap](ActivityMap.md), [BotProfile](BotProfile.md), [BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [FrameCosts](FrameCosts.md), [Network](Network.md), [PlayerActions](PlayerActions.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [UpgradeCatalog](UpgradeCatalog.md), [WavePlan](WavePlan.md), [WorldMasks](WorldMasks.md)
+[ActivityMap](ActivityMap.md), [BotProfile](BotProfile.md), [BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [Buildings](Buildings.md), [FrameCosts](FrameCosts.md), [Network](Network.md), [OverlayPalette](OverlayPalette.md), [PlayerActions](PlayerActions.md), [ResourceCatalog](ResourceCatalog.md), [RunState](RunState.md), [UpgradeCatalog](UpgradeCatalog.md), [WavePlan](WavePlan.md), [WorldMasks](WorldMasks.md)
 
 ## Used by
 

@@ -2,15 +2,13 @@ class_name RoutesLayer
 extends OverlayLayer
 ## Enemy routes (DESIGN.md "Overlays"): the way ground enemies walk from each nest and den to the
 ## core, traced down the flow field the way they steer (to the cheapest of the 8 neighboring
-## cells, no corner cutting past a blocked one). Brighter where more burrows' routes share a
+## cells, no corner cutting past a blocked one). Redder where more burrows' routes share a
 ## path; chevrons along it point toward the core. Shows the true field only: big waves split
 ## over the alternate routes too, and diggers and flyers follow fields of their own.
 ## Traced and painted on a worker thread (about 20 ms on the full map) once the flow field is read.
 
-## A route's color, from one burrow (low) to MANY or more sharing the path (high).
+## Burrows sharing a path that reach the ramp's last color.
 const MANY: int = 4
-const LOW: Color = Color(1.0, 0.7, 0.25, 0.55)
-const HIGH: Color = Color(1.0, 0.2, 0.15, 0.9)
 ## The soft edge round a route, so it still shows on the minimap.
 const HALO_ALPHA: float = 0.35
 ## Cells between two chevrons along a route.
@@ -35,17 +33,20 @@ var _chevrons: PackedVector2Array = PackedVector2Array()
 func _init(world: GpuWorld = null) -> void:
 	id = &"routes"
 	title = "Enemy routes"
-	hint = "The way ground enemies walk from each nest and den to the core. Brighter where routes meet."
+	hint = "The way ground enemies walk from each nest and den to the core. Closer to the right end of the scale where more routes meet."
 	refresh_seconds = 2.0
 	_world = world
 	if world != null:
 		cell = world.cell_px
 		world.flow_read.connect(_on_flow_read)
-	ramp = Gradient.new()
-	ramp.set_color(0, LOW)
-	ramp.set_color(1, HIGH)
+	use_palette(OverlayPalette.preset())
 	legend_low = "1 burrow"
 	legend_high = "%d+" % MANY
+
+
+func use_palette(palette: OverlayPalette) -> void:
+	ramp = OverlayPalette.for_lines(palette.good_to_bad)
+	drop_build()
 
 
 func shown(on: bool) -> void:
@@ -66,13 +67,15 @@ func _on_flow_read(dist: PackedFloat32Array) -> void:
 	var size: int = _world.flow_size()
 	if not _asked or dist.size() != size * size:
 		return
-	# A copy of the burrows: the world changes its own while the worker reads.
-	if start_build(RoutesLayer._build.bind(dist, size, maxf(cell, 1.0), _world.structure_positions.duplicate())):
+	# Copies of the burrows and the ramp: the main thread uses its own while the worker reads.
+	var colors: Gradient = ramp.duplicate() as Gradient
+	if start_build(RoutesLayer._build.bind(dist, size, maxf(cell, 1.0), _world.structure_positions.duplicate(), colors)):
 		_asked = false
 
 
 # On a worker thread: every burrow's route, what the tooltip and marks need, and the picture.
-static func _build(dist: PackedFloat32Array, size: int, c: float, burrows: Dictionary[int, Vector2]) -> Dictionary:
+static func _build(dist: PackedFloat32Array, size: int, c: float, burrows: Dictionary[int, Vector2],
+		colors: Gradient) -> Dictionary:
 	var route_counts: PackedByteArray = PackedByteArray()
 	route_counts.resize(size * size)
 	var sources: Dictionary[int, Vector2i] = {}
@@ -90,7 +93,7 @@ static func _build(dist: PackedFloat32Array, size: int, c: float, burrows: Dicti
 			var had: Vector2i = sources.get(index, Vector2i.ZERO)
 			sources[index] = had + (Vector2i(0, 1) if den else Vector2i(1, 0))
 	return {size = size, counts = route_counts, sources = sources, paths = paths,
-		chevrons = chevron_lines(paths, size, c), image = to_image(route_counts, size)}
+		chevrons = chevron_lines(paths, size, c), image = to_image(route_counts, size, colors)}
 
 
 func _take_build(built: Variant) -> Image:
@@ -129,7 +132,7 @@ static func route_text(sources: Vector2i) -> String:
 
 func draw_marks(canvas: CanvasItem) -> void:
 	if not _chevrons.is_empty():
-		canvas.draw_multiline(_chevrons, HIGH, 1.0)
+		canvas.draw_multiline(_chevrons, ramp.sample(1.0), 1.0)
 
 
 ## The chevrons along [param paths] (cells of [param c] world px on a [param size]² grid) as
@@ -211,15 +214,15 @@ static func _at(dist: PackedFloat32Array, size: int, at: Vector2i) -> float:
 	return dist[at.y * size + at.x] if _inside(at, size) else GpuWorld.INF_DIST
 
 
-## Routes per cell as a picture: a route cell in the ramp's color for how many share it, with a
+## Routes per cell as a picture: a route cell colored along [param colors] by how many share it, with a
 ## soft edge on the cells round it.
-static func to_image(route_counts: PackedByteArray, size: int) -> Image:
+static func to_image(route_counts: PackedByteArray, size: int, colors: Gradient) -> Image:
 	var image: Image = Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
 	for index: int in route_counts.size():
 		var count: int = route_counts[index]
 		if count == 0:
 			continue
-		var color: Color = LOW.lerp(HIGH, clampf((count - 1) / float(MANY - 1), 0.0, 1.0))
+		var color: Color = colors.sample(clampf((count - 1) / float(MANY - 1), 0.0, 1.0))
 		var x: int = index % size
 		var y: int = floori(index / float(size))
 		var halo: Color = Color(color, color.a * HALO_ALPHA)

@@ -14,12 +14,20 @@ func _init(bot: BotPlayer = null) -> void:
 	dev = true
 	refresh_seconds = 0.1 # Marks are redrawn at each refresh; 0.1 s keeps the build flash smooth enough.
 	_bot = bot
+	legend_low = "a few hits"
+	legend_high = "hottest"
+	use_palette(OverlayPalette.preset())
 	keys = [
-		{color = BotPlayer.HEAT_HOT, text = "Fighting heat (pale: a few hits, red: hottest)"},
 		{color = BotPlayer.FRONT_COLOR, text = "Fronts: line from the core, turret area"},
 		{color = BotPlayer.DROP_COLOR, text = "Piles it sends transmitters to"},
 		{color = BotPlayer.EXPEDITION_COLOR, text = "Expedition target and strike range"},
 	]
+
+
+func use_palette(palette: OverlayPalette) -> void:
+	ramp = palette.good_to_bad
+	if _bot != null:
+		_bot.heat_ramp = ramp
 
 
 func draw_marks(canvas: CanvasItem) -> void:

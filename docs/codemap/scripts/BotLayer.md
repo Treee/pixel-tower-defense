@@ -7,11 +7,12 @@ The bot's view (developer layer): the fighting heat it reads its fronts from, th
 ## Methods
 
 - `_init(bot: BotPlayer = null) -> void`
+- `use_palette(palette: OverlayPalette) -> void`
 - `draw_marks(canvas: CanvasItem) -> void`
 
 ## Uses
 
-[BotPlayer](BotPlayer.md), [OverlayLayer](OverlayLayer.md)
+[BotPlayer](BotPlayer.md), [OverlayLayer](OverlayLayer.md), [OverlayPalette](OverlayPalette.md)
 
 ## Used by
 

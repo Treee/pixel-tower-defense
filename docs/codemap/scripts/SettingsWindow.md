@@ -2,7 +2,7 @@
 
 `game/ui/settings_window.gd` · extends `Control`
 
-The centered settings window: window mode, resolution, interface size and the core's color (a ColorPickerButton: a button showing the color that opens a picker). Changes apply at once through the Preferences autoload (which saves them). Gameplay keeps running while it is open; Hud closes it on Escape.
+The centered settings window: window mode, resolution, interface size, the core's color (a ColorPickerButton: a button showing the color that opens a picker) and the overlay colors. Changes apply at once through the Preferences autoload (which saves them). Gameplay keeps running while it is open; Hud closes it on Escape.
 
 ## Properties
 
@@ -11,6 +11,7 @@ The centered settings window: window mode, resolution, interface size and the co
 - `@onready resolution_option: OptionButton = %ResolutionOption`
 - `@onready ui_scale_option: OptionButton = %UiScaleOption`
 - `@onready core_color_button: ColorPickerButton = %CoreColorButton`
+- `@onready overlay_palette_option: OptionButton = %OverlayPaletteOption`
 - `@onready close_button: Button = %CloseButton`
 - `@onready note_label: Label = %NoteLabel`
 
@@ -29,7 +30,7 @@ The centered settings window: window mode, resolution, interface size and the co
 
 ## Uses
 
-[UiIcons](UiIcons.md), [UiPreferences](UiPreferences.md)
+[OverlayPalette](OverlayPalette.md), [UiIcons](UiIcons.md), [UiPreferences](UiPreferences.md)
 
 ## Used by
 
