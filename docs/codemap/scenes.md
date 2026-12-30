@@ -263,6 +263,8 @@ Instanced in: `game/ui/debug_panel.tscn`
 
 Instanced in: `game/ui/hud.tscn`
 
+Loaded by: [test_lifetime_progress](scripts/test_lifetime_progress.md)
+
 ## game/ui/spawn_tools.tscn
 
 - `.` (ScrollContainer): [SpawnTools](scripts/SpawnTools.md)

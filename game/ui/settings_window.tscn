@@ -112,6 +112,18 @@ layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "The colors of the map overlays (M). Colorblind avoids telling green from red"
 
+[node name="ProgressLabel" type="Label" parent="Center/Panel/Margin/Rows/Fields" unique_id=1604417223]
+layout_mode = 2
+text = "Progress"
+
+[node name="ResetProgressButton" type="Button" parent="Center/Panel/Margin/Rows/Fields" unique_id=1730552981]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Start over: kills, milestones, turrets and tech levels go back to zero (asks first)"
+focus_mode = 0
+text = "Reset progress..."
+
 [node name="NoteLabel" type="Label" parent="Center/Panel/Margin/Rows" unique_id=1514670478]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(340, 0)
@@ -122,3 +134,9 @@ autowrap_mode = 3
 
 [node name="UpdatePanel" parent="Center/Panel/Margin/Rows" unique_id=448973049 instance=ExtResource("2_update")]
 layout_mode = 2
+
+[node name="ResetProgressDialog" type="ConfirmationDialog" parent="." unique_id=1988203147]
+unique_name_in_owner = true
+title = "Reset progress"
+ok_button_text = "Reset"
+dialog_text = "Start over from zero?\n\nThis clears your kills, milestones, unlocked turrets and tech levels,\nand begins a new run now."

@@ -3,6 +3,11 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-30 (Stronger start and progress reset: #79, #92)
+- After the user played: the flow starts at 2.8 enemies/s (was 0.5), about what level 7 had. Not measured with the bot: the pace bench is out of use until its redo (#93).
+- Settings has "Reset progress...": a dialog with Cancel as its default button, then zero kills, worth and tech levels and a new run. Checked in the game with a throwaway save.
+- GUT 496/496, scenarios 160/160.
+
 ## 2026-12-30 (Enemies as one continuous flow: #79)
 - `WaveDirector.flow_at(minute)` sets how many enemies come per second on the surface and in caves; plans, forecast and head start count by `flow_count(level)`. The old wave curve is `curve_count`, still used for surges, den hordes and wave mode. Rests are off, the first break is 5 s.
 - First enemies on the map after 7 to 11 s, at an undefended core after 14 to 19 s (3 maps).

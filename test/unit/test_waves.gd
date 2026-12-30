@@ -375,8 +375,8 @@ func test_the_flow_brings_about_the_agreed_totals() -> void:
 		total += director.flow_count(level)
 		by_level[level] = total
 	gut.p("by level 10 / 20 / 30: %d / %d / %d" % [by_level[10], by_level[20], by_level[30]])
-	assert_between(by_level[10], 1300, 1700)
-	assert_between(by_level[20], 10500, 13500)
+	assert_between(by_level[10], 2400, 3100)
+	assert_between(by_level[20], 11500, 14500)
 	assert_between(by_level[30], 45000, 55000)
 
 

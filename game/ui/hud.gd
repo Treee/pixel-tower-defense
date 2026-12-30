@@ -28,6 +28,8 @@ signal enemy_card_closed
 signal overlay_picked(id: StringName)
 ## The player switched "tools show their overlay" on or off.
 signal overlay_follow_tool_toggled(on: bool)
+## The player confirmed in the settings that their progress over all runs should start from zero.
+signal progress_reset_confirmed
 
 ## The hint line when nothing is selected.
 const INSPECT_HINT: String = "Hold right click: details under the cursor"
@@ -82,6 +84,7 @@ func _ready() -> void:
 	floating.time_module.speed_step_pressed.connect(speed_step_pressed.emit)
 	floating.time_module.next_wave_pressed.connect(next_wave_pressed.emit)
 	floating.time_module.settings_pressed.connect(settings_window.toggle)
+	settings_window.progress_reset_confirmed.connect(progress_reset_confirmed.emit)
 	var grid: ManagementGrid = floating.management_grid
 	grid.build_pressed.connect(toggle_build_catalog)
 	grid.upgrades_pressed.connect(toggle_upgrades)
