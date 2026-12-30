@@ -4,6 +4,10 @@ extends Control
 ## (a ColorPickerButton: a button showing the color that opens a picker) and the overlay colors. Changes apply at
 ## once through the Preferences autoload (which saves them). Gameplay keeps running while it is
 ## open; Hud closes it on Escape.
+## Reset progress only asks (a ConfirmationDialog) and announces the answer; Main does it.
+
+## The player confirmed that their progress over all runs should start from zero.
+signal progress_reset_confirmed
 
 @onready var panel: PanelContainer = %Panel
 @onready var mode_option: OptionButton = %ModeOption
@@ -13,6 +17,8 @@ extends Control
 @onready var overlay_palette_option: OptionButton = %OverlayPaletteOption
 @onready var close_button: Button = %CloseButton
 @onready var note_label: Label = %NoteLabel
+@onready var reset_button: Button = %ResetProgressButton
+@onready var reset_dialog: ConfirmationDialog = %ResetProgressDialog
 
 
 func _ready() -> void:
@@ -38,6 +44,8 @@ func _ready() -> void:
 	close_button.icon = UiIcons.symbol(&"close")
 	close_button.text = ""
 	close_button.pressed.connect(close)
+	reset_button.pressed.connect(_ask_reset)
+	reset_dialog.confirmed.connect(progress_reset_confirmed.emit)
 
 
 func toggle() -> void:
@@ -49,7 +57,13 @@ func toggle() -> void:
 
 
 func close() -> void:
+	reset_dialog.hide()
 	hide()
+
+
+func _ask_reset() -> void:
+	reset_dialog.popup_centered()
+	reset_dialog.get_cancel_button().grab_focus() # A stray Enter must not wipe anything.
 
 
 func _refresh() -> void:

@@ -109,6 +109,37 @@ func test_saving_keeps_sections_it_does_not_know() -> void:
 	assert_true(file.get_value("future", "something", false))
 
 
+func test_a_reset_starts_from_zero_and_keeps_the_old_save() -> void:
+	progress.add_kills(2_000_000)
+	assert_true(progress.buy_tech(TechCatalog.Track.WORTH))
+	watch_signals(progress)
+	assert_true(progress.reset())
+	assert_eq(progress.kills, 0)
+	assert_eq(progress.worth, 0.0)
+	assert_eq(progress.points(), 0)
+	assert_eq(progress.tech_level(TechCatalog.Track.WORTH), 0)
+	assert_eq(progress.total_multiplier(), 1.0, "the Worth track's multiplier is gone too")
+	assert_signal_emitted(progress, "totals_changed")
+	assert_eq(_open().kills, 0, "still zero after a restart")
+	var old: LifetimeProgress = autofree(LifetimeProgress.new())
+	old.load_from(TEST_PATH + LifetimeProgress.BEFORE_RESET)
+	assert_eq(old.kills, 2_000_000, "the old progress is kept as a file")
+	assert_eq(old.tech_level(TechCatalog.Track.WORTH), 1)
+
+
+func test_the_settings_ask_before_a_reset() -> void:
+	var window: SettingsWindow = (load("res://game/ui/settings_window.tscn") as PackedScene).instantiate()
+	add_child_autofree(window)
+	watch_signals(window)
+	window.toggle()
+	window.reset_button.pressed.emit()
+	assert_true(window.reset_dialog.visible, "the button only asks")
+	assert_true(window.reset_dialog.get_cancel_button().has_focus(), "Enter cancels")
+	assert_signal_not_emitted(window, "progress_reset_confirmed")
+	window.reset_dialog.confirmed.emit()
+	assert_signal_emitted(window, "progress_reset_confirmed")
+
+
 func _open() -> LifetimeProgress:
 	var opened: LifetimeProgress = autofree(LifetimeProgress.new())
 	opened.load_from(TEST_PATH)
@@ -122,7 +153,7 @@ func _damage(path: String) -> void:
 
 
 func _remove_files() -> void:
-	for base: String in [TEST_PATH, TEST_PATH + LifetimeProgress.BACKUP]:
+	for base: String in [TEST_PATH, TEST_PATH + LifetimeProgress.BACKUP, TEST_PATH + LifetimeProgress.BEFORE_RESET]:
 		for path: String in [base, base + LifetimeProgress.DAMAGED, base + ".tmp"]:
 			if FileAccess.file_exists(path):
 				DirAccess.remove_absolute(path)

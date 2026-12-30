@@ -285,6 +285,7 @@ func _ready() -> void:
 	hud.play_pause_pressed.connect(_toggle_pause)
 	hud.speed_step_pressed.connect(_step_speed)
 	hud.next_wave_pressed.connect(wave_director.skip_break)
+	hud.progress_reset_confirmed.connect(_on_progress_reset_confirmed)
 
 	run_state.reset()
 	_setup_lifetime()
@@ -867,6 +868,14 @@ func _on_milestone_reached(milestone: MilestoneCatalog.Milestone) -> void:
 	if milestone.turret >= 0:
 		run_state.unlock(milestone.turret) # At once, not only from the next run.
 	hud.show_milestone(milestone)
+
+
+# The run goes too: its turrets, tech and head start came from the old progress.
+func _on_progress_reset_confirmed() -> void:
+	if lifetime == null or not lifetime.reset():
+		hud.show_alert("Your progress couldn't be reset.")
+		return
+	get_tree().reload_current_scene()
 
 
 func _tamper() -> void:

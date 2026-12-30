@@ -26,6 +26,8 @@ const PATH: String = "user://lifetime.cfg"
 ## Added to the save's path: the save before the last one, and a file that couldn't be read.
 const BACKUP: String = ".bak"
 const DAMAGED: String = ".damaged"
+## Added to the save's path: the progress [method reset] threw away.
+const BEFORE_RESET: String = ".before_reset"
 ## Real seconds between saves while there is something new (it also saves on exit).
 const SAVE_SECONDS: float = 10.0
 const _TEMPORARY: String = ".tmp"
@@ -172,6 +174,26 @@ func load_from(path: String) -> void:
 	totals_changed.emit(kills, worth)
 	for track: TechCatalog.Track in TechCatalog.Track.values():
 		tech_changed.emit(track, _tech[track])
+
+
+## Starts over: no kills, worth or tech levels. The progress so far is kept as a file next to the
+## save (BEFORE_RESET). Returns false, changing nothing, if that copy couldn't be written.
+func reset() -> bool:
+	save_if_changed()
+	if FileAccess.file_exists(_path):
+		var error: Error = DirAccess.copy_absolute(_path, _path + BEFORE_RESET)
+		if error != OK:
+			push_warning("Couldn't keep the old progress, so it wasn't reset: %s" % error_string(error))
+			return false
+	kills = 0
+	worth = 0.0
+	_tech = _no_tech()
+	save()
+	_apply_worth_track()
+	totals_changed.emit(kills, worth)
+	for track: TechCatalog.Track in TechCatalog.Track.values():
+		tech_changed.emit(track, 0)
+	return true
 
 
 ## Saves if anything changed since the last save.
