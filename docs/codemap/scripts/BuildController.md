@@ -26,7 +26,7 @@ Turns the player's mouse and tool input into buildings and walls. With a buildin
 
 ## Constants
 
-- `INSPECT_HOLD_MSEC: int = 180`: The right button held this long (real milliseconds) shows the cursor tooltip; let go sooner, it is a click and cancels.
+- `INSPECT_HOLD_MSEC: int = 120`: The right button held this long (real milliseconds) shows the cursor tooltip; let go sooner, it is a click and cancels.
 - `TOOL_ORDER: Array[int]`: Every tool, in key and tool-bar order: keys 1–9 and 0 (the refinery) pick the first ten, the rest start on the quickbar's second row (QuickbarLayout).
 - `TOOL_ACTIONS: Array[StringName]`: The number-key actions 1-9, 0: each picks the tool in that slot of the quickbar's active row (slot_tools; by default TOOL_ORDER).
 - `LINK_NOW_COLOR: Color = Color(0.55, 1.0, 0.6, 0.85)`: Ghost link lines: to a built relay (speeds up building at once), to a blueprint transmitter (once that is built), and to the buildings only a ghost transmitter would speed up.

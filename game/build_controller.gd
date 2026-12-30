@@ -33,7 +33,7 @@ signal ground_clicked(at: Vector2)
 
 ## The right button held this long (real milliseconds) shows the cursor tooltip; let go sooner,
 ## it is a click and cancels.
-const INSPECT_HOLD_MSEC: int = 180
+const INSPECT_HOLD_MSEC: int = 120
 
 const TOOL_NONE: int = -1
 const TOOL_WALL: int = 100
