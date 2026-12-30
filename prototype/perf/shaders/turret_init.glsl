@@ -50,8 +50,8 @@ void main() {
 	t.element = 0u;
 	t.element_shots = 0.0;
 	t.element_add = 0.0;
+	t.beam_x = 0.0;
+	t.beam_y = 0.0;
 	t.pad0 = 0.0;
-	t.pad1 = 0.0;
-	t.pad2 = 0.0;
 	turrets[idx] = t;
 }

@@ -3,6 +3,13 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (The Drill's beam stays lit: #28)
+- The beam was drawn only on the tick of each pulse. The turret record now keeps where it ends (`beam_x`, `beam_y`, from the old padding) and `turrets.glsl` draws it every tick: between pulses it follows the held enemy, and it goes out on the tick that enemy dies, or the Drill is dry, dark or wrecked. Damage, ramp and ammo are unchanged.
+- While digging it now whitens with the ramp too (it had one fixed color), and it starts at the edge of the building, not over its icon.
+- `draw_line` rounded its steps down and could skip a pixel; it rounds up now.
+- New `test_beam_scenarios.gd` and `GpuWorld.debug_glow`. Fixed a flaky lifetime test (it wanted 5 kills from one Riveter; 8 of 14 runs failed on the old code too).
+- GUT 477/477, scenarios 156/156. Not yet judged by eye in a real run at 1x and 3x.
+
 ## 2026-12-29 (Gas blasts hurt buildings, Charge colors: #41, #27)
 - A blast cell carries whose blast it is in bits 27-29 (`blast_kind` in `common.glslinc`): wild (gas, oil), a shell's element, or sparing (plain shells, sapper flashes). The element travels in the cell now, not in `struct Blast`.
 - `GAS_BLAST_HURT` 7 HP/s per wild blast cell under a building: 18 pocket blasts (radius 4 to 7) cost a Riveter 16-22 of its 40 HP. 14 nearly wrecked it, 2 did about 4.

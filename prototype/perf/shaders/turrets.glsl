@@ -188,7 +188,7 @@ void plot(ivec2 q, vec3 col) {
 }
 
 void draw_line(vec2 a, vec2 b, vec3 col) {
-	int steps = int(distance(a, b));
+	int steps = int(ceil(distance(a, b))); // Up, so no step skips a pixel.
 	for (int i = 0; i <= steps; i++) {
 		plot(ivec2(mix(a, b, float(i) / float(max(steps, 1)))), col);
 	}
@@ -218,6 +218,28 @@ const float DRILL_RAMP_TIME = 3.0;
 const float DRILL_RAMP_MAX = 4.0;
 // The Drill's target field while it drills rock rather than an enemy.
 const uint DRILL_ROCK = 0xFFFFFFFFu;
+
+// The Drill's beam starts this far from its center, so it doesn't cover the building's icon.
+const float BEAM_START = 3.0;
+
+// Remembers where turret [param t]'s beam ends ([param offset] from its center; zero = no beam)
+// until its next pulse.
+void set_beam(inout Turret t, vec2 offset) {
+	t.beam_x = offset.x;
+	t.beam_y = offset.y;
+}
+
+// Draws the Drill's beam, whiter as it ramps up. Runs every tick, not only on the pulses
+// (10 a second), so the beam stays lit (user, 2026-12-28, #28).
+void draw_beam(Turret t) {
+	vec2 beam = vec2(t.beam_x, t.beam_y);
+	float len = length(beam);
+	if (len < BEAM_START) {
+		return;
+	}
+	float held = clamp(t.ramp / DRILL_RAMP_TIME, 0.0, 1.0);
+	draw_line(t.pos + beam / len * BEAM_START, t.pos + beam, mix(vec3(0.3, 0.75, 1.0), vec3(1.0, 1.0, 0.85), held));
+}
 
 // Walks the railgun beam from [param from] (eye height [param eye]) toward [param target]
 // (aim height [param aim]) for up to [param max_len] px and returns where it stops. Up to the
@@ -611,6 +633,19 @@ bool exposed(ivec2 q) {
 	return false;
 }
 
+// Between two pulses the Drill's beam stays lit and follows the enemy it holds; it goes out at
+// once when that enemy is dead. (On the horde and on rock the next pulse decides.)
+void hold_beam(inout Turret t) {
+	if (t.target == 0u) {
+		set_beam(t, vec2(0.0));
+	} else if (t.target != DRILL_ROCK && t.target != HORDE_TARGET) {
+		Agent a = agents[t.target - 1u];
+		float len = length(vec2(t.beam_x, t.beam_y));
+		set_beam(t, a.hp > 0.0 ? normalize(a.pos - t.pos + vec2(1e-5)) * len : vec2(0.0));
+	}
+	draw_beam(t);
+}
+
 // The pulse's dig: cracks every exposed marked rock pixel within its range, up to its
 // dig_ceiling from ground height [param own_h]. True if any.
 bool pulse_dig(Turret t, float own_h, float damage) {
@@ -668,7 +703,8 @@ bool dig_shot(inout Turret t, uint idx, float own_h, float damage_scale, float c
 		float held = clamp(t.ramp / DRILL_RAMP_TIME, 0.0, 1.0);
 		float pulse = T_DAMAGE[T_RAIL] * damage_scale * (1.0 + (DRILL_RAMP_MAX - 1.0) * held);
 		float beam = rail_beam(t.pos, ceiling, target, ceiling, t.range, pulse, true);
-		draw_line(t.pos, t.pos + normalize(target - t.pos) * beam, vec3(0.6, 1.0, 1.0));
+		set_beam(t, normalize(target - t.pos) * beam);
+		draw_beam(t);
 	} else if (t.kind == T_MORTAR) {
 		// The shell lands on the face: every marked rock pixel within the blast radius cracks.
 		float blast_r = 2.24 * damage_scale;
@@ -774,6 +810,13 @@ void main() {
 				col = ELEMENT_TINT[min(shot_element, 5u)];
 			}
 			plot(c + ivec2(x - 2, y - 2), col, TAG_BUILDING);
+		}
+	}
+	if (t.kind == T_RAIL) {
+		if (empty || wrecked || dark) {
+			set_beam(t, vec2(0.0));
+		} else if (t.timer > 0.0 || p.frozen != 0u) {
+			hold_beam(t); // A tick that fires draws its new beam below instead.
 		}
 	}
 	if (t.timer > 0.0 || t.kind >= T_UTILITY || empty || wrecked || dark || p.frozen != 0u) {
@@ -910,6 +953,7 @@ void main() {
 		} else {
 			t.target = 0u; // A Drill with nothing to hold starts its next ramp over.
 			t.ramp = 0.0;
+			set_beam(t, vec2(0.0));
 			t.timer = IDLE_RETRY * (0.75 + 0.5 * rand01(h));
 		}
 		t.range = turrets[idx].range;
@@ -972,7 +1016,8 @@ void main() {
 		if ((p.flags & TF_HORDE) != 0u) {
 			t.xp += horde_beam(t, t.pos, end, pulse);
 		}
-		draw_line(t.pos, end, mix(vec3(0.3, 0.75, 1.0), vec3(1.0, 1.0, 0.85), held)); // Whiter as it ramps.
+		set_beam(t, end - t.pos);
+		draw_beam(t);
 	} else if (t.kind == T_FLAME) {
 		// Sprayer: a cone of water toward the target. Every ground enemy in it takes a little
 		// damage, and the ground under some of them, plus a few spots in the cone, gets wet.

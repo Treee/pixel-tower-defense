@@ -140,8 +140,8 @@ const MAGAZINE_OFFSET: int = 48
 const WEAR_OFFSET: int = 52
 const MAX_HP_OFFSET: int = 56
 ## A turret's XP (damage dealt). After it (64-79): the Drill's held target and ramp, the
-## element its shots carry, its element charges and the charges delivered this tick (then
-## padding to 96); set_turret leaves target and ramp zero.
+## element its shots carry, its element charges, the charges delivered this tick and the end of
+## the Drill's beam (then padding to 96); set_turret leaves target, ramp and beam zero.
 const XP_OFFSET: int = 60
 const ELEMENT_OFFSET: int = 72
 const ELEMENT_SHOTS_OFFSET: int = 76
@@ -1180,6 +1180,22 @@ func debug_rock_wear(area: Rect2i) -> float:
 	for cell: int in debug_cells(area):
 		worn += PixelMaterial.rock_hp(cell) * ((cell >> 8) & 0xFF) / PixelMaterial.ROCK_WEAR_UNITS
 	return worn
+
+
+## How bright each pixel in [param area] is drawn by something that glows (beams, bullets, pulse
+## rings: TAG_GLOW in common.glslinc), red + green + blue, 0-765; 0 = not glowing. Row by row,
+## before lighting (sync readback, tests only).
+func debug_glow(area: Rect2i) -> PackedInt32Array:
+	var data: PackedByteArray = _rd.texture_get_data(_color_tex, 0)
+	var clipped: Rect2i = area.intersection(Rect2i(0, 0, world_size, world_size))
+	var glow: PackedInt32Array = PackedInt32Array()
+	glow.resize(clipped.get_area())
+	for y: int in clipped.size.y:
+		for x: int in clipped.size.x:
+			var at: int = ((clipped.position.y + y) * world_size + clipped.position.x + x) * 4
+			if absi(data[at + 3] - 64) <= 2:
+				glow[y * clipped.size.x + x] = data[at] + data[at + 1] + data[at + 2]
+	return glow
 
 
 ## The raw cell values in [param area] (clipped to the map), row by row (sync readback, tests
