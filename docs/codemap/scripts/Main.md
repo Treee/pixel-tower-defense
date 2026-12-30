@@ -19,7 +19,7 @@ The playable slice. Only wires the parts together: world, run state, waves, buil
 - `@export noise_half_life: float = 90.0`: NoiseMap: seconds to fade to half, and how fast it spreads (see NoiseMap.spread).
 - `@export noise_spread: float = 2.0`
 - `@export noise_rock_carry: float = 0.05`: How much noise solid rock still carries (0..1 of open ground; NoiseMap.rock_carry).
-- `@export noise_overlay_full: float = 40.0`: Noise at which the Noise overlay's cloud is fully opaque (NoiseLayer).
+- `@export noise_overlay_full: float = 40.0`: Noise at which the Noise overlay's cloud reaches its loudest color (NoiseLayer).
 - `@onready gpu_world: GpuWorld = $GpuWorld`
 - `@onready world_sprite: Sprite2D = $WorldSprite`
 - `@onready camera: Camera2D = $Camera`

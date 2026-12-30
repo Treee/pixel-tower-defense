@@ -28,7 +28,7 @@ Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): what the player 
 - `clear() -> void`
 - `level_at(at: Vector2) -> float`: Noise in the cell at *at*.
 - `total() -> float`: All the noise on the map (spreading keeps it; only fading lowers it).
-- `to_image(full: float) -> Image`: The grid as an image for the overlay: one pixel per cell, white with alpha rising to full at *full* noise (a square root, so faint noise far out still shows).
+- `to_image(full: float, colors: Gradient) -> Image`: The grid as an image for the overlay: one pixel per cell, colored along *colors* and reaching its last color at *full* noise (a square root, so faint noise far out still shows). Silent cells get the first color.
 
 ## Private methods
 

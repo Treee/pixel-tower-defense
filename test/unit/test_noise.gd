@@ -79,10 +79,16 @@ func test_openness_is_read_from_the_solid_mask_a_few_rows_at_a_time() -> void:
 func test_overlay_image_is_one_pixel_per_cell() -> void:
 	var map: NoiseMap = NoiseMap.new(64, 16.0)
 	map.add(Vector2(20, 4), 40.0)
-	var image: Image = map.to_image(40.0)
+	var colors: Gradient = NoiseLayer.new().ramp
+	var image: Image = map.to_image(40.0, colors)
 	assert_eq(image.get_size(), Vector2i(4, 4))
-	assert_almost_eq(image.get_pixel(1, 0).a, 1.0, 0.01, "full noise is opaque")
+	assert_eq(image.get_pixel(1, 0).to_rgba32(), NoiseLayer.LOUD.to_rgba32(), "full noise has the loudest color")
+	assert_eq(image.get_pixel(3, 3).to_rgba32(), NoiseLayer.FAINT.to_rgba32(), "silence is clear")
 	assert_eq(image.get_pixel(3, 3).a, 0.0)
+	map.add(Vector2(4, 60), 40.0 * 0.36)
+	var middle: Color = map.to_image(40.0, colors).get_pixel(0, 3)
+	assert_almost_eq(middle.b, NoiseLayer.MID.b, 0.01, "the square root of its share picks the color")
+	assert_almost_eq(middle.a, NoiseLayer.MID.a, 0.01)
 
 
 func _nests() -> NestDirector:
