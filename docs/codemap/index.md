@@ -186,6 +186,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [bench_scale_scenarios](scripts/bench_scale_scenarios.md) | ScenarioTest |  | Scale bench (user, 2026-12-23… |
 | [bench_surface_scenarios](scripts/bench_surface_scenarios.md) | ScenarioTest |  | What the surface world's trees and pockets cost, and what pockets do to the bot (issue #4). |
 | [ScenarioTest](scripts/ScenarioTest.md) | GutTest |  | Base for scenario tests (2026-12-16)… |
+| [test_beam_scenarios](scripts/test_beam_scenarios.md) | ScenarioTest |  | The Drill's beam as it is drawn (user, 2026-12-28, #28)… |
 | [test_boss_scenarios](scripts/test_boss_scenarios.md) | ScenarioTest |  | Boss ends (2026-12-23)… |
 | [test_building_scenarios](scripts/test_building_scenarios.md) | ScenarioTest |  | Building in a real game: what placing costs, what the network builds, what selling gives back, and where the player's rules refuse a spot. |
 | [test_canopy_scenarios](scripts/test_canopy_scenarios.md) | ScenarioTest |  | Tree crowns (surface world phase 4, 2026-12-22; DESIGN.md "Phase 4 as built")… |
