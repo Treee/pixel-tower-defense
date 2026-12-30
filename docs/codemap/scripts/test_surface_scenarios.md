@@ -19,6 +19,7 @@ The surface world (main.tscn's default map since 2026-12-22; DESIGN.md "Surface 
 - `test_fire_leaves_scorch_marks() -> void`
 - `test_scorch_marks_fade() -> void`
 - `test_noise_is_off() -> void`
+- `test_the_flow_starts_early() -> void`
 
 ## Private methods
 

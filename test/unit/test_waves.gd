@@ -349,8 +349,67 @@ func test_opening_a_pocket_after_a_sealed_level_pours_out_a_surge() -> void:
 	assert_signal_emitted(director, "surge_started", "opening after whole sealed levels starts a surge")
 	assert_eq(director.sealed_levels, 0)
 	_run_stream(int(director.surge_seconds))
-	var level_count: int = director._level_count()
-	assert_gt(_spawned_total, roundi(level_count * director.surge_size() * 0.8), "the surge's enemies came")
+	assert_gt(_spawned_total, roundi(director.curve_count(director.wave) * director.surge_size() * 0.8),
+		"the surge's enemies came")
+
+
+# The flow (user, 2026-12-30; #79, DESIGN.md "Enemy flow").
+func test_the_flow_goes_through_its_points_and_never_jumps() -> void:
+	for i: int in director.flow_minutes.size():
+		assert_almost_eq(director.flow_at(director.flow_minutes[i]), director.flow_per_second[i], 0.001,
+			"minute %d" % roundi(director.flow_minutes[i]))
+	var before: float = director.flow_at(0.0)
+	for second: int in range(1, 45 * 60):
+		var now: float = director.flow_at(second / 60.0)
+		if now < before or now > before * 1.01:
+			fail_test("from %.3f to %.3f a second at %d s" % [before, now, second])
+			return
+		before = now
+	pass_test("rises by under 1% a second, past the last point too")
+
+
+func test_the_flow_brings_about_the_agreed_totals() -> void:
+	var total: int = 0
+	var by_level: Dictionary[int, int] = {}
+	for level: int in range(1, 31):
+		total += director.flow_count(level)
+		by_level[level] = total
+	gut.p("by level 10 / 20 / 30: %d / %d / %d" % [by_level[10], by_level[20], by_level[30]])
+	assert_between(by_level[10], 1300, 1700)
+	assert_between(by_level[20], 10500, 13500)
+	assert_between(by_level[30], 45000, 55000)
+
+
+func test_a_stream_brings_the_flow_early_and_smoothly() -> void:
+	director.surge_gap_min = 10000.0 # The flow alone.
+	director.surge_gap_max = 10000.0
+	director.boss_every = 0
+	director.big_boss_every = 0
+	director.spawn_requested.connect(_count_spawned)
+	_spawned_total = 0
+	director.start(7, 0, true)
+	var first: int = -1
+	var expected: int = 0
+	for second: int in int(director.stream_break_seconds + director.stream_level_seconds * 20):
+		director._physics_process(1.0)
+		if first < 0 and _spawned_total > 0:
+			first = second
+	for level: int in range(1, 21):
+		expected += director.flow_count(level)
+	assert_between(first, 0, 15, "the first enemy is on its way in the first seconds")
+	assert_almost_eq(float(_spawned_total), float(expected), expected * 0.03, "what came is what the flow says")
+
+
+func test_a_stream_plan_shows_the_flows_numbers() -> void:
+	director.start(7, 0, true)
+	for level: int in [1, 9, 14, 17, 28]: # None a boss level.
+		assert_eq(director.plan_for(level).total_count(), director.flow_count(level), "level %d" % level)
+
+
+func test_a_head_start_begins_further_along_the_flow() -> void:
+	director.start(7, 5, true)
+	director.skip_break()
+	assert_almost_eq(director.flow_minute(), 5.0 * director.stream_level_seconds / 60.0, 0.001)
 
 
 func test_opening_in_the_first_sealed_level_brings_no_surge() -> void:

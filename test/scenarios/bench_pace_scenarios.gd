@@ -14,6 +14,8 @@ var _label: String = ""
 var _lifetime: LifetimeProgress
 ## Game seconds of the runs before this one.
 var _time_before: float = 0.0
+## Enemies the flow and its surges sent this run (dens left out).
+var _sent: int = 0
 
 
 func test_seed_a() -> void:
@@ -52,6 +54,10 @@ func _run() -> void:
 	await start_game(false, true, func(game: Main) -> void: game.lifetime = _lifetime, -1.0,
 		int(_label.get_slice(" ", 0)), int(_label.get_slice(" ", 0)))
 	Engine.max_fps = 0 # As fast as it goes: --fixed-fps keeps the game time right.
+	_sent = 0
+	waves.spawn_requested.connect(func(counts: Array[int]) -> void:
+		for count: int in counts:
+			_sent += count)
 	var worth_before: float = _lifetime.worth
 	var earned_before: int = _lifetime.points_earned()
 	main.bot_player.set_active(true)
@@ -64,8 +70,8 @@ func _run() -> void:
 			continue
 		next_line += 60.0
 		_buy_cheapest()
-		_note("L%d core %d | %d kills, worth %d | %d turrets, base dps %d" % [waves.wave, run_state.core_hp,
-			kills, roundi(_lifetime.worth - worth_before), main._built_turrets(), roundi(buildings.total_dps())])
+		_note("L%d core %d | %d sent, %d kills, worth %d | %d turrets, base dps %d" % [waves.wave, run_state.core_hp,
+			_sent, kills, roundi(_lifetime.worth - worth_before), main._built_turrets(), roundi(buildings.total_dps())])
 	var hours: float = maxf(game_time, 1.0) / 3600.0
 	_note("PACE RUN: %s at L%d after %.1f min, core %d | %d kills, %d an hour | worth %d | points earned %d, left %d | tech %s | counted %s" % [
 		"FELL" if run_state.core_hp <= 0 else "stands", waves.wave, game_time / 60.0, run_state.core_hp, kills,

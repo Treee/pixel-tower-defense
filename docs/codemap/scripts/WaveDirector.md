@@ -6,6 +6,8 @@ Runs the wave loop: a build break, then a wave that spawns over a few seconds, a
 
 Difficulty: enemy count and HP both grow by a factor per wave (easing after taper_from_wave). Each kind's enemies come as rolled variants (size, element, affixes; see `roll_variants()`); tougher variants come in fewer, so a wave's total HP stays on the curve.
 
+Stream mode (the surface and cave worlds) has no breaks: enemies come as one continuous flow that builds up over the run (DESIGN.md "Enemy flow"; see `flow_at()`). The level still sets how tough they are, which kinds come and the bosses, but not how many.
+
 ## Signals
 
 - `break_started(seconds: float)`
@@ -72,20 +74,23 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 - `@export wave_timeout: float = 45.0`: Once everything has spawned, the next break starts after this long even if stragglers are still alive (they keep coming)...
 - `@export timeout_per_enemy: float = 0.06`: ...plus this much per enemy in the wave, up to wave_timeout_max (user, 2026-12-15: bigger waves need more time to be beaten before the next one comes; see timeout_for).
 - `@export wave_timeout_max: float = 120.0`
+- `@export stream_break_seconds: float = 5.0`: The first break in stream mode: short, so the trickle starts almost at once (user, 2026-12-30).
+- `@export flow_minutes: PackedFloat32Array = [0.0, 10.0, 20.0, 30.0]`: The flow (user, 2026-12-30; DESIGN.md "Enemy flow"): how many enemies come per second at each of these minutes of the run, growing evenly (by a factor) in between. In all about 1.5k by minute 10, 12k by 20 and 50k by 30. Minutes go up; both lists are the same length.
+- `@export flow_per_second: PackedFloat32Array = [0.5, 7.0, 33.0, 110.0]`
+- `@export flow_late_growth: float = 1.06`: Past the last point the flow grows by this factor every minute.
 - `@export stream_level_seconds: float = 60.0`: The level (the wave number in stream mode) rises by one every this many seconds.
-- `@export stream_share: float = 1.0`: Share of a level's plan (its wave's enemy count) that streams in steadily over the level.
 - `@export surge_gap_min: float = 150.0`: Seconds between surges (picked at random in this range).
 - `@export surge_gap_max: float = 270.0`
-- `@export surge_size_base: float = 0.5`: A surge brings surge_size() times a level's enemy count on top of the stream. The wave counts and the run's kills add a part that levels off (user, 2026-12-23: a strong base isn't punished without end for its kills): surge_size_base + surge_size_per_wave × wave + surge_kill_bonus × kills / (kills + surge_kill_half), at most surge_size_max (user, 5x). About 1.2x at W9, 1.7x at W13, 2.3x at W17 (~1,600 kills), 3.2x at W22 (~7,000 kills)...
+- `@export surge_size_base: float = 0.5`: A surge brings surge_size() times curve_count(wave) enemies on top of the stream. The wave counts and the run's kills add a part that levels off (user, 2026-12-23: a strong base isn't punished without end for its kills): surge_size_base + surge_size_per_wave × wave + surge_kill_bonus × kills / (kills + surge_kill_half), at most surge_size_max (user, 5x). About 1.2x at W9, 1.7x at W13, 2.3x at W17 (~1,600 kills), 3.2x at W22 (~7,000 kills)...
 - `@export surge_size_per_wave: float = 0.05`
 - `@export surge_kill_bonus: float = 2.0`: The most the kills can add, and the kills at which they add half of it.
 - `@export surge_kill_half: float = 2000.0`
 - `@export surge_size_max: float = 5.0`
 - `@export surge_seconds: float = 20.0`: ...over this many seconds, announced this long before.
 - `@export surge_warning: float = 20.0`
-- `@export_range(0.0, 1.0) rest_chance: float = 0.08`: Chance per level that a rest follows (rests are rare, user 2026-12-17); no enemies for rest_seconds.
+- `@export_range(0.0, 1.0) rest_chance: float = 0.0`: Chance per level that a rest follows: no enemies for rest_seconds. Off since the flow is continuous (user, 2026-12-30).
 - `@export rest_seconds: float = 40.0`
-- `static keep_stream: bool = false`: Stream mode is kept across restarts (a static survives the scene reload) for the feel test.
+- `static keep_stream: bool = false`: Stream mode is kept across restarts (a static survives the scene reload).
 - `sources_only: bool = false`: Stream mode: enemies only come out of nests (set_nests: the ones with a path to the core). In the closed underground world nothing else is out there, so while every nest is sealed no enemies come and the surge clock waits, but the level still rises (user, 2026-12-17: time presses from the start). Opening a pocket after levels have passed while sealed starts a surge from it at once (only if a whole level passed sealed): the nests built up behind the rock.
 - `sealed_levels: int = 0`: Stream mode: levels began while every nest was sealed and nothing has poured out yet.
 - `wave: int = 0`
@@ -102,21 +107,25 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 
 ## Enums
 
-- `Phase { BREAK, WAVE, STOPPED, STREAM }`: STREAM (feel test, user 2026-12-17): no breaks; enemies come all the time, the level rising every stream_level_seconds, with surges and rare rests on top.
+- `Phase { BREAK, WAVE, STOPPED, STREAM }`: STREAM: no breaks; enemies come all the time (flow_at), the level rising every stream_level_seconds, with surges on top.
 
 ## Methods
 
-- `start(fixed_seed: int = -1, skipped: int = 0) -> void`: Starts the run: the first break, then waves. *fixed_seed* fixes every roll of the run (waves, nests, dens); negative picks a random one. *skipped* waves count as over (the tech tree's Head start): the first break is as much longer as their breaks were, to spend what they gave.
+- `start(fixed_seed: int = -1, skipped: int = 0, streams: bool = false) -> void`: Starts the run: the first break, then waves. *fixed_seed* fixes every roll of the run (waves, nests, dens); negative picks a random one. *skipped* waves count as over (the tech tree's Head start): the first break is as much longer as their breaks were, to spend what they gave. *streams*: the map runs in stream mode (else only if it was kept on, keep_stream).
 - `stop() -> void`
 - `set_sandbox(on: bool) -> void`: Debug sandbox: no automatic waves while on (spawns come from the spawn controller). Off again, the next wave's break starts (or the stream goes on).
-- `set_stream(on: bool) -> void`: Stream mode (feel test, user 2026-12-17): no breaks; enemies stream in all the time, the level rising every stream_level_seconds, surges and rare rests on top. Kept across restarts. Off again, the next break starts. The first break of a run still happens (time to build).
+- `set_stream(on: bool) -> void`: Stream mode: no breaks; enemies stream in all the time, the level rising every stream_level_seconds, surges on top. Kept across restarts. Off again, the next break starts. The first break of a run still happens (time to build).
 - `surge_now() -> void`: Stream mode: starts a surge now (after its warning), or brings the next one closer.
 - `skip_break() -> void`: Ends the build break now (the "next wave" key).
 - `set_nests(list: Dictionary[int, float]) -> void`: The nests on the map changed: later waves come from these (the forecast is made again).
 - `report_alive(count: int) -> void`: Latest count of living enemies, from the world's per-tick stats.
 - `add_kills(count: int) -> void`: Counts *count* enemies killed (surges grow with the run's kills).
-- `surge_size() -> float`: How many times a level's enemy count a surge announced now brings: a base, a part per wave, and a kill part that levels off at surge_kill_bonus; at most surge_size_max.
+- `surge_size() -> float`: How many times curve_count(wave) a surge announced now brings: a base, a part per wave, and a kill part that levels off at surge_kill_bonus; at most surge_size_max.
 - `alive() -> int`: Living enemies at the last report.
+- `flow_at(minute: float) -> float`: Enemies per second the flow brings at *minute* of the run (stream mode).
+- `flow_count(number: int) -> int`: How many enemies the flow brings while level *number* lasts (1 = the first).
+- `flow_minute() -> float`: Minutes the flow has run. It follows the level clock, so a head start begins further along it.
+- `curve_count(number: int) -> int`: How many enemies wave *number* has on the wave curve (base_enemies and its growth). In stream mode the flow sets the numbers instead; surges and den hordes are still sized by this.
 - `plan_for(number: int) -> WavePlan`: What wave *number* brings (1 = the first wave).
 - `pick_nests(number: int, plan: WavePlan) -> void`: Which nests wave *number* streams out of: 1 early on, later 1 to max_sites (never more than stand). Sets *plan*'s sites (their directions) and site_nests. Seeded like the variants, so the forecast matches the wave while the nests stay the same.
 - `roll_sites(number: int) -> PackedFloat32Array`: Where wave *number* comes from: 1 direction early on, later 1 to max_sites, at least site_spacing_degrees apart. Seeded by run_seed and the wave, like the variants.
@@ -138,7 +147,7 @@ Difficulty: enemy count and HP both grow by a factor per wave (easing after tape
 
 ## Private methods
 
-`_resume`, `_keep_single_pixel`, `_chance`, `_physics_process`, `_begin_break`, `_begin_wave`, `_begin_level`, `_spawn_bosses`, `_sealed`, `_pour_out`, `_schedule_surge`, `_level_count`, `_stream_tick`, `_announce_remaining`, `_split`
+`_resume`, `_keep_single_pixel`, `_fit_counts`, `_chance`, `_physics_process`, `_begin_break`, `_begin_wave`, `_begin_level`, `_spawn_bosses`, `_sealed`, `_pour_out`, `_schedule_surge`, `_level_count`, `_surge_count`, `_stream_tick`, `_announce_remaining`, `_split`
 
 ## In scenes and resources
 

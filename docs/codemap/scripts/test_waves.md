@@ -38,6 +38,11 @@ WaveDirector's plans (the forecast), WavePlan totals and the per-wave WaveLog.
 - `test_bigger_waves_get_more_time() -> void`
 - `test_sealed_stream_levels_rise_but_nothing_spawns() -> void`
 - `test_opening_a_pocket_after_a_sealed_level_pours_out_a_surge() -> void`
+- `test_the_flow_goes_through_its_points_and_never_jumps() -> void`
+- `test_the_flow_brings_about_the_agreed_totals() -> void`
+- `test_a_stream_brings_the_flow_early_and_smoothly() -> void`
+- `test_a_stream_plan_shows_the_flows_numbers() -> void`
+- `test_a_head_start_begins_further_along_the_flow() -> void`
 - `test_opening_in_the_first_sealed_level_brings_no_surge() -> void`
 - `test_no_surge_runs_during_a_boss_level() -> void`
 - `test_a_living_wave_boss_holds_surges_at_most_boss_hold_seconds() -> void`

@@ -552,11 +552,11 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: WaveDirector._begin_level, WaveDirector._begin_wave
   - connected in: Main._ready → `_on_wave_started`
 - **forecast_changed**
-  - emitted in: WaveDirector._begin_level, WaveDirector._begin_wave, WaveDirector.set_nests, WaveDirector.start
+  - emitted in: WaveDirector._begin_level, WaveDirector._begin_wave, WaveDirector.set_nests, WaveDirector.set_stream, WaveDirector.start
   - connected in: Main._ready → `_on_forecast_changed`
 - **spawn_requested** *(shared)*
   - emitted in: WaveDirector._physics_process, WaveDirector._spawn_bosses, WaveDirector._stream_tick
-  - connected in: Main._ready → `gpu_world.queue_spawns`, test_waves._sealed_stream → `_count_spawned`
+  - connected in: Main._ready → `gpu_world.queue_spawns`, bench_pace_scenarios._run → `(lambda)`, test_waves._sealed_stream → `_count_spawned`, test_waves.test_a_stream_brings_the_flow_early_and_smoothly → `_count_spawned`
 - **enemies_remaining_changed**
   - emitted in: WaveDirector._announce_remaining
   - connected in: Main._ready → `hud.set_enemies`

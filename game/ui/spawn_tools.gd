@@ -22,7 +22,7 @@ signal click_spawn_changed(on: bool)
 signal points_tool_changed(on: bool)
 signal clear_points_requested
 signal kill_all_requested
-## Stream mode switched (feel test: no breaks, enemies all the time, surges).
+## Stream mode switched (no breaks, enemies all the time, surges).
 signal stream_changed(on: bool)
 ## Start a surge now (stream mode).
 signal surge_requested

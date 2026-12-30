@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-30 (Enemies as one continuous flow: #79)
+- `WaveDirector.flow_at(minute)` sets how many enemies come per second on the surface and in caves; plans, forecast and head start count by `flow_count(level)`. The old wave curve is `curve_count`, still used for surges, den hordes and wave mode. Rests are off, the first break is 5 s.
+- First enemies on the map after 7 to 11 s, at an undefended core after 14 to 19 s (3 maps).
+- Pace bench, 2 maps, 2 runs each, average kills by level 10 / 20 / 30: 1.6k / 13.3k / 60.5k (before: 0.5k / 9k / 59k). About 10k of the last number is surges. 10k worth at 18 min (before 21), 50k at 28 (29). No core damage in any of the four; second runs still make no more kills than first ones.
+- GUT 494/494, scenarios 160/160. Godot crashed twice during scenario runs (once in the graphics driver, once while GUT loaded scripts); neither came back in 10 repeats each on this branch and on main (own issue). Not yet played by hand.
+
 ## 2026-12-30 (Noise off as a trial: #78)
 - `Main.noise_on` (off) makes no noise, skips its step and leaves out the Noise overlay; `NestDirector.hears_noise` and `DenDirector.hears_noise` follow it. A nest that doesn't hear noise streams at 1x, where a quiet one used to give 0.5x. Hover texts leave noise out. `bench_noise` switches it on.
 - GUT 489/489, scenarios 159/159. The user hasn't played it yet.
