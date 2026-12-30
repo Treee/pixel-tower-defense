@@ -106,7 +106,7 @@ func test_routes_cost_on_the_surface() -> void:
 	var pictures: Array[float] = []
 	for round_index: int in ROUNDS:
 		var started: int = Time.get_ticks_usec()
-		RoutesLayer.to_image(layer.counts, world.flow_size())
+		RoutesLayer.to_image(layer.counts, world.flow_size(), layer.ramp)
 		pictures.append((Time.get_ticks_usec() - started) / 1000.0)
 	gut.p("of the build, the picture alone: %s" % _timing(pictures))
 	gut.p("build on the worker: %s; unpack the readback: %s" % [_timing(builds), _timing(unpack)])

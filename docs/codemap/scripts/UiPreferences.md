@@ -2,13 +2,14 @@
 
 `game/ui/preferences.gd` · extends `Node` · autoload `Preferences`
 
-The player's own settings, kept between runs and apart from run state (autoload `Preferences`): the window (mode and resolution), the interface size and which resources the HUD shows (pins, by resource name so they survive id changes). Saved as a ConfigFile in user://. Anything missing or unknown in the file falls back to the default, so a file from an older or newer build never breaks the game. Also the core's color (user, 2026-12-21: the player picks it) and the map overlay (which one, and whether tools bring theirs).
+The player's own settings, kept between runs and apart from run state (autoload `Preferences`): the window (mode and resolution), the interface size and which resources the HUD shows (pins, by resource name so they survive id changes). Saved as a ConfigFile in user://. Anything missing or unknown in the file falls back to the default, so a file from an older or newer build never breaks the game. Also the core's color (user, 2026-12-21: the player picks it) and the map overlay (which one, its colors, and whether tools bring theirs).
 
 ## Signals
 
 - `display_changed`: The display changed (the window was resized or switched mode).
 - `hud_changed`: The interface size or the HUD's pins changed.
 - `core_color_changed(color: Color)`: The player picked a new core color.
+- `overlay_palette_changed(preset: int)`: The player picked other overlay colors (`OverlayPalette.Preset`).
 
 ## Properties
 
@@ -19,6 +20,7 @@ The player's own settings, kept between runs and apart from run state (autoload 
 - `quickbar: Array = []`: The quickbar's tools by name, a PackedStringArray per row (see QuickbarLayout); empty: the default layout.
 - `core_color: Color = DEFAULT_CORE_COLOR`: The core's color (opaque).
 - `overlay: String = ""`: The map overlay picked by hand (OverlayLayer.id; "" for none).
+- `overlay_palette: OverlayPalette.Preset = OverlayPalette.Preset.STANDARD`: The overlays' colors.
 - `overlay_follows_tool: bool = true`: Picking a tool shows the overlay it brings (a turret: Firepower) while it is picked.
 
 ## Constants
@@ -47,6 +49,7 @@ Also: `WINDOW_MODE_NAMES: PackedStringArray = ["Windowed", "Fullscreen"]`, `DEFA
 - `set_quickbar(names: Array) -> void`: Keeps the quickbar's layout (`QuickbarLayout.to_names()`) and saves.
 - `set_overlay(id: String) -> void`: Keeps the map overlay picked by hand (an OverlayLayer.id, "" for none) and saves.
 - `set_overlay_follows_tool(on: bool) -> void`: Whether picking a tool shows the overlay it brings; saves.
+- `set_overlay_palette(preset: OverlayPalette.Preset) -> void`: Sets the overlays' colors, saves and tells whoever shows them.
 - `apply_display() -> void`: Puts the window in the chosen mode; a window gets the chosen size, made to fit the screen's usable area, and is centered. Does nothing without a real display (headless tests) or when the game runs embedded in the editor (the editor owns that window).
 - `can_change_window() -> bool`: False without a real display (headless tests) and while the game runs inside the editor's Game tab, where the editor sizes the window.
 - `static fits(size: Vector2i, screen: Vector2i) -> bool`: Whether *size* fits on a screen whose usable area is *screen*.
@@ -59,7 +62,7 @@ Also: `WINDOW_MODE_NAMES: PackedStringArray = ["Windowed", "Fullscreen"]`, `DEFA
 
 ## Uses
 
-[UiContent](UiContent.md)
+[OverlayPalette](OverlayPalette.md), [UiContent](UiContent.md)
 
 ## Used by
 

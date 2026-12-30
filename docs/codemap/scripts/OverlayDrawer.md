@@ -34,7 +34,7 @@ The overlays drawer (M or the grid's Overlays button), opening upward above the 
 
 ## Private methods
 
-`_ready`, `_process`, `_on_toggled`
+`_ready`, `_swatch`, `_process`, `_on_toggled`
 
 ## In scenes and resources
 

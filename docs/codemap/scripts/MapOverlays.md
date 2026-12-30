@@ -16,6 +16,7 @@ The map overlays (DESIGN.md "Overlays", user 2026-12-23): holds every OverlayLay
 ## Methods
 
 - `add_layer(overlay: OverlayLayer) -> void`
+- `set_palette(palette: OverlayPalette) -> void`: Gives every layer the colors of *palette* and redraws the shown one; active_changed fires again, so the legend follows.
 - `layers(dev: bool) -> Array[OverlayLayer]`: The layers for the drawer: player layers, and developer ones too with *dev*.
 - `layer(id: StringName) -> OverlayLayer`
 - `active_layer() -> OverlayLayer`: The layer shown now, or null.
@@ -35,7 +36,7 @@ The map overlays (DESIGN.md "Overlays", user 2026-12-23): holds every OverlayLay
 
 ## Uses
 
-[FrameCosts](FrameCosts.md), [OverlayLayer](OverlayLayer.md)
+[FrameCosts](FrameCosts.md), [OverlayLayer](OverlayLayer.md), [OverlayPalette](OverlayPalette.md)
 
 ## Used by
 

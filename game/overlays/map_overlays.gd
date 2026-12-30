@@ -30,6 +30,17 @@ func add_layer(overlay: OverlayLayer) -> void:
 	_layers.append(overlay)
 
 
+## Gives every layer the colors of [param palette] and redraws the shown one; active_changed fires
+## again, so the legend follows.
+func set_palette(palette: OverlayPalette) -> void:
+	for each: OverlayLayer in _layers:
+		each.use_palette(palette)
+	if _active != null:
+		_next_refresh_msec = 0
+		queue_redraw()
+		active_changed.emit(_active.id, _chosen)
+
+
 ## The layers for the drawer: player layers, and developer ones too with [param dev].
 func layers(dev: bool) -> Array[OverlayLayer]:
 	return _layers.filter(func(overlay: OverlayLayer) -> bool: return dev or not overlay.dev)

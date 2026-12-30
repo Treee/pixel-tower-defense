@@ -183,9 +183,8 @@ var expedition_note: String = ""
 var fronts: Array[Vector2] = []
 ## Where the fighting is (main hands it down; null: no fronts, only the opening ring).
 var activity: ActivityMap
-## The heat overlay's colors: a few hits, and the hottest front.
-const HEAT_COOL: Color = Color(1.0, 0.75, 0.35)
-const HEAT_HOT: Color = Color(0.55, 0.0, 0.02)
+## Colors of the fighting heat it draws, few hits to hottest (BotLayer hands it the player's palette).
+var heat_ramp: Gradient = OverlayPalette.preset().good_to_bad
 ## The fronts, the piles it goes for and the expedition, in its overlay (BotLayer).
 const FRONT_COLOR: Color = Color(0.5, 0.9, 1.0, 0.5)
 const DROP_COLOR: Color = Color(0.85, 0.62, 0.3)
@@ -1539,15 +1538,13 @@ func _say(text: String) -> void:
 func draw_marks(canvas: CanvasItem) -> void:
 	if not active:
 		return
-	# The activity map as it sees it: from a faint pale orange where a few enemies were hit to a
-	# deep, nearly opaque red at the hottest front (user, 2026-12-15: the old 6-28% range hid
-	# the difference).
+	# The activity map as it sees it, from a few hits to the hottest front.
 	if activity != null:
 		var hottest: float = maxf(activity.max_heat(), 1.0)
 		var cells: Dictionary[Rect2, float] = activity.warm_cells(front_min_heat * 0.2)
 		for rect: Rect2 in cells:
 			var t: float = minf(cells[rect] / hottest, 1.0)
-			canvas.draw_rect(rect, Color(HEAT_COOL.lerp(HEAT_HOT, t), lerpf(0.06, 0.8, t)))
+			canvas.draw_rect(rect, heat_ramp.sample(t))
 	# The drops map: piles out past the core's pickup, outlined in rubble brown.
 	if drops != null:
 		var richest: float = maxf(drops.max_heat(), 1.0)

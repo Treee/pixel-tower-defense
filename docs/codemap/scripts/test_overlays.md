@@ -28,6 +28,10 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 - `test_build_speed_adds_up_where_transmitters_overlap() -> void`
 - `test_power_coverage_powered_wins_over_dark_and_planned() -> void`
 - `test_overlay_choice_is_kept_between_runs() -> void`
+- `test_every_preset_follows_the_strength_scheme() -> void`
+- `test_layers_of_one_meaning_share_their_colors() -> void`
+- `test_another_palette_recolors_every_layer_and_the_legend() -> void`
+- `test_planned_and_dark_cover_are_patterns() -> void`
 - `test_cell_index_finds_the_cell_under_a_world_spot() -> void`
 - `test_firepower_tooltip_reads_the_cell_under_the_cursor() -> void`
 - `test_power_tooltip_names_each_cover() -> void`
@@ -74,4 +78,4 @@ A layer whose field is a picture of the given size built on a worker thread.
 
 ## Uses
 
-[ActivityMap](ActivityMap.md), [BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [FightingLayer](FightingLayer.md), [FirepowerLayer](FirepowerLayer.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [OverlayLayer](OverlayLayer.md), [PowerLayer](PowerLayer.md), [RoutesLayer](RoutesLayer.md), [UiPreferences](UiPreferences.md)
+[ActivityMap](ActivityMap.md), [BuildController](BuildController.md), [BuildingCatalog](BuildingCatalog.md), [FightingLayer](FightingLayer.md), [FirepowerLayer](FirepowerLayer.md), [GpuWorld](GpuWorld.md), [Main](Main.md), [MapOverlays](MapOverlays.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [OverlayLayer](OverlayLayer.md), [OverlayPalette](OverlayPalette.md), [PowerLayer](PowerLayer.md), [RoutesLayer](RoutesLayer.md), [UiPreferences](UiPreferences.md)

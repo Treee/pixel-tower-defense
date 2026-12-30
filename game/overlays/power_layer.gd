@@ -1,26 +1,19 @@
 class_name PowerLayer
 extends OverlayLayer
 ## Build speed (DESIGN.md "Overlays", "Remote build power"): where the relays speed up building
-## and repair. Green where a working relay (the core or a built transmitter) helps, stronger
-## the more build rate adds up there; blue where only a transmitter blueprint will once built;
-## red where the only relays in reach are dark (knocked out by an EMP); clear where a site has
-## only its own rate. Read again only when the relays or their rates change.
+## and repair. Filled where a working relay (the core or a built transmitter) helps, paler the
+## more build rate adds up there; outlined and striped where only a transmitter blueprint will
+## once built; near black with pale stripes where the only relays in reach are dark (knocked out
+## by an EMP); clear where a site has only its own rate. Read again only when the relays or their rates change.
 
 ## World pixels per field pixel. 4: a 28 px reach covers ~150 cells.
 const CELL: float = 4.0
 
-## What a cell holds, best first: the order the colors win in.
+## What a cell holds, best first: the order they win in.
 enum Cover { NONE, PLANNED, DARK, POWERED }
 
-const COLORS: Dictionary[int, Color] = {
-	Cover.POWERED: Color(0.3, 1.0, 0.45, 0.28),
-	Cover.DARK: Color(1.0, 0.25, 0.2, 0.4),
-	Cover.PLANNED: Color(0.35, 0.65, 1.0, 0.28),
-}
-## Added build rate (per second) at which the green is strongest, and how faint it starts.
+## Added build rate (per second) that reaches the ramp's last color.
 const FULL_RATE: float = 40.0
-const MIN_ALPHA: float = 0.14
-const MAX_ALPHA: float = 0.42
 
 var _buildings: Buildings
 var _world_size: int = 0
@@ -38,11 +31,18 @@ func _init(buildings: Buildings = null, world_size: int = 0) -> void:
 	cell = CELL
 	_buildings = buildings
 	_world_size = world_size
+	legend_low = "+0/s"
+	legend_high = "+%d/s" % roundi(FULL_RATE)
+	use_palette(OverlayPalette.preset())
+
+
+func use_palette(palette: OverlayPalette) -> void:
+	ramp = palette.amount
 	keys = [
-		{color = COLORS[Cover.POWERED], text = "Faster (stronger = faster)"},
-		{color = COLORS[Cover.PLANNED], text = "Once blueprints are built"},
-		{color = COLORS[Cover.DARK], text = "Transmitter dark (EMP)"},
+		{picture = OverlayPalette.planned_swatch(ramp), text = "Once blueprints are built"},
+		{picture = OverlayPalette.dark_swatch(), text = "Transmitter dark (EMP)"},
 	]
+	_signature = ""
 
 
 func shown(on: bool) -> void:
@@ -84,7 +84,7 @@ func field() -> Image:
 	var size: int = ceili(_world_size / CELL)
 	grid = coverage_grid(relays, network.link_range, size, CELL)
 	rates = rate_grid(working, network.link_range, size, CELL)
-	return to_image(grid, size, rates)
+	return to_image(grid, size, ramp, rates)
 
 
 func value_at(at: Vector2) -> String:
@@ -147,15 +147,32 @@ static func coverage_grid(relays: Array[Vector3], reach: float, size: int, cell_
 	return out
 
 
-## The grid as a picture: each Cover in its color, NONE clear; with [param rates], the green is
-## stronger where more build rate adds up.
-static func to_image(grid: PackedByteArray, size: int, rates: PackedFloat32Array = PackedFloat32Array()) -> Image:
+## The grid as a picture: NONE clear, POWERED along [param colors] by the build rate that adds up
+## there ([param rates]; without them the first color), PLANNED and DARK as OverlayPalette's
+## patterns.
+static func to_image(grid: PackedByteArray, size: int, colors: Gradient,
+		rates: PackedFloat32Array = PackedFloat32Array()) -> Image:
 	var image: Image = Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
+	var planned: Color = OverlayPalette.planned_color(colors)
 	for index: int in grid.size():
-		var cover: int = grid[index]
-		if cover != Cover.NONE:
-			var color: Color = COLORS[cover]
-			if cover == Cover.POWERED and index < rates.size():
-				color.a = lerpf(MIN_ALPHA, MAX_ALPHA, clampf(rates[index] / FULL_RATE, 0.0, 1.0))
-			image.set_pixel(index % size, floori(index / float(size)), color)
+		var x: int = index % size
+		var y: int = floori(index / float(size))
+		match grid[index]:
+			Cover.POWERED:
+				var rate: float = rates[index] if index < rates.size() else 0.0
+				image.set_pixel(x, y, colors.sample(clampf(rate / FULL_RATE, 0.0, 1.0)))
+			Cover.PLANNED:
+				image.set_pixel(x, y, OverlayPalette.planned_at(x, y, _on_edge(grid, size, x, y), planned))
+			Cover.DARK:
+				image.set_pixel(x, y, OverlayPalette.dark_at(x, y))
 	return image
+
+
+# Whether a cell has a neighbor with another cover (or the map's edge) beside it.
+static func _on_edge(grid: PackedByteArray, size: int, x: int, y: int) -> bool:
+	if x == 0 or y == 0 or x == size - 1 or y == size - 1:
+		return true
+	var index: int = y * size + x
+	var cover: int = grid[index]
+	return grid[index - 1] != cover or grid[index + 1] != cover \
+		or grid[index - size] != cover or grid[index + size] != cover

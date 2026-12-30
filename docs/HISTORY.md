@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Shared overlay colors: #71)
+- `OverlayPalette`: Good to bad (Noise, Enemy routes, Fighting heat, the bot's heat) and Amount (Firepower, Build speed), presets Standard and Colorblind in Settings. `MapOverlays.set_palette` hands it to every layer; map, minimap and legend follow at once. Replaces the Noise colors from #40.
+- Build speed shows planned as outline and stripes, dark as a black fill with pale stripes.
+- Checked in a simulation (Machado 2009, full severity, over 9 grounds): smallest color distance from the ground for the bad end is 8 (Standard, red-blind, on grass) against 17 (Colorblind). For blue-yellow blindness the low ends are the weak spot (8 to 11 in Colorblind), no preset of its own yet.
+- Looked at Build speed, Noise and Enemy routes in the game by day.
+
 ## 2026-12-29 (A Noise gradient that shows: #40)
 - The Noise overlay runs from violet over magenta to pale pink (`NoiseLayer.LOW`, `MID`, `LOUD`) instead of one pale violet that only got more opaque. `NoiseMap.to_image` takes the gradient, so map, minimap and legend share it.
 - Looked at on a whole surface map by day and night with noise added by hand. A first version with a near-white top bloomed to flat white and hid the ground; its indigo low end sank into the night.

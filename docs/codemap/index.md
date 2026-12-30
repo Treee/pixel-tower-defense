@@ -71,6 +71,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [MapOverlays](scripts/MapOverlays.md) | Node2D | 1 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
 | [NoiseLayer](scripts/NoiseLayer.md) | OverlayLayer | 1 | Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the land, which makes nests stream harder and wakes dens. |
 | [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 10 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
+| [OverlayPalette](scripts/OverlayPalette.md) | RefCounted | 12 | The map overlays' shared colors (DESIGN.md "Overlays", user 2026-12-29; #71). |
 | [PowerLayer](scripts/PowerLayer.md) | OverlayLayer | 1 | Build speed (DESIGN.md "Overlays", "Remote build power"): where the relays speed up building and repair. |
 | [RoutesLayer](scripts/RoutesLayer.md) | OverlayLayer | 1 | Enemy routes (DESIGN.md "Overlays")… |
 

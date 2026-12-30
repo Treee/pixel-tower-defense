@@ -7,8 +7,6 @@ extends OverlayLayer
 
 ## Cells below this share of the hottest stay clear.
 const MIN_SHARE: float = 0.01
-const COOL: Color = Color(1.0, 0.8, 0.35, 0.12)
-const HOT: Color = Color(0.85, 0.05, 0.05, 0.75)
 
 var _activity: ActivityMap
 ## The last values read and their hottest cell, for the tooltip.
@@ -23,11 +21,13 @@ func _init(activity: ActivityMap = null) -> void:
 	cell = activity.cell if activity != null else 16.0
 	var half: String = "%d s" % roundi(activity.half_life) if activity != null else "a while"
 	hint = "Where enemies took damage, where they stood; it fades by half in %s." % half
-	ramp = Gradient.new()
-	ramp.set_color(0, COOL)
-	ramp.set_color(1, HOT)
+	use_palette(OverlayPalette.preset())
 	legend_low = "a little"
 	legend_high = "hottest"
+
+
+func use_palette(palette: OverlayPalette) -> void:
+	ramp = palette.good_to_bad
 
 
 func field() -> Image:
@@ -36,7 +36,7 @@ func field() -> Image:
 	_heat = _activity.values()
 	_hottest = _activity.max_heat()
 	legend_high = "hottest (%s)" % _amount(_hottest)
-	return to_image(_heat, _activity.size(), _hottest)
+	return to_image(_heat, _activity.size(), _hottest, ramp)
 
 
 func value_at(at: Vector2) -> String:
@@ -60,8 +60,8 @@ static func _amount(value: float) -> String:
 
 
 ## Heat per cell ([param size]² cells) as a picture: clear below MIN_SHARE of [param hottest],
-## else from COOL to HOT by the square root of the share.
-static func to_image(heat: PackedFloat32Array, size: int, hottest: float) -> Image:
+## else along [param colors] by the square root of the share.
+static func to_image(heat: PackedFloat32Array, size: int, hottest: float, colors: Gradient) -> Image:
 	var image: Image = Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
 	if hottest <= 0.0:
 		return image
@@ -69,5 +69,5 @@ static func to_image(heat: PackedFloat32Array, size: int, hottest: float) -> Ima
 		var share: float = heat[index] / hottest
 		if share < MIN_SHARE:
 			continue
-		image.set_pixel(index % size, floori(index / float(size)), COOL.lerp(HOT, sqrt(minf(share, 1.0))))
+		image.set_pixel(index % size, floori(index / float(size)), colors.sample(sqrt(minf(share, 1.0))))
 	return image

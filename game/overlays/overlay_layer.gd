@@ -30,7 +30,8 @@ var animated: bool = false
 var ramp: Gradient
 var legend_low: String = ""
 var legend_high: String = ""
-## The legend for marks: one row per color, [{color: Color, text: String}].
+## The legend for marks: one row each, [{color: Color, text: String}], or with picture: Texture2D
+## in place of color for a pattern.
 var keys: Array[Dictionary] = []
 
 ## The running or finished worker task (-1: none), and the array it puts its result in.
@@ -44,6 +45,13 @@ func _notification(what: int) -> void:
 	# Every pool task has to be waited for once, or it is never freed.
 	if what == NOTIFICATION_PREDELETE and _task != -1:
 		WorkerThreadPool.wait_for_task_completion(_task)
+
+
+## Takes its colors from [param _palette] (ramp and keys) and drops what it drew in the old ones.
+## Called with the standard preset when a layer is made, and by MapOverlays when the player picks
+## another.
+func use_palette(_palette: OverlayPalette) -> void:
+	pass
 
 
 ## The field as a picture (one pixel per cell, from the world's top left), or null when the

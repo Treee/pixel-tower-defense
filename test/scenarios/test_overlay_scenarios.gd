@@ -91,7 +91,7 @@ func test_fighting_heat_shows_a_small_front_beside_a_big_one() -> void:
 		big, small, small / maxf(big, 0.001) * 100.0, small_alpha])
 	assert_gt(small, 0.0, "the small front saw fighting")
 	assert_clearly_more(big, small, 2.0, "the fronts differ in size")
-	assert_gt(small_alpha, FightingLayer.COOL.a, "the small front still shows")
+	assert_gt(small_alpha, layer.ramp.sample(0.0).a, "the small front still shows")
 
 
 func test_firepower_follows_one_gun_in_a_big_base() -> void:
