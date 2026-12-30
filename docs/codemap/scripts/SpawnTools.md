@@ -13,7 +13,7 @@ The debug panel's Spawns tab: sandbox mode (no automatic waves) and a spawn cont
 - `points_tool_changed(on: bool)`: Placing spawn points switched on or off (the "Place points" toggle, off by default): while on, a left click on the map adds a point and a right click removes the nearest.
 - `clear_points_requested`
 - `kill_all_requested`
-- `stream_changed(on: bool)`: Stream mode switched (feel test: no breaks, enemies all the time, surges).
+- `stream_changed(on: bool)`: Stream mode switched (no breaks, enemies all the time, surges).
 - `surge_requested`: Start a surge now (stream mode).
 
 ## Properties

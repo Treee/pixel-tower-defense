@@ -151,3 +151,30 @@ func test_noise_is_off() -> void:
 		assert_eq(nests.rate_of(slot), 1.0, "nest %d at its normal rate" % slot)
 		assert_eq(waves.rate_of_nest(slot), 1.0, "and so does its stream")
 	assert_eq(waves.surge_clock(), 1.0, "surges keep their normal clock")
+
+
+# The flow starts almost at once (user, 2026-12-30; #79): the first enemies are on the map within
+# seconds, and nobody has to wait long for them to reach the core.
+func test_the_flow_starts_early() -> void:
+	for map_seed: int in SEEDS:
+		await start_game(false, true, Callable(), -1.0, map_seed)
+		game_time = 0.0
+		var hit: Array[float] = [-1.0]
+		var on_map: float = -1.0
+		while hit[0] < 0.0 and game_time < 180.0:
+			await next_frame()
+			if on_map < 0.0 and waves.alive() > 0:
+				on_map = game_time
+			if core_damage > 0:
+				hit[0] = game_time
+		var near: float = INF
+		for slot: int in main.nest_director.sources():
+			near = minf(near, main.nest_director.position_of(slot).distance_to(core_at))
+		gut.p("seed %d: first enemy on the map at %.0f s, at the core at %.0f s; nearest nest %d px out"
+			% [map_seed, on_map, hit[0], roundi(near)])
+		assert_between(on_map, 0.0, 30.0, "seed %d: the first enemies set off early" % map_seed)
+		assert_gt(hit[0], 0.0, "seed %d: they reach an undefended core" % map_seed)
+		main.queue_free()
+		main = null
+		await get_tree().process_frame
+		await get_tree().process_frame

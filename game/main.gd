@@ -291,22 +291,22 @@ func _ready() -> void:
 	var skipped: int = 0
 	if lifetime != null:
 		skipped = TechCatalog.waves_skipped(lifetime.tech_level(TechCatalog.Track.START))
-	wave_director.start(MapSetup.run_seed, skipped)
+	# The surface and the caves have no waves: enemies stream in all the time.
+	var streams: bool = gpu_world.terrain.caves or gpu_world.terrain.surface_biomes
+	wave_director.start(MapSetup.run_seed, skipped, streams)
 	_give_head_start(skipped)
 	if gpu_world.terrain.caves:
 		# The closed underground world has no outer land to send waves from: enemies stream out
 		# of the nests the player has opened, and only once one is open.
-		wave_director.stream = true
 		wave_director.sources_only = true
 		bot_player.caves = true # The bot digs out to burrows and dens instead of walking to them.
 	elif gpu_world.terrain.surface_biomes:
 		# The surface world (DESIGN.md "Surface world and biomes"): nests stand on open ground and
 		# stream from the start; dens sleep until noise or the player wakes them.
-		wave_director.stream = true
 		wave_director.sources_only = true
 	nest_director.start(wave_director.run_seed)
 	var first: WavePlan = wave_director.plan_for(skipped + 1)
-	den_director.set_wave(first.wave, first.hp_scale, first.total_count())
+	den_director.set_wave(first.wave, first.hp_scale, wave_director.curve_count(first.wave))
 	den_director.start(wave_director.run_seed)
 	_apply_time()
 
@@ -972,14 +972,14 @@ func _on_wave_started(plan: WavePlan) -> void:
 	gpu_world.set_spawn_sites(plan.sites, plan.site_nests)
 	nest_director.hp_scale = plan.hp_scale
 	nest_director.on_wave_started(plan.wave)
-	den_director.set_wave(plan.wave, plan.hp_scale, plan.total_count())
+	den_director.set_wave(plan.wave, plan.hp_scale, wave_director.curve_count(plan.wave))
 	bot_player.set_wave(plan.wave)
 	_wave_log.begin(plan) # Before the HUD, so the carousel finds the wave's record.
 	hud.show_wave(plan.wave)
 	debug_overlay.set_report(_wave_log.recent_lines(REPORT_WAVES))
 
 
-# Stream mode (feel test): surges and rests are announced as alerts.
+# Stream mode: surges and rests are announced as alerts.
 func _on_surge_warned(seconds: float, count: int, angle: float) -> void:
 	var from: String = "" if is_nan(angle) else " from the %s" % WavePlan.direction_name(angle)
 	hud.show_alert("A surge is coming%s in %d s: about %d enemies!" % [from, roundi(seconds), count])

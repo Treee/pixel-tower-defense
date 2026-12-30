@@ -8,6 +8,10 @@ extends Node
 ## taper_from_wave). Each kind's enemies come as rolled variants (size, element, affixes;
 ## see [method roll_variants]); tougher variants come in fewer, so a wave's total HP stays on
 ## the curve.
+##
+## Stream mode (the surface and cave worlds) has no breaks: enemies come as one continuous flow
+## that builds up over the run (DESIGN.md "Enemy flow"; see [method flow_at]). The level still sets
+## how tough they are, which kinds come and the bosses, but not how many.
 
 signal break_started(seconds: float)
 signal wave_started(plan: WavePlan)
@@ -27,8 +31,8 @@ signal surge_started(count: int)
 ## Stream mode: a rest started: no enemies for [param seconds].
 signal rest_started(seconds: float)
 
-## STREAM (feel test, user 2026-12-17): no breaks; enemies come all the time, the level
-## rising every stream_level_seconds, with surges and rare rests on top.
+## STREAM: no breaks; enemies come all the time (flow_at), the level rising every
+## stream_level_seconds, with surges on top.
 enum Phase { BREAK, WAVE, STOPPED, STREAM }
 
 @export var first_break_seconds: float = 20.0
@@ -131,15 +135,22 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 ## waves need more time to be beaten before the next one comes; see timeout_for).
 @export var timeout_per_enemy: float = 0.06
 @export var wave_timeout_max: float = 120.0
-@export_group("Stream (feel test)")
+@export_group("Stream")
+## The first break in stream mode: short, so the trickle starts almost at once (user, 2026-12-30).
+@export var stream_break_seconds: float = 5.0
+## The flow (user, 2026-12-30; DESIGN.md "Enemy flow"): how many enemies come per second at each of
+## these minutes of the run, growing evenly (by a factor) in between. In all about 1.5k by minute
+## 10, 12k by 20 and 50k by 30. Minutes go up; both lists are the same length.
+@export var flow_minutes: PackedFloat32Array = [0.0, 10.0, 20.0, 30.0]
+@export var flow_per_second: PackedFloat32Array = [0.5, 7.0, 33.0, 110.0]
+## Past the last point the flow grows by this factor every minute.
+@export var flow_late_growth: float = 1.06
 ## The level (the wave number in stream mode) rises by one every this many seconds.
 @export var stream_level_seconds: float = 60.0
-## Share of a level's plan (its wave's enemy count) that streams in steadily over the level.
-@export var stream_share: float = 1.0
 ## Seconds between surges (picked at random in this range).
 @export var surge_gap_min: float = 150.0
 @export var surge_gap_max: float = 270.0
-## A surge brings surge_size() times a level's enemy count on top of the stream. The wave counts
+## A surge brings surge_size() times curve_count(wave) enemies on top of the stream. The wave counts
 ## and the run's kills add a part that levels off (user, 2026-12-23: a strong base isn't
 ## punished without end for its kills): surge_size_base + surge_size_per_wave × wave +
 ## surge_kill_bonus × kills / (kills + surge_kill_half), at most surge_size_max (user, 5x).
@@ -153,12 +164,12 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 ## ...over this many seconds, announced this long before.
 @export var surge_seconds: float = 20.0
 @export var surge_warning: float = 20.0
-## Chance per level that a rest follows (rests are rare, user 2026-12-17); no enemies for
-## rest_seconds.
-@export_range(0.0, 1.0) var rest_chance: float = 0.08
+## Chance per level that a rest follows: no enemies for rest_seconds. Off since the flow is
+## continuous (user, 2026-12-30).
+@export_range(0.0, 1.0) var rest_chance: float = 0.0
 @export var rest_seconds: float = 40.0
 
-## Stream mode is kept across restarts (a static survives the scene reload) for the feel test.
+## Stream mode is kept across restarts (a static survives the scene reload).
 static var keep_stream: bool = false
 
 ## Stream mode: enemies only come out of nests (set_nests: the ones with a path to the core).
@@ -227,7 +238,9 @@ var _surge_nest: int = -1
 ## nests, dens); negative picks a random one.
 ## [param skipped] waves count as over (the tech tree's Head start): the first break is as much
 ## longer as their breaks were, to spend what they gave.
-func start(fixed_seed: int = -1, skipped: int = 0) -> void:
+## [param streams]: the map runs in stream mode (else only if it was kept on, keep_stream).
+func start(fixed_seed: int = -1, skipped: int = 0, streams: bool = false) -> void:
+	stream = streams or keep_stream # First: plans count their enemies by it.
 	wave = skipped
 	current_plan = null
 	sealed_levels = 0
@@ -238,8 +251,7 @@ func start(fixed_seed: int = -1, skipped: int = 0) -> void:
 		_rng.randomize()
 		run_seed = _rng.randi()
 	forecast_changed.emit(plan_for(wave + 1))
-	_begin_break(first_break_seconds + break_seconds * skipped)
-	stream = keep_stream
+	_begin_break((stream_break_seconds if stream else first_break_seconds) + break_seconds * skipped)
 
 
 func stop() -> void:
@@ -257,8 +269,8 @@ func set_sandbox(on: bool) -> void:
 		_resume()
 
 
-## Stream mode (feel test, user 2026-12-17): no breaks; enemies stream in all the time, the
-## level rising every stream_level_seconds, surges and rare rests on top. Kept across restarts.
+## Stream mode: no breaks; enemies stream in all the time, the
+## level rising every stream_level_seconds, surges on top. Kept across restarts.
 ## Off again, the next break starts. The first break of a run still happens (time to build).
 func set_stream(on: bool) -> void:
 	stream = on
@@ -269,6 +281,8 @@ func set_stream(on: bool) -> void:
 			_begin_level()
 	elif phase == Phase.STREAM:
 		_begin_break(break_seconds)
+	if phase == Phase.BREAK:
+		forecast_changed.emit(plan_for(wave + 1)) # The two modes count their enemies differently.
 
 
 ## Stream mode: starts a surge now (after its warning), or brings the next one closer.
@@ -310,7 +324,7 @@ func add_kills(count: int) -> void:
 	kills += count
 
 
-## How many times a level's enemy count a surge announced now brings: a base, a part per wave,
+## How many times curve_count(wave) a surge announced now brings: a base, a part per wave,
 ## and a kill part that levels off at surge_kill_bonus; at most surge_size_max.
 func surge_size() -> float:
 	var killed: float = float(kills)
@@ -323,16 +337,57 @@ func alive() -> int:
 	return _alive
 
 
-## What wave [param number] brings (1 = the first wave).
-func plan_for(number: int) -> WavePlan:
+## Enemies per second the flow brings at [param minute] of the run (stream mode).
+func flow_at(minute: float) -> float:
+	var last: int = mini(flow_minutes.size(), flow_per_second.size()) - 1
+	if last < 0:
+		return 0.0
+	if minute >= flow_minutes[last]:
+		return flow_per_second[last] * pow(flow_late_growth, minute - flow_minutes[last])
+	if minute <= flow_minutes[0]:
+		return flow_per_second[0]
+	var i: int = 1
+	while minute > flow_minutes[i]:
+		i += 1
+	var t: float = (minute - flow_minutes[i - 1]) / (flow_minutes[i] - flow_minutes[i - 1])
+	var from: float = maxf(flow_per_second[i - 1], 0.001) # A factor can't grow out of 0.
+	return from * pow(maxf(flow_per_second[i], 0.001) / from, t)
+
+
+## How many enemies the flow brings while level [param number] lasts (1 = the first).
+func flow_count(number: int) -> int:
+	const STEPS: int = 20
+	var total: float = 0.0
+	for step: int in STEPS:
+		total += flow_at((number - 1 + (step + 0.5) / STEPS) * stream_level_seconds / 60.0)
+	return roundi(total * stream_level_seconds / STEPS)
+
+
+## Minutes the flow has run. It follows the level clock, so a head start begins further along it.
+func flow_minute() -> float:
+	return (maxi(wave - 1, 0) * stream_level_seconds + elapsed) / 60.0
+
+
+## How many enemies wave [param number] has on the wave curve (base_enemies and its growth). In
+## stream mode the flow sets the numbers instead; surges and den hordes are still sized by this.
+func curve_count(number: int) -> int:
 	var count_scale: float = 1.0
-	var hp_scale: float = 1.0
 	for step: int in range(1, number):
 		count_scale *= growth_after(step, count_growth, late_count_growth, count_taper)
+	return roundi(base_enemies * count_scale)
+
+
+## What wave [param number] brings (1 = the first wave).
+func plan_for(number: int) -> WavePlan:
+	var hp_scale: float = 1.0
+	for step: int in range(1, number):
 		hp_scale *= growth_after(step, hp_growth, late_hp_growth, hp_taper)
-	var total: int = roundi(base_enemies * count_scale)
+	var total: int = flow_count(number) if stream else curve_count(number)
 	var plan: WavePlan = WavePlan.new(number, _split(total, mix_for(number)), hp_scale)
-	plan.set_variants(roll_variants(number, plan.counts))
+	var variants: Array[EnemyVariant] = roll_variants(number, plan.counts)
+	if stream:
+		_fit_counts(variants, total)
+	plan.set_variants(variants)
 	if nests.is_empty():
 		plan.sites = roll_sites(number)
 	else:
@@ -520,6 +575,23 @@ func _keep_single_pixel(variant: EnemyVariant) -> void:
 		variant.affixes = 0
 
 
+# Scales [param variants] (bosses left out) so they add up to [param total]: tougher ones come in
+# fewer, but the flow's numbers don't dip in a level that rolled some.
+func _fit_counts(variants: Array[EnemyVariant], total: int) -> void:
+	var sum: int = 0
+	for variant: EnemyVariant in variants:
+		sum += 0 if variant.has(EnemyVariant.BOSS) else variant.count
+	if sum <= 0:
+		return
+	var shares: Array[float] = []
+	for variant: EnemyVariant in variants:
+		shares.append(0.0 if variant.has(EnemyVariant.BOSS) else float(variant.count) / sum)
+	var fitted: Array[int] = _split(total, shares)
+	for i: int in variants.size():
+		if not variants[i].has(EnemyVariant.BOSS):
+			variants[i].count = fitted[i]
+
+
 # A chance that starts at [param from_wave] and grows by [param per_wave] up to [param most].
 static func _chance(number: int, from_wave: int, per_wave: float, most: float) -> float:
 	return clampf(per_wave * (number - from_wave + 1), 0.0, most)
@@ -673,9 +745,9 @@ func _pour_out() -> void:
 	_surge_nest = surge_nest()
 	_surge_warned = true
 	_surge_scale = surge_size()
-	surge_warned.emit(0.0, roundi(_level_count() * _surge_scale), nests[_surge_nest])
+	surge_warned.emit(0.0, _surge_count(), nests[_surge_nest])
 	_surge_left = surge_seconds
-	surge_started.emit(roundi(_level_count() * _surge_scale))
+	surge_started.emit(_surge_count())
 	_schedule_surge()
 	_spawn_bosses()
 
@@ -699,6 +771,11 @@ func _schedule_surge() -> void:
 ## How many enemies a level's plan brings, bosses left out.
 func _level_count() -> int:
 	return _weights[-1] if not _weights.is_empty() else 0
+
+
+# How many enemies the announced or running surge brings.
+func _surge_count() -> int:
+	return roundi(curve_count(wave) * _surge_scale)
 
 
 ## Stream mode: the nests' shares of the stream (see nest_rates).
@@ -765,7 +842,7 @@ func _stream_tick(delta: float) -> void:
 	if _rest_left > 0.0:
 		_rest_left -= delta
 	else:
-		stream_rate = _level_count() * stream_share / maxf(stream_level_seconds, 1.0)
+		stream_rate = flow_at(flow_minute())
 		_surge_in -= delta * surge_clock()
 		_boss_held_for = _boss_held_for + delta if boss_alive and not is_boss_wave(wave) else 0.0
 		if not _surge_warned and surge_held():
@@ -775,14 +852,14 @@ func _stream_tick(delta: float) -> void:
 			_surge_nest = surge_nest()
 			var angle: float = nests[_surge_nest] if _surge_nest >= 0 else NAN
 			_surge_scale = surge_size()
-			surge_warned.emit(maxf(_surge_in, 0.0) / surge_clock(), roundi(_level_count() * _surge_scale), angle)
+			surge_warned.emit(maxf(_surge_in, 0.0) / surge_clock(), _surge_count(), angle)
 		if _surge_in <= 0.0:
 			_surge_left = surge_seconds
-			surge_started.emit(roundi(_level_count() * _surge_scale))
+			surge_started.emit(_surge_count())
 			_schedule_surge()
 	if _surge_left > 0.0:
 		_surge_left -= delta
-		surge_rate = _level_count() * _surge_scale / maxf(surge_seconds, 1.0)
+		surge_rate = _surge_count() / maxf(surge_seconds, 1.0)
 	var per_nest: Dictionary[int, float] = nest_spawn_rates(stream_rate, surge_rate)
 	var rate: float = stream_rate + surge_rate
 	if not per_nest.is_empty():
