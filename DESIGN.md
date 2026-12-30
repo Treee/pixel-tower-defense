@@ -330,6 +330,7 @@ Moving away from the underground cave world to a "normal" surface world: standar
   - *First numbers (Claude, to tune; the rates are Inspector exports on Buildings):* explosive 2 rubble/s, poison 1 rubble/s (explosive pays more because losing it is riskier); 60 rubble and 20 build power to place, 40 HP; available from the start until the tech tree.
 
 ## Stream, surges and noise: no more waves (user, 2026-12-17; decided, not built)
+*Noise, surges and enemy numbers are replaced by "Enemy flow" below (user, 2026-12-30).*
 Waves fight the billion feeling: each break empties the map and tells the player "you killed them all". The horde should never feel cleared, only held back. The feeling comes from three things: pressure that never stops, seeing the horde that isn't attacking yet, and killing that feels huge.
 - **A constant stream:** enemies never drop to zero. They come out of **active** nests and dens and rise with a **threat level** that grows over time (it replaces the wave number; the zone tier from distance stays).
 - **Surges** on top, shown in the forecast ("Surge from the north in 2:00, ~8,000"): the preparing the player liked about waves, as events rather than the game's clock.
@@ -358,6 +359,17 @@ Waves fight the billion feeling: each break empties the map and tells the player
   - **Pockets hold a deposit; finding dens and burrows pays (user, 2026-12-17):** seeking out dens and burrows is how the player gets special resources. Every pocket gets an ore deposit sunk into its far wall from the core (`TerrainSettings.pocket_ore_radius` = 5; ore for now, a rarer material like crystal later). Dens still pay essence when destroyed (empty dens can't be targeted, so they must die while pouring out). **The bot prospects:** in the cave world, once home holds, it digs to the nearest sealed burrow or sleeping den (not past another sleeping den), stops short (outside a den's wake circle, 30 px short of a burrow), camps a strike group there, then breaks in: a burrow opens and the camp farms it; a den wakes and gets turrets in range so it dies while pouring out. Gives up on a target after 4 game min without progress.
   - **Seen as:** a toggleable noise overlay (a soft cloud) plus each nest's activity and each den's restlessness in its hover text, with alerts at the thresholds.
 - **Feel test verdict (user, 2026-12-17):** "felt pretty good". The early game is slow, and that's accepted. A bot run held to level 30 with no core damage and fell to the third boss (level 30) right after a surge (level 29).
+
+## Enemy flow: a trickle that builds up, from sides the player opens (user, 2026-12-30, #61; decided, not built)
+How many enemies come over a run was the sum of separate numbers (level count, noise, surges, dens) and never designed as a whole. This replaces the parts of "Stream, surges and noise" about noise, surges and how many enemies come. Second runs in the pace test earned no more kills than first ones, because the number of enemies was the limit, so progress has to bring more enemies.
+- **One continuous flow (#79):** enemies start as a small trickle almost at once and build up smoothly. The early game needs more pressure, to guide the player into action (replaces "the early game is slow, and that's accepted"). Levels stay as the clock for toughness, new kinds and bosses.
+- **One side first (#80):** a run starts with enemies from one cardinal direction. **Every new side adds enemies**; it doesn't split the flow.
+- **The player opens new sides through prestige or research (#82)**, not by time or by beating a boss, so they set how fast it gets harder. Like floors in a dungeon or tower: each run plays on a map set up for that run's parameters.
+- **Surges become swells (#81):** the flow climbs for a while, then eases off.
+- **Noise is switched off as a trial (#78).** With the overlay it no longer feels needed. If it isn't missed, the code goes too. Dens still wake when hit or built near.
+- **Dens and nests get a rework after the terrain changes (#84).** Until then they stay as they are.
+- **Targets:** about 60k kills in a good 30-minute run sounds right (user), maybe more. *First numbers (Claude, to tune), one side:* 0.5 enemies/s in minute 1, 7 at minute 10, 33 at minute 20, 110 at minute 30: about 1.5k, 12k and 50k in total. Swells: about a quarter of a run's enemies. Each extra side: +50%. Dens: no target until their rework.
+- **Open (#82):** tech points, prestige or both; going back to an easier floor; what else a floor sets.
 
 ## The enemy as an opponent: digging, gathering, nest growth (user, 2026-12-21; decided, not built)
 From a first-time player's feedback (a friend, 2026-12-21): fun but "weird"; there is no reason to mine near enemies except being attacked, and a sealed hive left alone just grows until it's too much ("like exploring the whole map in a factory game and letting it rest: annoying rather than fun"). He expected enemies to dig out on their own, or waves per hive rather than global. Claude's read: the threat is a clock (global level, sealed burrows growing), not an opponent; waiting is punished but nothing pulls the player toward the enemy.

@@ -19,7 +19,7 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **Tests:** GUT 486/486; scenarios 158/158 (2026-12-29). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
-On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Milestone "Kills count for something" is built (#52 to #56). Next: #61, a design talk on how many enemies come over a run; the user defines it before any pacing or simulator change.
+On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Milestone "Kills count for something" is built (#52 to #56). The enemy flow is decided, not built (#61, DESIGN.md "Enemy flow"): noise off (#78), flow (#79), one side (#80), swells (#81), then opening sides (#82). After that terrain (#29, #59), then dens and nests (#84). The bot gets a rules-driven redesign, to talk through first (#83).
 
 ## Known costs
 - 100k buildings: frame median ~8 ms in a fight, p95 ~21. `Buildings` takes GPU levels in by slices (`level_sweep_ms`), so there ammo, wear and stores lag about a second. A wrecked building's alert takes 2-5 s there (user: fine). See it by hand: `game/tools/scale_base.tscn` (F6).
