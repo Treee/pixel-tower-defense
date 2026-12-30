@@ -26,4 +26,4 @@ Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): NoiseMap spreads
 
 ## Uses
 
-[DenDirector](DenDirector.md), [NestDirector](NestDirector.md), [NoiseMap](NoiseMap.md), [PixelMaterial](PixelMaterial.md), [WaveDirector](WaveDirector.md), [WorldMasks](WorldMasks.md), [WorldText](WorldText.md)
+[DenDirector](DenDirector.md), [NestDirector](NestDirector.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [PixelMaterial](PixelMaterial.md), [WaveDirector](WaveDirector.md), [WorldMasks](WorldMasks.md), [WorldText](WorldText.md)

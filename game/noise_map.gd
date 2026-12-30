@@ -190,15 +190,19 @@ func total() -> float:
 	return sum
 
 
-## The grid as an image for the overlay: one pixel per cell, white with alpha rising to full at
-## [param full] noise (a square root, so faint noise far out still shows).
-func to_image(full: float) -> Image:
+## The grid as an image for the overlay: one pixel per cell, colored along [param colors] and
+## reaching its last color at [param full] noise (a square root, so faint noise far out still
+## shows). Silent cells get the first color.
+func to_image(full: float, colors: Gradient) -> Image:
 	var data: PackedByteArray = PackedByteArray()
-	data.resize(_noise.size() * 2)
+	data.resize(_noise.size() * 4)
+	var silent: int = colors.sample(0.0).to_abgr32() # Little endian, so the bytes read R, G, B, A.
 	for i: int in _noise.size():
-		data[i * 2] = 255
-		data[i * 2 + 1] = int(clampf(sqrt(_noise[i] / maxf(full, 0.001)), 0.0, 1.0) * 255.0)
-	return Image.create_from_data(_size, _size, false, Image.FORMAT_LA8, data)
+		var color: int = silent
+		if _noise[i] > 0.0:
+			color = colors.sample(minf(sqrt(_noise[i] / maxf(full, 0.001)), 1.0)).to_abgr32()
+		data.encode_u32(i * 4, color)
+	return Image.create_from_data(_size, _size, false, Image.FORMAT_RGBA8, data)
 
 
 func _cell_of(at: Vector2) -> Vector2i:

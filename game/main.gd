@@ -37,7 +37,7 @@ const CLOUD_SHADOWS: float = 0.3
 @export var noise_spread: float = 2.0
 ## How much noise solid rock still carries (0..1 of open ground; NoiseMap.rock_carry).
 @export var noise_rock_carry: float = 0.05
-## Noise at which the Noise overlay's cloud is fully opaque (NoiseLayer).
+## Noise at which the Noise overlay's cloud reaches its loudest color (NoiseLayer).
 @export var noise_overlay_full: float = 40.0
 @export_group("")
 

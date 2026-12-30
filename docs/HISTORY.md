@@ -3,6 +3,11 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (A Noise gradient that shows: #40)
+- The Noise overlay runs from violet over magenta to pale pink (`NoiseLayer.LOW`, `MID`, `LOUD`) instead of one pale violet that only got more opaque. `NoiseMap.to_image` takes the gradient, so map, minimap and legend share it.
+- Looked at on a whole surface map by day and night with noise added by hand. A first version with a near-white top bloomed to flat white and hid the ground; its indigo low end sank into the night.
+- GUT 480/480, overlay scenarios 3/3 (the other scenarios weren't run).
+
 ## 2026-12-29 (Overlays without a hitch: #38)
 - Enemy routes and Firepower build on a worker thread now (`OverlayLayer.start_build` / `built_field`, WorkerThreadPool). Work on the main thread in the worst frame, full surface map: Enemy routes 23.4 -> 0.4 ms, Firepower with 500 turrets 12.3 -> 2.7 ms (that rest is reading the turrets, once a second). The build itself still takes 22 and 12 ms, on the worker.
 - Enemy routes appear as soon as the flow field is read, not at the next refresh 2 s later. Chevrons go out as one `draw_multiline`.
