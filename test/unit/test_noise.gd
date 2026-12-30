@@ -162,6 +162,35 @@ func test_a_den_calms_under_quiet_and_faint_noise_fills_slower() -> void:
 	assert_eq(director.restless_after(0.2, director.noise_calm * 0.5, 1.0), 0.2 - 1.0 / director.calm_seconds)
 
 
+func test_with_noise_off_a_nest_streams_at_its_normal_rate() -> void:
+	var director: NestDirector = _nests()
+	director.hears_noise = false
+	watch_signals(director)
+	var map: NoiseMap = NoiseMap.new(256, 16.0, 1000000.0, 0.0)
+	map.add(Vector2(32, 32), director.noise_full * 2.0)
+	director.listen(map, director.rise_seconds)
+	assert_eq(director.activity_of(0), 0.0, "it hears nothing")
+	assert_eq(director.rate_of(0), 1.0, "not the quiet rate")
+	assert_signal_not_emitted(director, "rates_changed")
+
+
+func test_with_noise_off_only_a_hit_or_a_building_wakes_a_den() -> void:
+	for by_hit: bool in [true, false]:
+		var made: Array = _dens()
+		var director: DenDirector = made[0]
+		var events: Array[String] = made[1]
+		director.hears_noise = false
+		var map: NoiseMap = NoiseMap.new(256, 16.0, 1000000.0, 0.0)
+		map.add(Vector2(100, 100), director.noise_full)
+		director.listen(map, director.fill_seconds * 2.0)
+		assert_eq(events, [] as Array[String], "it slept through the noise")
+		if by_hit:
+			director.on_hit(1 << DenDirector.FIRST_SLOT)
+		else:
+			director.on_building_built(1, Vector2(110, 100), BuildingCatalog.GUN)
+		assert_eq(events, ["woke"] as Array[String], "by a hit" if by_hit else "by a building")
+
+
 func _stream() -> WaveDirector:
 	var director: WaveDirector = autofree(WaveDirector.new())
 	director.nests = {0: 0.0, 1: PI} as Dictionary[int, float]
@@ -189,6 +218,14 @@ func test_a_stirred_nest_brings_the_surge_early_and_from_its_side() -> void:
 	var rates: Dictionary[int, float] = director.nest_spawn_rates(10.0, 20.0)
 	assert_almost_eq(rates[1], 32.5, 0.001, "the surge comes out of the stirred nest")
 	assert_eq((autofree(WaveDirector.new()) as WaveDirector).nest_spawn_rates(10.0, 0.0).size(), 0, "no nests: no split")
+
+
+func test_hover_texts_leave_noise_out_when_it_is_off() -> void:
+	assert_eq(WorldText.nest(0.0, 1.0, false)["status"], "Active")
+	var den: Dictionary = WorldText.den(DenDirector.State.ASLEEP, 300, "Swarm", 0.0, 0.5, false)
+	assert_eq(den["status"], "Asleep: about 300 enemies inside")
+	for line: String in den["lines"]:
+		assert_false(line.contains("noise"), line)
 
 
 func test_hover_texts_for_stirred_nests_and_restless_dens() -> void:

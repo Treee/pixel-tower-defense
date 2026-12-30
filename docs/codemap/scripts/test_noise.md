@@ -16,8 +16,11 @@ Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): NoiseMap spreads
 - `test_partial_noise_stirs_a_nest_part_way() -> void`
 - `test_noise_makes_a_den_stir_then_wake() -> void`
 - `test_a_den_calms_under_quiet_and_faint_noise_fills_slower() -> void`
+- `test_with_noise_off_a_nest_streams_at_its_normal_rate() -> void`
+- `test_with_noise_off_only_a_hit_or_a_building_wakes_a_den() -> void`
 - `test_the_stream_splits_by_nest_rates() -> void`
 - `test_a_stirred_nest_brings_the_surge_early_and_from_its_side() -> void`
+- `test_hover_texts_leave_noise_out_when_it_is_off() -> void`
 - `test_hover_texts_for_stirred_nests_and_restless_dens() -> void`
 
 ## Private methods
@@ -26,4 +29,4 @@ Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise"): NoiseMap spreads
 
 ## Uses
 
-[DenDirector](DenDirector.md), [NestDirector](NestDirector.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [PixelMaterial](PixelMaterial.md), [WaveDirector](WaveDirector.md), [WorldMasks](WorldMasks.md), [WorldText](WorldText.md)
+[BuildingCatalog](BuildingCatalog.md), [DenDirector](DenDirector.md), [NestDirector](NestDirector.md), [NoiseLayer](NoiseLayer.md), [NoiseMap](NoiseMap.md), [PixelMaterial](PixelMaterial.md), [WaveDirector](WaveDirector.md), [WorldMasks](WorldMasks.md), [WorldText](WorldText.md)

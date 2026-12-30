@@ -19,7 +19,7 @@ const KEYS: Array[Array] = [
 	[&"toggle_debug", "Stats overlay (FPS, GPU time, wave readout)"],
 	[&"toggle_lighting", "Lighting on / off"],
 	[&"toggle_post_fx", "Screen glow and grading on / off"],
-	[&"toggle_overlays", "Map overlays (firepower; noise and bot fronts under Developer)"],
+	[&"toggle_overlays", "Map overlays (firepower; bot fronts under Developer)"],
 	[&"next_wave", "Start the next wave now"],
 	[&"restart", "Restart the run"],
 	[&"time_play_pause", "Pause / play"],

@@ -65,6 +65,8 @@ const GROUP_SIZE: int = 3
 @export var calm_seconds: float = 240.0
 ## Restlessness at which a den shows as stirring (an alert and its hover text).
 @export_range(0.0, 1.0) var stir_at: float = 0.5
+## Off, noise never wakes a den: only a hit or a building near it does (main's noise_on).
+var hears_noise: bool = true
 @export_group("Pouring out")
 ## Like a tap opening (user, 2026-12-15: "slow at first then eventually at maximum rate"):
 ## start_rate enemies per second when a den wakes, easing in (squared) to max_rate over
@@ -299,6 +301,8 @@ func on_hit(hit: int) -> void:
 ## noise in its cell (fastest at noise_full, fill_seconds to fill), or falls when it is under
 ## noise_calm (calm_seconds to empty). Past stir_at it is stirring; full, it wakes.
 func listen(noise: NoiseMap, seconds: float) -> void:
+	if not hears_noise:
+		return
 	for index: int in _dens:
 		var den: Den = _dens[index]
 		if den.state != State.ASLEEP or den.position == Vector2.INF:

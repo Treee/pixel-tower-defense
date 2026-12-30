@@ -14,4 +14,4 @@ What the `noise` step (Main._step_noise: spread, nests and dens listening) costs
 
 ## Uses
 
-[FrameCosts](FrameCosts.md), [ScenarioTest](ScenarioTest.md)
+[FrameCosts](FrameCosts.md), [Main](Main.md), [ScenarioTest](ScenarioTest.md)

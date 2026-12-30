@@ -13,6 +13,7 @@ The playable slice. Only wires the parts together: world, run state, waves, buil
 - `@export spike_ms: float = 50.0`: Frames longer than this (real ms) are logged with what cost the most (0 = off).
 - `@export heat_per_damage: float = 1.0`: Heat per HP of damage enemies take, on the activity map (the bot's fronts).
 - `@export den_alert_seconds: float = 30.0`: How long a den waking stays in the alert strip (real seconds).
+- `@export noise_on: bool = false`: Whether what the player does makes noise that stirs nests and wakes dens. Off as a trial (user, 2026-12-30, DESIGN.md "Enemy flow"): nests stream at their normal rate, dens wake only when hit or built near, and there is no Noise overlay. Set it before the scene starts.
 - `@export noise_per_rock: float = 1.0`: Noise (DESIGN.md "Stream, surges and noise"; revised 2026-12-17: rock loud, shots quiet): per rock pixel the player's turrets and blasts break (ore counts double, see ROCK_NOISE_* in common.glslinc); per shot a turret is loaded with, by kind (gun, railgun, mortar, pulse, flame); per build power of a finished building.
 - `@export noise_per_shot: PackedFloat32Array = PackedFloat32Array([0.15, 0.6, 0.9, 0.2, 0.08])`
 - `@export noise_per_build_power: float = 0.5`
@@ -83,4 +84,4 @@ The playable slice. Only wires the parts together: world, run state, waves, buil
 
 ## Tested by
 
-[bench_bot_scenarios](bench_bot_scenarios.md), [bench_pace_scenarios](bench_pace_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_horde_scenarios](test_horde_scenarios.md), [test_lifetime_scenarios](test_lifetime_scenarios.md), [test_overlays](test_overlays.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_power_scenarios](test_power_scenarios.md), [test_undiscovered_scenarios](test_undiscovered_scenarios.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [bench_noise_scenarios](bench_noise_scenarios.md), [bench_pace_scenarios](bench_pace_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_horde_scenarios](test_horde_scenarios.md), [test_lifetime_scenarios](test_lifetime_scenarios.md), [test_overlays](test_overlays.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_power_scenarios](test_power_scenarios.md), [test_undiscovered_scenarios](test_undiscovered_scenarios.md)

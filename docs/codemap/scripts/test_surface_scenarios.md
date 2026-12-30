@@ -18,6 +18,7 @@ The surface world (main.tscn's default map since 2026-12-22; DESIGN.md "Surface 
 - `test_every_biome_has_its_own_floor_decoration() -> void`
 - `test_fire_leaves_scorch_marks() -> void`
 - `test_scorch_marks_fade() -> void`
+- `test_noise_is_off() -> void`
 
 ## Private methods
 
@@ -25,4 +26,4 @@ The surface world (main.tscn's default map since 2026-12-22; DESIGN.md "Surface 
 
 ## Uses
 
-[BiomeCatalog](BiomeCatalog.md), [DecoCatalog](DecoCatalog.md), [NestDirector](NestDirector.md), [PixelMaterial](PixelMaterial.md), [ScenarioTest](ScenarioTest.md), [SurfaceLayout](SurfaceLayout.md)
+[BiomeCatalog](BiomeCatalog.md), [BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [DecoCatalog](DecoCatalog.md), [NestDirector](NestDirector.md), [PixelMaterial](PixelMaterial.md), [ScenarioTest](ScenarioTest.md), [SurfaceLayout](SurfaceLayout.md)
