@@ -3,6 +3,8 @@ extends PanelContainer
 ## A small panel next to the mouse: what a hovered building is doing (no controls), or what
 ## placing or relocating right now would cost and why spots are refused. Sits below and right
 ## of the cursor, flips to the other side near the screen's edges and never leaves the screen.
+## Shown only while the inspect action (right mouse button) is held, so it never covers the view
+## otherwise; a shorter press is a click (BuildController.INSPECT_HOLD_MSEC).
 ## Hud feeds it; the placement text wins over the hover. Under it, one line from the shown map
 ## overlay (OverlayLayer.value_at), when there is one.
 
@@ -22,6 +24,8 @@ var _overlay_text: String = ""
 # Mouse position in viewport pixels from the last mouse event (as BuildController does: the OS
 # cursor can be elsewhere, e.g. in MCP playtests).
 var _mouse_screen: Vector2 = Vector2.ZERO
+# When the inspect button went down (Time.get_ticks_msec, so it works while paused); -1 = it is up.
+var _pressed_msec: int = -1
 
 @onready var icon: TextureRect = %Icon
 @onready var title_label: Label = %TitleLabel
@@ -63,9 +67,27 @@ func _input(event: InputEvent) -> void:
 	var mouse: InputEventMouse = event as InputEventMouse
 	if mouse != null:
 		_mouse_screen = mouse.position # Only noted; the event goes on as usual.
+	if event.is_action_pressed(&"inspect"):
+		_pressed_msec = Time.get_ticks_msec()
+	elif event.is_action_released(&"inspect"):
+		_let_go()
+
+
+func _notification(what: int) -> void:
+	# The release goes to another window after switching away, so it would stay up.
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_let_go()
+
+
+func _let_go() -> void:
+	_pressed_msec = -1
+	hide()
 
 
 func _process(_delta: float) -> void:
+	if not BuildController.is_inspect_hold(_pressed_msec):
+		hide()
+		return
 	icon.visible = true # The world text may hide it (ground has no icon).
 	if not _placement.is_empty():
 		_show_placement()

@@ -8,6 +8,7 @@ extends Node2D
 ## puts it down); with one building selected, a drag from open ground fills the area with
 ## copies of it; Sell refunds them. With the Mark tool, a drag marks the
 ## stone and ore in a rectangle for turrets to dig, and a right drag clears marks.
+## Holding the right button instead of clicking it only shows the cursor tooltip (CursorTooltip).
 ## Draws ghosts (with the link each would get), selection outlines and the drag box; the reach
 ## preview (what a turret could hit from here) is drawn by the world. The changes themselves
 ## (and the placement rules) go through PlayerActions.
@@ -29,6 +30,10 @@ signal preview_changed(at: Vector2, kind: int)
 ## A plain click on open ground with no tool (no building there, no drag): main checks for an
 ## enemy under it to open its card.
 signal ground_clicked(at: Vector2)
+
+## The right button held this long (real milliseconds) shows the cursor tooltip; let go sooner,
+## it is a click and cancels.
+const INSPECT_HOLD_MSEC: int = 180
 
 const TOOL_NONE: int = -1
 const TOOL_WALL: int = 100
@@ -97,6 +102,8 @@ var _drag_start: Vector2 = Vector2.ZERO
 # What a fill drag places: a building kind.
 var _fill_kind: int = -1
 var _wall_cooldown: float = 0.0
+# When the right button went down on the world (Time.get_ticks_msec); -1 = it is up.
+var _cancel_pressed_msec: int = -1
 # A Mark drag marks (true, left button) or clears marks (false, right button).
 var _mark_on: bool = true
 # Mouse position in viewport pixels, from the last mouse event.
@@ -112,6 +119,12 @@ var _world_size: int = 0
 # Sleeping dens (main, once a second) and how close a building may come before one wakes.
 var _dens: Array[Vector2] = []
 var _den_wake_radius: float = 0.0
+
+
+## Whether a right button pressed at [param pressed_msec] (Time.get_ticks_msec, -1 = not pressed)
+## has been down long enough to count as a hold (show the tooltip) instead of a click (cancel).
+static func is_inspect_hold(pressed_msec: int) -> bool:
+	return pressed_msec >= 0 and Time.get_ticks_msec() - pressed_msec >= INSPECT_HOLD_MSEC
 
 
 ## Hands down what the controller needs: the run's wallet, the buildings it shows, the
@@ -180,15 +193,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"pipette"):
 		pipette()
 		return
+	# A right click cancels when it is let go, since a hold shows the tooltip; Esc cancels at once.
+	var right_button: bool = event is InputEventMouseButton
+	var was_hold: bool = false
+	var was_click: bool = false
+	if right_button and event.is_action_pressed("cancel"):
+		_cancel_pressed_msec = Time.get_ticks_msec()
+	elif right_button and event.is_action_released("cancel"):
+		was_hold = is_inspect_hold(_cancel_pressed_msec)
+		was_click = _cancel_pressed_msec >= 0 and not was_hold
+		_cancel_pressed_msec = -1
 	if tool == TOOL_MARK and _drag == Drag.NONE and event.is_action_pressed("cancel"):
 		_begin_mark(false) # A right drag clears marks; released in place it drops the tool.
 	elif tool == TOOL_MARK and _drag == Drag.MARK and not _mark_on and event.is_action_released("cancel"):
 		if _mouse_world().distance_to(_drag_start) < MIN_FILL_DRAG:
 			_drag = Drag.NONE
-			select_tool(TOOL_NONE)
+			if not was_hold:
+				select_tool(TOOL_NONE)
 		else:
 			_end_drag(_mouse_world())
-	elif event.is_action_pressed("cancel"):
+	elif was_click or (not right_button and event.is_action_pressed("cancel")):
 		if _drag != Drag.NONE:
 			_drag = Drag.NONE
 			_relocating = false

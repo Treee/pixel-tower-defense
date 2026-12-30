@@ -2,7 +2,7 @@
 
 `game/build_controller.gd` · extends `Node2D`
 
-Turns the player's mouse and tool input into buildings and walls. With a building tool picked, left click places a blueprint (the network then builds it) and a drag fills the dragged area with them. With no tool (right click or Esc drops it) the mouse selects buildings: click one, shift-click or shift-drag to add more, or drag a box; drag a selected building to move the whole selection (or Relocate it: it follows the mouse until a click puts it down); with one building selected, a drag from open ground fills the area with copies of it; Sell refunds them. With the Mark tool, a drag marks the stone and ore in a rectangle for turrets to dig, and a right drag clears marks. Draws ghosts (with the link each would get), selection outlines and the drag box; the reach preview (what a turret could hit from here) is drawn by the world. The changes themselves (and the placement rules) go through PlayerActions.
+Turns the player's mouse and tool input into buildings and walls. With a building tool picked, left click places a blueprint (the network then builds it) and a drag fills the dragged area with them. With no tool (right click or Esc drops it) the mouse selects buildings: click one, shift-click or shift-drag to add more, or drag a box; drag a selected building to move the whole selection (or Relocate it: it follows the mouse until a click puts it down); with one building selected, a drag from open ground fills the area with copies of it; Sell refunds them. With the Mark tool, a drag marks the stone and ore in a rectangle for turrets to dig, and a right drag clears marks. Holding the right button instead of clicking it only shows the cursor tooltip (CursorTooltip). Draws ghosts (with the link each would get), selection outlines and the drag box; the reach preview (what a turret could hit from here) is drawn by the world. The changes themselves (and the placement rules) go through PlayerActions.
 
 ## Signals
 
@@ -26,6 +26,7 @@ Turns the player's mouse and tool input into buildings and walls. With a buildin
 
 ## Constants
 
+- `INSPECT_HOLD_MSEC: int = 180`: The right button held this long (real milliseconds) shows the cursor tooltip; let go sooner, it is a click and cancels.
 - `TOOL_ORDER: Array[int]`: Every tool, in key and tool-bar order: keys 1–9 and 0 (the refinery) pick the first ten, the rest start on the quickbar's second row (QuickbarLayout).
 - `TOOL_ACTIONS: Array[StringName]`: The number-key actions 1-9, 0: each picks the tool in that slot of the quickbar's active row (slot_tools; by default TOOL_ORDER).
 - `LINK_NOW_COLOR: Color = Color(0.55, 1.0, 0.6, 0.85)`: Ghost link lines: to a built relay (speeds up building at once), to a blueprint transmitter (once that is built), and to the buildings only a ghost transmitter would speed up.
@@ -42,6 +43,7 @@ Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SE
 ## Methods
 
 - `static key_of(index: int) -> int`: The number key of the tool at *index* in TOOL_ORDER (the tenth is 0).
+- `static is_inspect_hold(pressed_msec: int) -> bool`: Whether a right button pressed at *pressed_msec* (Time.get_ticks_msec, -1 = not pressed) has been down long enough to count as a hold (show the tooltip) instead of a click (cancel).
 - `setup(run_state: RunState, buildings: Buildings, actions: PlayerActions, world_size: int) -> void`: Hands down what the controller needs: the run's wallet, the buildings it shows, the actions it changes them through and the world size.
 - `set_dens(positions: Array[Vector2], wake_radius: float) -> void`: The sleeping dens and their wake radius (main, once a second from DenDirector): ghosts near one show its wake circle.
 - `set_slot_tools(tools: Array[int]) -> void`: The quickbar's active row (Quickbar.layout_changed): the tool each number key picks, by slot; TOOL_NONE for an empty slot.
@@ -72,8 +74,8 @@ Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SE
 
 ## Used by
 
-[Hud](Hud.md), [Main](Main.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [UiContent](UiContent.md), [UiIcons](UiIcons.md), [unit_scale](unit_scale.md)
+[CursorTooltip](CursorTooltip.md), [Hud](Hud.md), [Main](Main.md), [Quickbar](Quickbar.md), [QuickbarLayout](QuickbarLayout.md), [UiContent](UiContent.md), [UiIcons](UiIcons.md), [unit_scale](unit_scale.md)
 
 ## Tested by
 
-[test_floating_hud](test_floating_hud.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_mark_tool](test_mark_tool.md), [test_overlays](test_overlays.md), [test_phase5](test_phase5.md), [test_ui_foundation](test_ui_foundation.md), [test_upgrades](test_upgrades.md)
+[test_floating_hud](test_floating_hud.md), [test_inspect_hold](test_inspect_hold.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_mark_tool](test_mark_tool.md), [test_overlays](test_overlays.md), [test_phase5](test_phase5.md), [test_ui_foundation](test_ui_foundation.md), [test_upgrades](test_upgrades.md)
