@@ -24,6 +24,7 @@ The world probe's result (ground and enemies under the cursor) and the words sho
 - `test_damage_taken_lists_only_what_differs() -> void`
 - `test_den_text_by_state() -> void`
 - `test_dens_are_found_by_position_and_know_their_horde() -> void`
+- `test_black_ground_names_only_what_was_seen() -> void`
 
 ## Private methods
 

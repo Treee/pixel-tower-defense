@@ -251,3 +251,13 @@ func test_dens_are_found_by_position_and_know_their_horde() -> void:
 	assert_eq(dens.den_at(Vector2(130, 100)), -1, "well off it")
 	assert_gt(dens.expected_horde(0), 0, "a sleeping den shows the horde it would pour out")
 	assert_ne(dens.kinds_in(0), "")
+
+
+func test_black_ground_names_only_what_was_seen() -> void:
+	var never: ProbeResult = ProbeResult.decode(_probe_bytes(PixelMaterial.WATER, 0, -1, 0.0, 0), Vector2.ZERO)
+	assert_eq(WorldText.ground(never, true), WorldText.undiscovered())
+	assert_eq(WorldText.ground(null, true), WorldText.undiscovered())
+	var before: ProbeResult = ProbeResult.decode(
+		_probe_bytes(PixelMaterial.STONE, ProbeResult.VIS_REMEMBERED, -1, 0.0, 0), Vector2.ZERO)
+	assert_eq(WorldText.ground(before, true)["status"], "Out of sight: as last seen")
+	assert_eq(WorldText.ground(before)["title"], "Unexplored", "unchanged on the known map")

@@ -13,6 +13,7 @@
 //   bit 3 MASK_VENT: the pixel itself is an open vent (no walls on it).
 //   bit 4 MASK_VENT_MIDDLE: the pixel is an open vent's middle, where an extractor stands (#45).
 //   bit 5 MASK_VENT_EXPLOSIVE: with bit 4, the vent leaks explosive gas (else poison).
+//   bit 6 MASK_EXPLORED: the pixel was seen at some point (the fog's memory; #50).
 // Later bits go here (keep WorldMasks in step).
 #include "common.glslinc"
 #include "deco.glslinc"
@@ -23,6 +24,7 @@
 #define MASK_VENT 8u
 #define MASK_VENT_MIDDLE 16u
 #define MASK_VENT_EXPLOSIVE 32u
+#define MASK_EXPLORED 64u
 // Half a building's body (BuildingLayout.BODY 5).
 #define BODY_HALF 2
 
@@ -32,6 +34,8 @@ layout(set = 0, binding = 1, std430) restrict writeonly buffer Masks {
 	uint masks[];
 };
 layout(set = 0, binding = 2, r8ui) uniform restrict readonly uimage2D deco;
+// Remembered terrain colors (world_render.glsl): alpha 1 = seen at some point.
+layout(set = 0, binding = 3, rgba8) uniform restrict readonly image2D memory;
 
 layout(push_constant, std430) uniform Params {
 	ivec2 world_size;
@@ -87,7 +91,9 @@ void main() {
 	}
 	uint packed = 0u;
 	for (int k = 0; k < 4; k++) {
-		packed |= mask_at(ivec2(cell.x * 4 + k, cell.y)) << (8 * k);
+		ivec2 g = ivec2(cell.x * 4 + k, cell.y);
+		uint explored = imageLoad(memory, g).a > 0.0 ? MASK_EXPLORED : 0u;
+		packed |= (mask_at(g) | explored) << (8 * k);
 	}
 	masks[cell.y * words_per_row + cell.x] = packed;
 }

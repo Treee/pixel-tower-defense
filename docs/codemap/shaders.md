@@ -127,7 +127,7 @@ Every binding name and the shaders that bind it (shader, binding number, access)
 | `map_a` | image2D | light_map 2 |
 | `map_b` | image2D | light_map 3 |
 | `Masks` | buffer | masks 1 writeonly |
-| `memory` | image2D | canopy 5 readonly, world_render 5 |
+| `memory` | image2D | agents 22 readonly, canopy 5 readonly, masks 3 readonly, probe 10 readonly, world_render 5 |
 | `occupancy` | uimage2D | agents 10 readonly, flow_cost 3 readonly, horde 5 readonly, occupancy 10 writeonly, pockets 2 readonly |
 | `Paints` | buffer | paint 1 readonly |
 | `Probe` | buffer | probe 3 |
@@ -155,7 +155,7 @@ Moves every enemy agent along the flow field, applies turret and terrain damage,
 - workgroup 256
 - includes `common.glslinc`, `cocoon.glslinc`, `turret_common.glslinc`, `element_effects.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
-- bindings: 0 `world` uimage2D (r32ui); 1 `dist` image2D (r32f readonly); 2 `color_out` image2D (rgba8 writeonly); 3 `Agents` buffer; 4 `Damage` buffer; 5 `BinCounts` buffer; 6 `BinItems` buffer (writeonly); 7 `height` image2D (rg32f readonly); 8 `Stats` buffer; 9 `vis` uimage2D (r32ui readonly); 10 `occupancy` uimage2D (r32ui readonly); 11 `XpGain` buffer; 12 `BuildingDamage` buffer; 13 `Blasts` buffer (readonly); 14 `Debris` buffer; 15 `Variants` buffer (readonly); 16 `Turrets` buffer (readonly); 17 `BuildingStatus` buffer; 18 `sap_dist` image2D (r32f readonly); 19 `fly_dist` image2D (r32f readonly); 20 `route1_dist` image2D (r32f readonly); 21 `route2_dist` image2D (r32f readonly); 23 `AgentStatus` buffer
+- bindings: 0 `world` uimage2D (r32ui); 1 `dist` image2D (r32f readonly); 2 `color_out` image2D (rgba8 writeonly); 3 `Agents` buffer; 4 `Damage` buffer; 5 `BinCounts` buffer; 6 `BinItems` buffer (writeonly); 7 `height` image2D (rg32f readonly); 8 `Stats` buffer; 9 `vis` uimage2D (r32ui readonly); 10 `occupancy` uimage2D (r32ui readonly); 11 `XpGain` buffer; 12 `BuildingDamage` buffer; 13 `Blasts` buffer (readonly); 14 `Debris` buffer; 15 `Variants` buffer (readonly); 16 `Turrets` buffer (readonly); 17 `BuildingStatus` buffer; 18 `sap_dist` image2D (r32f readonly); 19 `fly_dist` image2D (r32f readonly); 20 `route1_dist` image2D (r32f readonly); 21 `route2_dist` image2D (r32f readonly); 22 `memory` image2D (rgba8 readonly); 23 `AgentStatus` buffer
 - push constants (128 bytes): `ivec2 world_size`, `ivec2 flow_size`, `uint cell_px`, `uint active_count`, `uint frame`, `float dt`, `uint bins`, `uint bin_px`, `uint bin_cap`, `uint buildings_block`, `float nest_angle`, `float speed_scale`, `uint auto_respawn`, `float core_radius`, `uint frozen`, `uint spawn_mode`, `float spawn_at_x`, `float spawn_at_y`, `uint seed`, `float cocoon_size`, `uint site_nests`, `float tunnel_width`, `uint nest_place`, `float salvage_scale`, `float ore_drop_scale`, `uint structure_slots_routes`, `vec4 sites`
 
 ### biome.glslinc
@@ -334,12 +334,12 @@ Marks stone and ore in a rectangle for digging (turrets only dig marked cells), 
 
 ### masks.glsl
 
-World masks for the CPU's game logic (2026-12-16): one byte per world pixel, four packed into each uint of the masks buffer, read back about once a second (GpuWorld.masks_read, CPU side WorldMasks). Each bit answers one question for the pixel, already spread over a building's body, so the CPU checks a spot with one byte instead of many pixels: bit 0 MASK_BODY_ON_ROCK: a building centered here would stand on rock (stone, ore, walls, bedrock, the core, tree trunks), lava or off the map. bit 1 MASK_SOLID: the pixel itself is solid (rock, walls, the core): noise is damped here (NoiseMap.update_openness). bit 2 MASK_BODY_ON_VENT: a building centered here would cover part of a vent (nothing is built on vents but an extractor; user, 2026-12-28). bit 3 MASK_VENT: the pixel itself is an open vent (no walls on it). bit 4 MASK_VENT_MIDDLE: the pixel is an open vent's middle, where an extractor stands (#45). bit 5 MASK_VENT_EXPLOSIVE: with bit 4, the vent leaks explosive gas (else poison). Later bits go here (keep WorldMasks in step).
+World masks for the CPU's game logic (2026-12-16): one byte per world pixel, four packed into each uint of the masks buffer, read back about once a second (GpuWorld.masks_read, CPU side WorldMasks). Each bit answers one question for the pixel, already spread over a building's body, so the CPU checks a spot with one byte instead of many pixels: bit 0 MASK_BODY_ON_ROCK: a building centered here would stand on rock (stone, ore, walls, bedrock, the core, tree trunks), lava or off the map. bit 1 MASK_SOLID: the pixel itself is solid (rock, walls, the core): noise is damped here (NoiseMap.update_openness). bit 2 MASK_BODY_ON_VENT: a building centered here would cover part of a vent (nothing is built on vents but an extractor; user, 2026-12-28). bit 3 MASK_VENT: the pixel itself is an open vent (no walls on it). bit 4 MASK_VENT_MIDDLE: the pixel is an open vent's middle, where an extractor stands (#45). bit 5 MASK_VENT_EXPLOSIVE: with bit 4, the vent leaks explosive gas (else poison). bit 6 MASK_EXPLORED: the pixel was seen at some point (the fog's memory; #50). Later bits go here (keep WorldMasks in step).
 
 - workgroup 8×8
 - includes `common.glslinc`, `deco.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
-- bindings: 0 `world` uimage2D (r32ui readonly); 1 `Masks` buffer (writeonly); 2 `deco` uimage2D (r8ui readonly)
+- bindings: 0 `world` uimage2D (r32ui readonly); 1 `Masks` buffer (writeonly); 2 `deco` uimage2D (r8ui readonly); 3 `memory` image2D (rgba8 readonly)
 - push constants (16 bytes): `ivec2 world_size`, `int pad0`, `int pad1`
 
 ### occupancy.glsl
@@ -384,7 +384,7 @@ The world probe (GpuWorld.probe_at / probe_follow): what is under the cursor, fo
 - workgroup 256
 - includes `common.glslinc`, `turret_common.glslinc`
 - loaded by [GpuWorld](scripts/GpuWorld.md)
-- bindings: 0 `Agents` buffer (readonly); 1 `world` uimage2D (r32ui readonly); 2 `vis` uimage2D (r32ui readonly); 3 `Probe` buffer; 4 `Variants` buffer (readonly); 5 `AgentStatus` buffer (readonly); 6 `HordeCells` buffer (readonly); 7 `HordeStatus` buffer (readonly); 8 `Turrets` buffer (readonly); 9 `height` image2D (rg32f readonly)
+- bindings: 0 `Agents` buffer (readonly); 1 `world` uimage2D (r32ui readonly); 2 `vis` uimage2D (r32ui readonly); 3 `Probe` buffer; 4 `Variants` buffer (readonly); 5 `AgentStatus` buffer (readonly); 6 `HordeCells` buffer (readonly); 7 `HordeStatus` buffer (readonly); 8 `Turrets` buffer (readonly); 9 `height` image2D (rg32f readonly); 10 `memory` image2D (rgba8 readonly)
 - push constants (64 bytes): `ivec2 size`, `vec2 at`, `float reach`, `uint agent_count`, `uint structures`, `uint stage`, `int follow`, `uint horde`, `uint turret_count`, `float range_scale[5]`
 
 ### rock.glslinc
@@ -493,3 +493,4 @@ Pixel horde prototype: every pixel holds a stack of 0..max_stack enemies of one 
 ## Canvas and spatial shaders (.gdshader)
 
 - `game/fx/post_fx.gdshader`: `game/main.tscn`
+- `game/overlays/known_ground.gdshader`: [MapOverlays](scripts/MapOverlays.md)

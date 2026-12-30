@@ -399,7 +399,8 @@ func _update_probe() -> void:
 	var overlay: OverlayLayer = map_overlays.active_layer()
 	if over_world:
 		gpu_world.probe_at = get_viewport().get_canvas_transform().affine_inverse() * _mouse_screen
-		hud.show_overlay_value(overlay.value_at(gpu_world.probe_at) if overlay != null else "")
+		var says: bool = overlay != null and not player_actions.is_hidden(gpu_world.probe_at)
+		hud.show_overlay_value(overlay.value_at(gpu_world.probe_at) if says else "")
 	else:
 		hud.show_world_hover({}, null)
 		hud.show_overlay_value("")
@@ -416,7 +417,11 @@ func _on_probe_read(result: ProbeResult) -> void:
 		return
 	var den: int = den_director.den_at(result.at)
 	var nest: int = nest_director.nest_at(result.at, 2.0)
-	if nest >= 0 and result.is_explored():
+	var black: bool = gpu_world.hide_unexplored
+	if black and not result.is_discovered(): # Only what is in sight beside it can still be hovered.
+		den = -1
+		nest = -1
+	if nest >= 0 and (black or result.is_explored()):
 		hud.show_world_hover(WorldText.nest(nest_director.activity_of(nest), nest_director.rate_of(nest)),
 			UiIcons.symbol(&"nest", 2))
 	elif result.hovered != null:
@@ -427,13 +432,13 @@ func _on_probe_read(result: ProbeResult) -> void:
 		var kind_variant: EnemyVariant = gpu_world.horde_kind_variant(result.stack.kind)
 		hud.show_world_hover(WorldText.stack(kind_variant, gpu_world.horde_kind_hp_scale(result.stack.kind),
 			result.stack.count, result.stack.wound, result.stack.statuses), _enemy_icon(kind_variant))
-	elif den >= 0 and (result.is_explored() or den_director.state_of(den) != DenDirector.State.EMPTY):
+	elif den >= 0 and (black or result.is_explored() or den_director.state_of(den) != DenDirector.State.EMPTY):
 		var state: DenDirector.State = den_director.state_of(den)
 		var left: int = den_director.expected_horde(den) if state == DenDirector.State.ASLEEP else den_director.left_in(den)
 		hud.show_world_hover(WorldText.den(state, left, den_director.kinds_in(den), den_director.restless_of(den),
 			den_director.stir_at), UiIcons.symbol(&"den", 2))
 	else:
-		hud.show_world_hover(WorldText.ground(result), null)
+		hud.show_world_hover(WorldText.ground(result, black), null)
 
 
 # A click on open ground: on an enemy, open its card and follow it.
@@ -555,6 +560,16 @@ func _debug_settings() -> Dictionary[StringName, Variant]:
 	}
 
 
+## Whether ground never seen is black ([param on]) or shown dim. Black, the UI says nothing about
+## it either (#50): placement, hover texts, overlays, wake circles and alert positions.
+func set_undiscovered_black(on: bool) -> void:
+	gpu_world.hide_unexplored = on
+	player_actions.undiscovered_black = on
+	var memory: Texture2D = gpu_world.memory_texture if on else null
+	map_overlays.hide_undiscovered(memory, gpu_world.world_size)
+	hud.hide_undiscovered(memory)
+
+
 func _on_debug_setting(setting: StringName, value: Variant) -> void:
 	match setting:
 		&"lighting":
@@ -570,7 +585,7 @@ func _on_debug_setting(setting: StringName, value: Variant) -> void:
 		&"fog_of_war":
 			gpu_world.fog_of_war = value
 		&"hide_unexplored":
-			gpu_world.hide_unexplored = value
+			set_undiscovered_black(value)
 		&"contours":
 			gpu_world.show_contours = value
 		&"flow_view":
@@ -879,7 +894,9 @@ func _tell_dens(_data: PackedByteArray) -> void:
 	var dens: Array[Vector2] = den_director.sleeping_dens()
 	bot_player.set_dens(dens, den_director.wake_radius)
 	bot_player.set_standing_dens(den_director.standing_dens())
-	build_controller.set_dens(dens, den_director.wake_radius)
+	# The player's wake circles and warnings only show dens on ground they may know about.
+	build_controller.set_dens(dens.filter(func(at: Vector2) -> bool: return not player_actions.is_hidden(at)),
+		den_director.wake_radius)
 
 
 func _on_drops_seen(seen: Dictionary[Vector2, float]) -> void:
@@ -993,6 +1010,7 @@ func _setup_overlays() -> void:
 	if kept != null and (dev_tools() or not kept.dev):
 		map_overlays.set_chosen(kept.id)
 	_show_tool_overlay(build_controller.tool)
+	set_undiscovered_black(gpu_world.hide_unexplored)
 
 
 func _on_overlay_picked(id: StringName) -> void:
@@ -1072,11 +1090,17 @@ func _on_stream_site_chosen(angle: float, nest: int) -> void:
 	gpu_world.set_spawn_sites(PackedFloat32Array([angle]), PackedInt32Array([nest]))
 
 
+# Where an alert about [param at] may point: nowhere (null) on hidden ground, so the alert tells
+# only the direction.
+func _alert_spot(at: Vector2) -> Variant:
+	return null if player_actions.is_hidden(at) else at
+
+
 func _on_den_stirring(_index: int, at: Vector2) -> void:
 	var direction: String = WavePlan.direction_name((at - nest_director.center).angle())
 	hud.show_alert("A den to the %s is stirring: the noise will wake it." % direction)
 	hud.raise_alert(&"den", &"den", BuildingInfo.Severity.WARNING, "Den stirring",
-		"To the %s: noise is waking it" % direction, at, den_alert_seconds, true)
+		"To the %s: noise is waking it" % direction, _alert_spot(at), den_alert_seconds, true)
 
 
 func _on_surge_started(count: int) -> void:
@@ -1105,7 +1129,7 @@ func _on_den_boss_released(index: int, boss: EnemyVariant, hp_scale: float) -> v
 	var direction: String = WavePlan.direction_name((at - nest_director.center).angle())
 	hud.raise_alert(&"den_boss", &"den", BuildingInfo.Severity.DANGER, "Den boss",
 		"To the %s: %s, %d HP, carries %d essence" % [direction, boss.display_name(), roundi(boss.max_hp(hp_scale)),
-		boss.essence], at, den_alert_seconds, true)
+		boss.essence], _alert_spot(at), den_alert_seconds, true)
 	print("Den boss out at %s (%s): %s, %d HP, %d essence" % [at, direction, boss.display_name(),
 		roundi(boss.max_hp(hp_scale)), boss.essence])
 
@@ -1135,7 +1159,7 @@ func _on_den_woke(_index: int, at: Vector2, horde: int) -> void:
 	var direction: String = WavePlan.direction_name((at - nest_director.center).angle())
 	hud.show_alert("A den woke to the %s: %d enemies pouring out!" % [direction, horde])
 	hud.raise_alert(&"den", &"den", BuildingInfo.Severity.DANGER, "Den woke",
-		"To the %s: %d enemies" % [direction, horde], at, den_alert_seconds, true)
+		"To the %s: %d enemies" % [direction, horde], _alert_spot(at), den_alert_seconds, true)
 	print("Den woke at %s (%s), horde %d" % [at, direction, horde])
 
 

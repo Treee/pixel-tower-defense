@@ -29,6 +29,8 @@ var _buildings: Buildings
 var _world_size: int = 0
 var _visibility: PackedByteArray = PackedByteArray()
 var _masks: WorldMasks = null
+## Undiscovered ground is black (Main.set_undiscovered_black): refusals say nothing about it.
+var undiscovered_black: bool = false
 
 
 ## Hands down what the actions change: the run's wallet, the buildings and the world size.
@@ -78,6 +80,8 @@ func can_move(slots: Array[int], offset: Vector2) -> bool:
 ## Why a building (of [param kind]) can't go at [param at] ("" when it can), ignoring the buildings in
 ## [param ignore] (the ones being moved). Agrees with can_place and can_move.
 func refusal(at: Vector2, ignore: Array[int] = [], kind: int = -1) -> String:
+	if is_hidden(at): # Before anything else, so no other reason tells what is there.
+		return "Undiscovered ground"
 	var layout: BuildingLayout = _buildings.layout
 	if ignore.is_empty() and layout.is_full():
 		return "Building limit reached (%d)" % layout.max_slots
@@ -131,6 +135,14 @@ func is_visible(at: Vector2) -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= _world_size or cell.y >= _world_size:
 		return false
 	return (_visibility[(cell.y * _world_size + cell.x) * 4] & 1) != 0
+
+
+## True when [param at] was never in sight and undiscovered ground is black: the UI may say
+## nothing about it (#50). The masks are up to a second old, so it can lag that much behind.
+func is_hidden(at: Vector2) -> bool:
+	if not undiscovered_black or is_visible(at):
+		return false
+	return _masks == null or not _masks.is_ready() or not _masks.has(at, WorldMasks.EXPLORED)
 
 
 ## Rubble selling [param slot] would give back now.

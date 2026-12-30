@@ -25,4 +25,4 @@ One vent at an exact place on a map (TerrainSettings.vents; DESIGN.md "Gas vents
 
 ## Tested by
 
-[test_extractor_scenarios](test_extractor_scenarios.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_surface_layout](test_surface_layout.md)
+[test_extractor_scenarios](test_extractor_scenarios.md), [test_pocket_scenarios](test_pocket_scenarios.md), [test_surface_layout](test_surface_layout.md), [test_undiscovered_scenarios](test_undiscovered_scenarios.md)

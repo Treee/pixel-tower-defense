@@ -10,7 +10,8 @@ The words for things in the world that aren't the player's buildings: the ground
 
 ## Methods
 
-- `static ground(result: ProbeResult) -> Dictionary`: The ground at the probe's point (null result: nothing known yet).
+- `static undiscovered() -> Dictionary`: Ground the player has never seen, while such ground is black: says nothing about it.
+- `static ground(result: ProbeResult, black: bool = false) -> Dictionary`: The ground at the probe's point (null result: nothing known yet). *black*: undiscovered ground is black, so only that stays unnamed and ground seen before is told as last seen.
 - `static enemy(variant: EnemyVariant, hp_scale: float, hp: float, alive: bool = true, statuses: int = 0) -> Dictionary`: A hovered or followed enemy: *variant* at *hp_scale* with *hp* left and *statuses* (StatusCatalog bits) on it, named in the status line. Null variant (a slot reused since): only its HP.
 - `static stack(variant: EnemyVariant, hp_scale: float, count: int, wound: float, statuses: int = 0) -> Dictionary`: A hovered pixel horde stack: *count* enemies of *variant* (at *hp_scale*) on one pixel, the top one *wound* hurt (a share of its HP), its ground carrying *statuses* (StatusCatalog bits). Null variant: only the count.
 - `static damage_taken(resist: Vector4) -> String`: "Resists railguns ×0.5 · weak to mortars ×1.5", or "" when every type hits normally.
@@ -31,4 +32,4 @@ The words for things in the world that aren't the player's buildings: the ground
 
 ## Tested by
 
-[test_noise](test_noise.md), [test_world_probe](test_world_probe.md)
+[test_noise](test_noise.md), [test_undiscovered_scenarios](test_undiscovered_scenarios.md), [test_world_probe](test_world_probe.md)

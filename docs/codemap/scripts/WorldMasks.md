@@ -18,6 +18,7 @@ The world's masks on the CPU (user, 2026-12-16): one byte per world pixel, each 
 - `VENT: int = 8`: The pixel itself is a vent (no walls on it). Mirrors MASK_VENT.
 - `VENT_MIDDLE: int = 16`: The pixel is an open vent's middle, where an extractor stands. Mirrors MASK_VENT_MIDDLE.
 - `VENT_EXPLOSIVE: int = 32`: With VENT_MIDDLE: the vent leaks explosive gas (else poison). Mirrors MASK_VENT_EXPLOSIVE.
+- `EXPLORED: int = 64`: The pixel was in sight at some point. Mirrors MASK_EXPLORED.
 - `BLOCKS_BUILDING: int = BODY_ON_ROCK | BODY_ON_VENT`: Any reason in the ground why a building can't be centered here.
 
 ## Methods

@@ -16,6 +16,7 @@ Every action that changes something emits `acted`, a readable log of the run.
 
 - `@export wall_cost: int = 1`: Rubble one wall pixel costs.
 - `@export_range(0.0, 1.0) sell_refund: float = 1.0`: Share of a building's placement cost given back when it is sold.
+- `undiscovered_black: bool = false`: Undiscovered ground is black (Main.set_undiscovered_black): refusals say nothing about it.
 
 ## Constants
 
@@ -34,6 +35,7 @@ Every action that changes something emits `acted`, a readable log of the run.
 - `vent_gas(at: Vector2) -> int`: The gas (VentSpot.Gas) of the vent whose middle is at *at*, or VentSpot.NONE.
 - `snap(at: Vector2, kind: int) -> Vector2`: Where a *kind* aimed at *at* would go: an extractor snaps onto a vent in sight within VENT_SNAP px, everything else stays put.
 - `is_visible(at: Vector2) -> bool`: True when the ground at *at* is in sight (always true without fog data).
+- `is_hidden(at: Vector2) -> bool`: True when *at* was never in sight and undiscovered ground is black: the UI may say nothing about it (#50). The masks are up to a second old, so it can lag that much behind.
 - `refund_of(slot: int) -> int`: Rubble selling *slot* would give back now.
 - `build(at: Vector2, kind: int) -> int`: Buys a *kind* blueprint at *at* (snapped to its cell's center) if the kind is unlocked, the spot allows it and the rubble is there. Returns its slot, or BuildingLayout.NO_BUILDING.
 - `sell(slots: Array[int]) -> int`: Sells the buildings in *slots*; returns the rubble given back.

@@ -3,6 +3,12 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-29 (Black undiscovered ground gives nothing away: #50)
+- The fog's memory (which ground was ever seen) now reaches the CPU: mask bit `WorldMasks.EXPLORED` and probe bit `ProbeResult.VIS_REMEMBERED`. `PlayerActions.is_hidden(at)` answers for the UI; `Main.set_undiscovered_black` switches all of it.
+- Overlays are cut on the GPU by `known_ground.gdshader`, which samples `GpuWorld.memory_texture` (live, no readback). The minimap draws its field and its marks on two nodes of their own.
+- Spots that described never-seen ground: placement tooltip, hover text, overlay value, overlay field and marks, minimap field, range preview edge (it follows the heights), wake circles and the wake warning, den alerts' arrows and Locate, the den twinkle in `agents.glsl`.
+- Marking rock on black ground still works and shows nothing.
+
 ## 2026-12-29 (Shared overlay colors: #71)
 - `OverlayPalette`: Good to bad (Noise, Enemy routes, Fighting heat, the bot's heat) and Amount (Firepower, Build speed), presets Standard and Colorblind in Settings. `MapOverlays.set_palette` hands it to every layer; map, minimap and legend follow at once. Replaces the Noise colors from #40.
 - Build speed shows planned as outline and stripes, dark as a black fill with pale stripes.

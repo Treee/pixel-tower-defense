@@ -13,11 +13,15 @@ signal active_changed(id: StringName, chosen: StringName)
 ## again, so this fires only when it is swapped (for the minimap).
 signal field_changed(texture: Texture2D, cell: float, tint: Color)
 
+const KNOWN_GROUND: Shader = preload("res://game/overlays/known_ground.gdshader")
+
 var _layers: Array[OverlayLayer] = []
 var _chosen: StringName = &""
 var _tool_layer: StringName = &""
 var _active: OverlayLayer
 var _next_refresh_msec: int = 0
+# Share of the map one world pixel is, while undiscovered ground is hidden.
+var _map_per_px: float = 0.0
 
 @onready var field_sprite: Sprite2D = $Field
 
@@ -28,6 +32,33 @@ func _ready() -> void:
 
 func add_layer(overlay: OverlayLayer) -> void:
 	_layers.append(overlay)
+
+
+## A material that shows a CanvasItem only over ground seen at some point: [param memory] is
+## GpuWorld.memory_texture, [param map_per_unit] the share of the map one unit of the item's own
+## coordinates covers.
+static func known_ground_material(memory: Texture2D, map_per_unit: Vector2) -> ShaderMaterial:
+	var made: ShaderMaterial = ShaderMaterial.new()
+	made.shader = KNOWN_GROUND
+	made.set_shader_parameter(&"memory", memory)
+	made.set_shader_parameter(&"map_per_unit", map_per_unit)
+	return made
+
+
+## Hides fields and marks on ground never seen (undiscovered ground is black), by [param memory]
+## (GpuWorld.memory_texture) of a [param world_size] map; null shows them everywhere.
+func hide_undiscovered(memory: Texture2D, world_size: int) -> void:
+	_map_per_px = 1.0 / maxf(world_size, 1.0)
+	material = known_ground_material(memory, Vector2.ONE * _map_per_px) if memory != null else null
+	field_sprite.material = known_ground_material(memory, Vector2.ONE * _map_per_px) if memory != null else null
+	_fit_field_material()
+
+
+# The field sprite's own coordinates are field pixels, each a cell wide.
+func _fit_field_material() -> void:
+	var made: ShaderMaterial = field_sprite.material as ShaderMaterial
+	if made != null:
+		made.set_shader_parameter(&"map_per_unit", field_sprite.scale * _map_per_px)
 
 
 ## Gives every layer the colors of [param palette] and redraws the shown one; active_changed fires
@@ -87,6 +118,7 @@ func _apply() -> void:
 		_active.shown(true)
 		field_sprite.scale = Vector2.ONE * maxf(_active.cell, 1.0)
 		field_sprite.modulate = _active.tint
+		_fit_field_material()
 	_next_refresh_msec = 0
 	queue_redraw()
 	field_changed.emit(null, 1.0, Color.WHITE)

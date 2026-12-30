@@ -63,7 +63,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `@export core_color: Color = Color(0.3, 0.9, 1.0)`: The core's color (the player picks it in Settings: Preferences.core_color); its night glow is a paler shade of it.
 - `@export line_of_sight: bool = true`: Guns and railguns can't shoot through hills. Off = they see through them (for perf tests).
 - `@export fog_of_war: bool = true`: Off = the whole map is visible.
-- `@export hide_unexplored: bool = false`: On = ground never seen is black until explored. Off (default) = the map is known: ground out of sight shows dim (as last seen, or as it is if never seen) and only sight shows enemies.
+- `@export hide_unexplored: bool = false`: On = ground never seen is black until explored. Off (default) = the map is known: ground out of sight shows dim (as last seen, or as it is if never seen) and only sight shows enemies. In the game, change it through Main.set_undiscovered_black, so the UI keeps quiet about it too.
 - `@export core_sight: float = 40.0`: How far the core sees, in world pixels.
 - `@export core_eye: float = 3.0`: Height of the core's eye above the ground, in levels (turrets use EYE_HEIGHT, 1 level).
 - `@export_range(1, 120) fog_rounds: int = 30`: Sim ticks per full visibility update: each tick handles 1/fog_rounds of the viewers, and the finished picture is swapped in after the last turn. Enemies are checked against the picture every tick, so a slow update only delays changes to it (a new turret, a crater). Measured with 8,000 turrets: 6 ticks ~1.5 ms per tick, 12 ~0.7 ms, 30 ~0.3 ms.
@@ -107,6 +107,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `@export canopy_cursor_radius: float = 14.0`: How far round the cursor crowns clear, in world px (0 = they don't).
 - `@export_range(0.0, 1.0) cloud_shadows: float = 0.3`: How much sunlight drifting cloud shadows take away (0 = none). Needs lighting.
 - `texture: Texture2DRD = Texture2DRD.new()`: Displays the world colors; assign to a Sprite2D or TextureRect.
+- `memory_texture: Texture2DRD = Texture2DRD.new()`: The terrain as last seen: alpha 1 where the ground was ever in sight, 0 where it never was.
 - `agent_count: int = 10000`
 - `turret_count: int = 0`
 - `show_flow: bool = false`
@@ -366,4 +367,4 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 
 ## Tested by
 
-[bench_bot_scenarios](bench_bot_scenarios.md), [bench_overlay_scenarios](bench_overlay_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_building_damage](test_building_damage.md), [test_cave_layout](test_cave_layout.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md), [test_power_scenarios](test_power_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_turret_upload](test_turret_upload.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [bench_overlay_scenarios](bench_overlay_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_boss_scenarios](test_boss_scenarios.md), [test_building_damage](test_building_damage.md), [test_cave_layout](test_cave_layout.md), [test_dens](test_dens.md), [test_horde_scenarios](test_horde_scenarios.md), [test_overlays](test_overlays.md), [test_power_scenarios](test_power_scenarios.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_turret_upload](test_turret_upload.md), [test_undiscovered_scenarios](test_undiscovered_scenarios.md), [test_waves](test_waves.md), [test_world_probe](test_world_probe.md)
