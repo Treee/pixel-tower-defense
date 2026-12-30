@@ -3,6 +3,13 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-30 (One front on the map edge: #80)
+- Surface runs have no nests: enemies enter at one spot on the map's edge (`FrontDirector`), about 600 px out. First enemies on the map after 6 s, at an undefended core after 31 to 40 s (3 maps; with nests 14 to 19 s).
+- A new map relaxes the ground flow field at once (2 passes per cell of its width), so the front is known while the game is still paused.
+- The bot, 80 s without nests: 13 turrets, 9 on the front's side, 120 kills, no core damage.
+- Found: while few enemies are alive some single spawns never arrive, about 25-30 at the start of a run (#95).
+- GUT 506/506, scenarios 161/161 (the surface file rerun after the last changes, the rest before them).
+
 ## 2026-12-30 (Stronger start and progress reset: #79, #92)
 - After the user played: the flow starts at 2.8 enemies/s (was 0.5), about what level 7 had. Not measured with the bot: the pace bench is out of use until its redo (#93).
 - Settings has "Reset progress...": a dialog with Cancel as its default button, then zero kills, worth and tech levels and a new run. Checked in the game with a throwaway save.

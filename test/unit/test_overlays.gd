@@ -341,6 +341,7 @@ func test_route_picture_is_brighter_where_routes_meet() -> void:
 func test_routes_tooltip_names_nests_and_dens() -> void:
 	assert_eq(RoutesLayer.route_text(Vector2i(1, 0)), "Enemy route from 1 nest")
 	assert_eq(RoutesLayer.route_text(Vector2i(2, 1)), "Enemy route from 2 nests and 1 den")
+	assert_eq(RoutesLayer.route_text(Vector2i(1, 1), true), "Enemy route from 1 front and 1 den")
 
 
 func test_fighting_heat_shows_cool_to_hot_and_hides_the_faintest() -> void:

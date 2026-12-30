@@ -22,7 +22,7 @@ Enemy routes (DESIGN.md "Overlays"): the way ground enemies walk from each nest 
 - `shown(on: bool) -> void`
 - `field() -> Image`: Asks for the flow field; the picture follows in built_field() some frames after it arrives.
 - `value_at(at: Vector2) -> String`
-- `static route_text(sources: Vector2i) -> String`: The tooltip line for a cell on the routes of *sources*.x nests and .y dens.
+- `static route_text(sources: Vector2i, fronts: bool = false) -> String`: The tooltip line for a cell on the routes of *sources*.x nests (or fronts, with *fronts*) and .y dens.
 - `draw_marks(canvas: CanvasItem) -> void`
 - `static chevron_lines(paths: Array[PackedInt32Array], size: int, c: float) -> PackedVector2Array`: The chevrons along *paths* (cells of *c* world px on a *size*² grid) as line segments, two per chevron, pointing the way the route goes.
 - `static trace_route(dist: PackedFloat32Array, size: int, start: Vector2i) -> PackedInt32Array`: The cells (index y * size + x) ground enemies walk from *start* to the core down the distance field *dist* (*size*² cells): each step to the cheapest of the 8 neighbors, not cutting a corner past a blocked cell, as agents.glsl steers. Ends where no neighbor is cheaper (the core, or a dead end); empty when *start* is off the grid or no path leads from it.

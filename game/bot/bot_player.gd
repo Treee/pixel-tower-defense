@@ -240,6 +240,8 @@ var _den_reach: float = 0.0
 var _saving: bool = false
 ## Nests on the map: slot -> position (main hands them down from NestDirector).
 var _nests: Dictionary[int, Vector2] = {}
+# Where enemies enter the map when there are no nests (see set_edge_fronts).
+var _edge_fronts: Array[Vector2] = []
 ## The cave world (main sets it): the bot prospects (digs out to burrows and dens) instead of
 ## sending expeditions over open ground.
 var caves: bool = false
@@ -292,6 +294,12 @@ func set_visibility(data: PackedByteArray) -> void:
 ## The nests on the map (slot -> position), the expedition's targets.
 func set_nests(nests: Dictionary[int, Vector2]) -> void:
 	_nests = nests
+
+
+## The fronts on the map's edge enemies come from (surface runs): the side its first guns face.
+## Unlike nests they aren't expedition targets.
+func set_edge_fronts(places: Array[Vector2]) -> void:
+	_edge_fronts = places
 
 
 ## The nests with a path to the core (slot -> direction); none open = dig out (see _dig).
@@ -946,7 +954,7 @@ func _air_defense() -> String:
 	var have: int = _air_turrets()
 	if have >= profile.air_base + roundi(profile.air_per_wave * (wave - profile.air_from_wave + 1)):
 		return ""
-	var toward: Vector2 = _target_nest()
+	var toward: Vector2 = _threat()
 	if toward == Vector2.INF:
 		toward = _center + _front_dir(0) * 100.0
 	var dir: Vector2 = (toward - _center).normalized()
@@ -985,6 +993,12 @@ func _target_nest() -> Vector2:
 		if _nests[slot].distance_to(_center) < best.distance_to(_center):
 			best = _nests[slot]
 	return best
+
+
+# Where enemies come from: the nearest nest, else the first front on the edge, or Vector2.INF.
+func _threat() -> Vector2:
+	var nest: Vector2 = _target_nest()
+	return nest if nest != Vector2.INF or _edge_fronts.is_empty() else _edge_fronts[0]
 
 
 # Whether [param at] lies along one of its miners' rays (in or toward the pocket it cuts).
@@ -1465,11 +1479,11 @@ func _seen(at: Vector2) -> bool:
 	return _seen_in(_visibility, _world_size, at)
 
 
-# From the core toward front [param index]; a front on the core itself faces the nearest nest.
+# From the core toward front [param index]; a front on the core itself faces where enemies come from.
 func _front_dir(index: int) -> Vector2:
 	if index < fronts.size() and fronts[index].distance_to(_center) > 2.0:
 		return (fronts[index] - _center).normalized()
-	var nest: Vector2 = _target_nest()
+	var nest: Vector2 = _threat()
 	return (nest - _center).normalized() if nest != Vector2.INF else Vector2.RIGHT
 
 

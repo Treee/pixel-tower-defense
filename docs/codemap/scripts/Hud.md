@@ -61,6 +61,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `setup_tech(lifetime: LifetimeProgress) -> void`: Hands the tech tree the player's lifetime progress; without it the tree stays shut.
 - `quickbar_tools() -> Array[int]`: The quickbar's active row: the tool each number key picks.
 - `hide_undiscovered(memory: Texture2D) -> void`: Hides the minimap's overlay field on ground never seen (see Minimap.hide_undiscovered).
+- `show_fronts(places: Array[Vector2]) -> void`: The fronts enemies come from, for the minimap (see Minimap.show_fronts).
 - `set_world(texture: Texture2D, world_size: int) -> void`: Hands the minimap the world's picture and size (world pixels on a side).
 - `show_view(view: Rect2) -> void`: The camera's view in world pixels, for the minimap's frame.
 - `toggle_build_catalog() -> void`: Opens or closes the build catalog (C or the grid button).

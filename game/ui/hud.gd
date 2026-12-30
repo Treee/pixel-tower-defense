@@ -268,6 +268,11 @@ func hide_undiscovered(memory: Texture2D) -> void:
 	minimap.hide_undiscovered(memory)
 
 
+## The fronts enemies come from, for the minimap (see Minimap.show_fronts).
+func show_fronts(places: Array[Vector2]) -> void:
+	minimap.show_fronts(places)
+
+
 ## Hands the minimap the world's picture and size (world pixels on a side).
 func set_world(texture: Texture2D, world_size: int) -> void:
 	minimap.setup(texture, world_size)

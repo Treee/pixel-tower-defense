@@ -27,6 +27,7 @@ Instanced in: `game/main.tscn`
 - `BotPlayer`: instance of `game/bot/bot_player.tscn`
 - `SandboxInput` (Node): [SandboxInput](scripts/SandboxInput.md)
 - `PlayerActions` (Node): [PlayerActions](scripts/PlayerActions.md)
+- `FrontDirector` (Node): [FrontDirector](scripts/FrontDirector.md)
 
 Loaded by: [ScaleBase](scripts/ScaleBase.md), [ScenarioTest](scripts/ScenarioTest.md), [unit_scale](scripts/unit_scale.md)
 

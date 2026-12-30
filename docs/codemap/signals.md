@@ -137,6 +137,21 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: ExceptionOverlay._place_arrows
   - connected in: Hud._ready → `locate_requested.emit`
 
+## [FrontDirector](scripts/FrontDirector.md)
+
+- **flow_wanted**
+  - emitted in: FrontDirector._process, FrontDirector.start
+  - connected in: Main._connect_fronts → `gpu_world.request_flow_read`
+- **front_requested**
+  - emitted in: FrontDirector.read_flow
+  - connected in: Main._connect_fronts → `gpu_world.place_front`
+- **fronts_found**
+  - emitted in: FrontDirector.read_flow
+  - connected in: Main._connect_fronts → `_on_fronts_found`
+- **sources_changed** *(shared)*
+  - emitted in: FrontDirector.read_flow, FrontDirector.set_open
+  - connected in: Main._connect_fronts → `wave_director.set_nests`
+
 ## [GameUpdater](scripts/GameUpdater.md)
 
 - **state_changed**
@@ -159,7 +174,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `masks.update`
 - **flow_read**
   - emitted in: GpuWorld._on_flow_read
-  - connected in: RoutesLayer._init → `_on_flow_read`
+  - connected in: Main._connect_fronts → `(lambda)`, RoutesLayer._init → `_on_flow_read`
 - **sight_read**
   - emitted in: GpuWorld._on_sight_read, GpuWorld._on_visibility_read
   - connected in: Main._ready → `_tell_dens`, Main._ready → `bot_player.set_visibility`
@@ -186,13 +201,13 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `_on_map_saved`
 - **structures_reported**
   - emitted in: GpuWorld._on_nests_read
-  - connected in: Main._ready → `den_director.report`, Main._ready → `nest_director.report`
+  - connected in: Main._connect_nests → `nest_director.report`, Main._ready → `den_director.report`
 - **structures_hit**
   - emitted in: GpuWorld._on_stats_read
   - connected in: Main._ready → `den_director.on_hit`
 - **structures_open**
   - emitted in: GpuWorld._set_open
-  - connected in: Main._ready → `den_director.set_open`, Main._ready → `nest_director.set_open`
+  - connected in: Main._connect_fronts → `front_director.set_open`, Main._connect_nests → `nest_director.set_open`, Main._ready → `den_director.set_open`
 - **essence_collected**
   - emitted in: GpuWorld._on_stats_read
   - connected in: Main._ready → `_on_essence_collected`, bench_bot_scenarios._bot_run → `(lambda)`, bench_bot_scenarios.test_den_boss_in_a_bot_run → `(lambda)`, test_pickup_scenarios.test_overlapping_transmitters_never_count_a_drop_twice → `(lambda)`
@@ -344,16 +359,16 @@ Every signal a project script declares, with where it is emitted and who connect
 
 - **nest_requested**
   - emitted in: NestDirector._grow
-  - connected in: Main._ready → `gpu_world.place_nest`, test_nests._director → `(lambda)`
+  - connected in: Main._connect_nests → `gpu_world.place_nest`, test_nests._director → `(lambda)`
 - **nest_destroyed**
   - emitted in: NestDirector._destroy
-  - connected in: Main._ready → `_on_nest_destroyed`, test_nests._director → `(lambda)`
+  - connected in: Main._connect_nests → `_on_nest_destroyed`, test_nests._director → `(lambda)`
 - **nests_changed**
   - emitted in: NestDirector.report, NestDirector.start
-  - connected in: Main._ready → `_on_nests_changed`
-- **sources_changed**
+  - connected in: Main._connect_nests → `_on_nests_changed`
+- **sources_changed** *(shared)*
   - emitted in: NestDirector.report, NestDirector.set_open, NestDirector.start
-  - connected in: Main._ready → `bot_player.set_open_nests`, Main._ready → `wave_director.set_nests`
+  - connected in: Main._connect_nests → `bot_player.set_open_nests`, Main._connect_nests → `wave_director.set_nests`
 - **rates_changed**
   - emitted in: NestDirector.listen
   - connected in: Main._ready → `wave_director.set_nest_rates`
@@ -565,7 +580,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - connected in: Main._ready → `_on_forecast_changed`
 - **spawn_requested** *(shared)*
   - emitted in: WaveDirector._physics_process, WaveDirector._spawn_bosses, WaveDirector._stream_tick
-  - connected in: Main._ready → `gpu_world.queue_spawns`, bench_pace_scenarios._run → `(lambda)`, test_waves._sealed_stream → `_count_spawned`, test_waves.test_a_stream_brings_the_flow_early_and_smoothly → `_count_spawned`
+  - connected in: Main._ready → `gpu_world.queue_spawns`, bench_pace_scenarios._run → `(lambda)`, test_surface_scenarios.test_the_flow_starts_early → `(lambda)`, test_waves._sealed_stream → `_count_spawned`, test_waves.test_a_stream_brings_the_flow_early_and_smoothly → `_count_spawned`
 - **enemies_remaining_changed**
   - emitted in: WaveDirector._announce_remaining
   - connected in: Main._ready → `hud.set_enemies`
@@ -573,7 +588,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: WaveDirector._pour_out, WaveDirector._stream_tick
   - connected in: Main._ready → `_on_surge_warned`
 - **stream_site_chosen**
-  - emitted in: WaveDirector._stream_tick
+  - emitted in: WaveDirector._spawn_bosses, WaveDirector._stream_tick
   - connected in: Main._ready → `_on_stream_site_chosen`
 - **surge_started**
   - emitted in: WaveDirector._pour_out, WaveDirector._stream_tick

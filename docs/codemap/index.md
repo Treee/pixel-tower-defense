@@ -16,6 +16,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [CaveLayout](scripts/CaveLayout.md) | StructureSites | 1 | The underground world's plan (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [DayCycle](scripts/DayCycle.md) | Node | 1 | Time of day and the light it gives. |
 | [DenDirector](scripts/DenDirector.md) | Node | 3 | Dens (user, 2026-12-15): dormant enemy buildings out in the land beyond the cocoon, each holding a sleeping horde of hundreds or thousands. |
+| [FrontDirector](scripts/FrontDirector.md) | Node | 1 | Fronts (user, 2026-12-30, #80; DESIGN.md "Enemy flow"): the spots on the map's edge where the flow of enemies enters a surface run. |
 | [LifetimeProgress](scripts/LifetimeProgress.md) | Node | 4 | What the player has earned over all runs (autoload `Lifetime`; DESIGN.md "Progression: the first slice"), saved in user://. |
 | [Main](scripts/Main.md) | Node2D | 2 | The playable slice. |
 | [MapSetup](scripts/MapSetup.md) | RefCounted | 2 | The map the next run starts on, picked in the debug map builder. |
@@ -163,7 +164,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | Script | Extends | Used by | What it is |
 |---|---|---|---|
 | [DebugOverlay](scripts/DebugOverlay.md) | CanvasLayer | 2 | Shows performance numbers and controls for the perf prototype, and the max-FPS slider. |
-| [GpuWorld](scripts/GpuWorld.md) | Node | 6 | Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in compute shaders on the main RenderingDevice. |
+| [GpuWorld](scripts/GpuWorld.md) | Node | 7 | Owns the GPU pixel world: material sim, flow field, enemy agents and turrets, all in compute shaders on the main RenderingDevice. |
 | [HordeLayer](scripts/HordeLayer.md) | RefCounted | 3 | The pixel horde inside GpuWorld (docs/pixel_horde_plan.md)… |
 | [perf_prototype](scripts/perf_prototype.md) | Node2D |  | Performance prototype: wires the GPU world, camera, brush painting and the stats overlay. |
 | [PixelMaterial](scripts/PixelMaterial.md) | RefCounted | 8 | Material ids of world cells. |
@@ -233,6 +234,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_floating_hud](scripts/test_floating_hud.md) | GutTest |  | The floating HUD's modules: what each shows for the state it's given. |
 | [test_frame_costs](scripts/test_frame_costs.md) | GutTest |  | FrameCosts (2026-12-15): per-frame CPU totals for the lag spike log. |
 | [test_frame_stats](scripts/test_frame_stats.md) | GutTest |  | FrameStats: per-part percentiles over frames, for the scenario tests' performance checks. |
+| [test_fronts](scripts/test_fronts.md) | GutTest |  | Fronts (user, 2026-12-30, #80)… |
 | [test_horde_cells](scripts/test_horde_cells.md) | GutTest |  | The pixel horde's cell maths on the CPU side (HordeLayer mirrors horde_common.glslinc and take_damage in horde.glsl)… |
 | [test_inspect_hold](scripts/test_inspect_hold.md) | GutTest |  | Right click: held it shows the cursor tooltip, let go quickly it cancels. |
 | [test_inspector](scripts/test_inspector.md) | GutTest |  | Phase 3 of the UI… |
