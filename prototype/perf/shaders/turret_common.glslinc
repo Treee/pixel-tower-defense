@@ -25,9 +25,9 @@ struct Turret {
 	// with its ammo; with none left shots are plain. Dig shots never spend them.
 	float element_shots;
 	float element_add; // Charges the CPU delivered this tick (added, then zeroed, by the turrets pass).
+	float beam_x; // Drill: where its beam ends, from pos, as of its last pulse; 0, 0 = no beam. Drawn
+	float beam_y; // every tick, so the beam doesn't flash with the pulses (#28).
 	float pad0;
-	float pad1;
-	float pad2;
 };
 
 // A wrecked building no longer works or blocks enemies; the CPU turns it into a ruin

@@ -15,7 +15,7 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **Lifetime totals** (2026-12-29, #53): autoload `Lifetime` keeps kills, their worth and the multipliers apart, in `user://lifetime.cfg`. Cheats and sandbox tools stop a run's count; MCP playtests switch `recording` off.
 - **Milestones** (2026-12-29, #54): `MilestoneCatalog` ladder on lifetime worth; turrets free at 2k/5k/10k/20k, the others give tech points. Tracker top left, pop-up under the time controls. `Main.lifetime` is null in tests unless they hand one in.
 - **Tech tree** (2026-12-29, #55): `TechCatalog`, levels in `Lifetime`, window on T; Damage, Economy, Worth, Head start, 3 levels each. For MCP playtests point progress at a throwaway file: `Lifetime.load_from("user://mcp_tech.cfg")`, then restart.
-- **Tests:** GUT 477/477; scenarios 151/151 (2026-12-29). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
+- **Tests:** GUT 477/477; scenarios 156/156 (2026-12-29). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
 On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Milestone "Kills count for something" is built (#52 to #56). Next: #61, a design talk on how many enemies come over a run; the user defines it before any pacing or simulator change.

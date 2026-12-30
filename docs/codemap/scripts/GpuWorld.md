@@ -135,7 +135,7 @@ All RenderingDevice work runs on the render thread (RenderingServer.call_on_rend
 - `REPORT_BYTES: int = 24`: Bytes the turrets pass reports per slot: vec4(ammo, ore, xp, wear), element charges, seconds left dark (Report in turrets.glsl; each part is its own block).
 - `MODE_OFFSET: int = 20`: Byte offsets in a turret record (see turret_common.glslinc): the two stores (ammo, ore) side by side, then their pending deliveries side by side.
 - `WEAR_OFFSET: int = 52`: A building's wear (damage taken) and the wear that wrecks it.
-- `XP_OFFSET: int = 60`: A turret's XP (damage dealt). After it (64-79): the Drill's held target and ramp, the element its shots carry, its element charges and the charges delivered this tick (then padding to 96); set_turret leaves target and ramp zero.
+- `XP_OFFSET: int = 60`: A turret's XP (damage dealt). After it (64-79): the Drill's held target and ramp, the element its shots carry, its element charges, the charges delivered this tick and the end of the Drill's beam (then padding to 96); set_turret leaves target, ramp and beam zero.
 - `BLAST_SLOTS: int = 128`: Entries in the mortar blast ring (BLAST_SLOTS in common.glslinc).
 - `BOSS_SLOTS: int = 16`: Bosses' own target list after the bin counts: a count plus this many agent indexes (BOSS_SLOTS in common.glslinc).
 - `DEBRIS_SLOTS: int = 16384`: Flying debris particles in the ring (DEBRIS_SLOTS in common.glslinc), 32 bytes each.
@@ -185,6 +185,7 @@ Also: `MASKS_READ_TICKS: int = 60`, `SHADER_GENERATE: RDShaderFile`, `SHADER_STE
 - `debug_deco(area: Rect2i) -> PackedByteArray`: Each pixel's floor decoration in *area* (DecoCatalog: kind in bits 0-4, variant in 5-7), row by row (sync readback: tests and debugging only).
 - `debug_canopy_share(area: Rect2i, biome: int = -1) -> float`: Share of the pixels in *area* under a tree crown (whose trunk still stands), only counting pixels of *biome* when it is 0 or more (sync readback: tests and playtests only).
 - `debug_rock_wear(area: Rect2i) -> float`: Damage the stone and ore in *area* has taken, in rock hit points (each cell's life byte is its share of ROCK_WEAR_UNITS worn, of its hardness's hit points; sync readback, tests only).
+- `debug_glow(area: Rect2i) -> PackedInt32Array`: How bright each pixel in *area* is drawn by something that glows (beams, bullets, pulse rings: TAG_GLOW in common.glslinc), red + green + blue, 0-765; 0 = not glowing. Row by row, before lighting (sync readback, tests only).
 - `debug_cells(area: Rect2i) -> PackedInt32Array`: The raw cell values in *area* (clipped to the map), row by row (sync readback, tests only): material in bits 0-7, life 8-15, shade 16-23, mark 24, hardness 25-26.
 - `debug_debris_totals() -> Dictionary[String, int]`: Debris on the ground: rubble and ore-bit pixels, the units they hold, and the biggest pile (sync readback of the whole world; playtests only).
 - `debug_bullet_count() -> int`: Bullets in flight (sync readback; perf tests and playtests only).
