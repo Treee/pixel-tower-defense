@@ -19,6 +19,9 @@ Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (cho
 - `test_unknown_layer_counts_as_none() -> void`
 - `test_active_changed_reports_shown_and_chosen() -> void`
 - `test_field_changed_hands_the_picture_on_and_clears_it() -> void`
+- `test_a_field_built_on_a_worker_shows_once_it_is_done() -> void`
+- `test_a_built_field_is_taken_once_and_dropped_when_out_of_date() -> void`
+- `test_chevrons_point_along_the_route() -> void`
 - `test_developer_layers_only_with_dev_tools() -> void`
 - `test_tools_bring_their_overlay() -> void`
 - `test_power_coverage_marks_what_relays_reach() -> void`
@@ -50,6 +53,24 @@ A layer whose field is always a fresh 4×4 picture.
 
 - `_init() -> void`
 - `field() -> Image`
+
+## class StubBuilt extends `OverlayLayer`
+
+A layer whose field is a picture of the given size built on a worker thread.
+
+### Properties
+
+- `size: int = 4`
+
+### Methods
+
+- `_init() -> void`
+- `field() -> Image`
+- `static build(side: int) -> Image`
+
+### Private methods
+
+`_take_build`
 
 ## Uses
 

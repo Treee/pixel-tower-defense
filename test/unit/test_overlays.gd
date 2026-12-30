@@ -105,6 +105,54 @@ func test_field_changed_hands_the_picture_on_and_clears_it() -> void:
 	assert_null(get_signal_parameters(overlays, "field_changed")[0], "hidden: none")
 
 
+## A layer whose field is a picture of the given size built on a worker thread.
+class StubBuilt:
+	extends OverlayLayer
+	var size: int = 4
+	func _init() -> void:
+		id = &"built"
+		cell = 8.0
+	func field() -> Image:
+		start_build(StubBuilt.build.bind(size))
+		return null
+	static func build(side: int) -> Image:
+		return Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
+	func _take_build(built: Variant) -> Image:
+		return built
+
+
+func test_a_field_built_on_a_worker_shows_once_it_is_done() -> void:
+	var overlays: MapOverlays = _overlays()
+	overlays.add_layer(StubBuilt.new())
+	overlays.set_chosen(&"built")
+	overlays.refresh()
+	assert_null(overlays.field_sprite.texture, "the refresh doesn't wait for it")
+	await wait_until(func() -> bool: return overlays.field_sprite.texture != null, 2.0)
+	assert_not_null(overlays.field_sprite.texture, "it shows in a later frame")
+
+
+func test_a_built_field_is_taken_once_and_dropped_when_out_of_date() -> void:
+	var overlay: StubBuilt = StubBuilt.new()
+	assert_null(overlay.built_field(true), "nothing started")
+	overlay.field()
+	assert_eq(overlay.built_field(true).get_width(), 4)
+	assert_null(overlay.built_field(true), "taken already")
+	overlay.field()
+	overlay.drop_build()
+	assert_null(overlay.built_field(true), "dropped")
+	overlay.size = 6
+	overlay.field()
+	assert_eq(overlay.built_field(true).get_width(), 6, "the next build counts again")
+
+
+func test_chevrons_point_along_the_route() -> void:
+	var path: PackedInt32Array = PackedInt32Array(range(10)) # Left to right along the top row.
+	var lines: PackedVector2Array = RoutesLayer.chevron_lines([path] as Array[PackedInt32Array], 10, 2.0)
+	assert_eq(lines.size(), 4, "one chevron: two segments")
+	assert_eq(lines[1], lines[2], "they meet at the tip")
+	assert_gt(lines[1].x, lines[0].x, "the tip points to the core")
+
+
 func test_developer_layers_only_with_dev_tools() -> void:
 	var overlays: MapOverlays = _overlays()
 	assert_eq(overlays.layers(false).size(), 1, "noise is a developer layer")

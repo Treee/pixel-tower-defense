@@ -22,9 +22,9 @@ func _route_now(layer: RoutesLayer) -> PackedInt32Array:
 	await run_for(4.0)
 	world.structure_positions.clear()
 	world.structure_positions[0] = core_at + BURROW
-	world.request_flow_read()
-	await world.flow_read
 	layer.field()
+	await world.flow_read
+	layer.built_field(true)
 	return layer._paths[0] if not layer._paths.is_empty() else PackedInt32Array()
 
 
@@ -102,7 +102,10 @@ func test_firepower_follows_one_gun_in_a_big_base() -> void:
 			var slot: int = place_built(Vector2(x, y) * 8.0, BuildingCatalog.GUN)
 			last = slot if slot != BuildingLayout.NO_BUILDING else last
 	var layer: FirepowerLayer = FirepowerLayer.new(buildings, world_px)
-	assert_not_null(layer.field(), "the overlay has a picture")
-	assert_null(layer.field(), "nothing changed: no rebuild")
+	layer.field()
+	assert_not_null(layer.built_field(true), "the overlay has a picture")
+	layer.field()
+	assert_null(layer.built_field(true), "nothing changed: no rebuild")
 	assert_true(actions.move([last] as Array[int], Vector2(0, 4)), "the corner gun moves")
-	assert_not_null(layer.field(), "a gun moved 4 px: the picture is read again")
+	layer.field()
+	assert_not_null(layer.built_field(true), "a gun moved 4 px: the picture is read again")

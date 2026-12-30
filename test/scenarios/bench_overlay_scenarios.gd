@@ -55,13 +55,23 @@ func test_firepower_cost_at_500_turrets() -> void:
 		off.median_ms(FrameStats.FRAME), off.max_ms(FrameStats.FRAME), quiet.median_ms(FrameStats.FRAME),
 		quiet.max_ms(FrameStats.FRAME), quiet.max_ms(&"overlay")])
 	var layer: FirepowerLayer = main.map_overlays.layer(&"firepower") as FirepowerLayer
-	var rebuilds: Array[float] = []
+	var starts: Array[float] = []
+	var builds: Array[float] = []
 	for round_index: int in ROUNDS:
 		layer.shown(true) # Forgets the last picture.
 		var started: int = Time.get_ticks_usec()
 		main.map_overlays.refresh()
-		rebuilds.append((Time.get_ticks_usec() - started) / 1000.0)
-	gut.p("rebuild with %d turrets: %s" % [slots.size(), _timing(rebuilds)])
+		starts.append((Time.get_ticks_usec() - started) / 1000.0)
+		layer.built_field(true)
+		builds.append((Time.get_ticks_usec() - started) / 1000.0)
+	gut.p("rebuild with %d turrets: main thread %s; until built %s" % [slots.size(), _timing(starts), _timing(builds)])
+	await _measure_real(0.1) # The loop above ran in one frame: let its costs pass.
+	var worst: Array[float] = []
+	for round_index: int in ROUNDS:
+		layer.shown(true)
+		main.map_overlays.refresh()
+		worst.append((await _measure_real(0.3)).max_ms(&"overlay"))
+	gut.p("worst frame of a rebuild, overlay part: %s" % _timing(worst))
 
 
 func test_routes_cost_on_the_surface() -> void:
@@ -74,16 +84,18 @@ func test_routes_cost_on_the_surface() -> void:
 	main.map_overlays.set_chosen(&"routes")
 	await run_for(3.0)
 	var on: FrameStats = await _measure_real(MEASURE_SECONDS)
-	var refreshes: Array[float] = []
+	await snap("routes")
+	var layer: RoutesLayer = main.map_overlays.layer(&"routes") as RoutesLayer
+	var builds: Array[float] = []
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(world.flow_size() * world.flow_size() * 4)
 	var unpack: Array[float] = []
 	for round_index: int in ROUNDS:
-		world.request_flow_read()
+		layer.field()
 		await world.flow_read
 		var started: int = Time.get_ticks_usec()
-		main.map_overlays.refresh()
-		refreshes.append((Time.get_ticks_usec() - started) / 1000.0)
+		layer.built_field(true)
+		builds.append((Time.get_ticks_usec() - started) / 1000.0)
 		started = Time.get_ticks_usec()
 		bytes.to_float32_array()
 		unpack.append((Time.get_ticks_usec() - started) / 1000.0)
@@ -91,14 +103,13 @@ func test_routes_cost_on_the_surface() -> void:
 		world.flow_size(), bytes.size() / 1024, off.median_ms(FrameStats.FRAME), off.p95_ms(FrameStats.FRAME),
 		off.max_ms(FrameStats.FRAME), on.median_ms(FrameStats.FRAME), on.p95_ms(FrameStats.FRAME), on.max_ms(FrameStats.FRAME)])
 	gut.p("overlay part per frame while shown: max %.2f ms" % on.max_ms(&"overlay"))
-	var layer: RoutesLayer = main.map_overlays.layer(&"routes") as RoutesLayer
 	var pictures: Array[float] = []
 	for round_index: int in ROUNDS:
 		var started: int = Time.get_ticks_usec()
 		RoutesLayer.to_image(layer.counts, world.flow_size())
 		pictures.append((Time.get_ticks_usec() - started) / 1000.0)
-	gut.p("of the refresh, the picture alone: %s" % _timing(pictures))
-	gut.p("trace and draw: %s; unpack the readback: %s" % [_timing(refreshes), _timing(unpack)])
+	gut.p("of the build, the picture alone: %s" % _timing(pictures))
+	gut.p("build on the worker: %s; unpack the readback: %s" % [_timing(builds), _timing(unpack)])
 
 
 # How many of the burrows have a route to the core, and what is known of those without one.
