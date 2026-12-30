@@ -122,8 +122,8 @@ Every signal a project script declares, with where it is emitted and who connect
 ## [EdgeArrow](scripts/EdgeArrow.md)
 
 - **pressed**
-  - emitted in: EdgeArrow._gui_input, test_management.test_picking_a_tile_selects_the_tool_and_closes, test_phase5.test_every_tool_can_be_put_on_the_quickbar, test_tech_tree.test_the_tracker_shows_points_and_opens_the_tree, test_tech_tree.test_the_window_shows_and_sells_levels
-  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Hud._ready → `toggle_tech`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `overlays_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, MilestoneTracker._ready → `tech_pressed.emit`, OverlayDrawer._ready → `close`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TechRow.setup → `(lambda)`, TechWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
+  - emitted in: EdgeArrow._gui_input, test_lifetime_progress.test_the_settings_ask_before_a_reset, test_management.test_picking_a_tile_selects_the_tool_and_closes, test_phase5.test_every_tool_can_be_put_on_the_quickbar, test_tech_tree.test_the_tracker_shows_points_and_opens_the_tree, test_tech_tree.test_the_window_shows_and_sells_levels
+  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Hud._ready → `toggle_tech`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `overlays_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, MilestoneTracker._ready → `tech_pressed.emit`, OverlayDrawer._ready → `close`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `_ask_reset`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TechRow.setup → `(lambda)`, TechWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
 
 ## [EnemyCard](scripts/EnemyCard.md)
 
@@ -246,6 +246,9 @@ Every signal a project script declares, with where it is emitted and who connect
 - **overlay_follow_tool_toggled**
   - emitted in: Hud._ready
   - connected in: Main._setup_overlays → `_on_overlay_follow_tool_toggled`
+- **progress_reset_confirmed** *(shared)*
+  - emitted in: Hud._ready
+  - connected in: Main._ready → `_on_progress_reset_confirmed`
 
 ## [Inspector](scripts/Inspector.md)
 
@@ -271,7 +274,7 @@ Every signal a project script declares, with where it is emitted and who connect
 ## [LifetimeProgress](scripts/LifetimeProgress.md)
 
 - **totals_changed**
-  - emitted in: LifetimeProgress.add_kills, LifetimeProgress.load_from
+  - emitted in: LifetimeProgress.add_kills, LifetimeProgress.load_from, LifetimeProgress.reset
   - connected in: Main._setup_lifetime → `_show_lifetime.unbind(2)`, TechWindow.setup → `_refresh.unbind(2)`
 - **multiplier_changed**
   - emitted in: LifetimeProgress.set_multiplier
@@ -280,7 +283,7 @@ Every signal a project script declares, with where it is emitted and who connect
   - emitted in: LifetimeProgress.add_kills
   - connected in: Main._setup_lifetime → `_on_milestone_reached`, bench_pace_scenarios._campaign → `(lambda)`, test_milestones.test_each_milestone_is_announced_once → `(lambda)`
 - **tech_changed**
-  - emitted in: LifetimeProgress.buy_tech, LifetimeProgress.load_from
+  - emitted in: LifetimeProgress.buy_tech, LifetimeProgress.load_from, LifetimeProgress.reset
   - connected in: Main._setup_lifetime → `_on_tech_changed`, TechWindow.setup → `_refresh.unbind(2)`
 
 ## [ManagementGrid](scripts/ManagementGrid.md)
@@ -450,6 +453,12 @@ Every signal a project script declares, with where it is emitted and who connect
 - **point_clicked**
   - emitted in: SandboxInput._unhandled_input
   - connected in: Main._ready → `_on_point_clicked`
+
+## [SettingsWindow](scripts/SettingsWindow.md)
+
+- **progress_reset_confirmed** *(shared)*
+  - emitted in: SettingsWindow._ready
+  - connected in: Hud._ready → `progress_reset_confirmed.emit`
 
 ## [SpawnPoints](scripts/SpawnPoints.md)
 

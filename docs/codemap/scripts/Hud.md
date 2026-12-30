@@ -15,6 +15,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `enemy_card_closed`: The player closed the enemy card (X or Esc): stop following that enemy.
 - `overlay_picked(id: StringName)`: The player picked a map overlay in the drawer ("" for none).
 - `overlay_follow_tool_toggled(on: bool)`: The player switched "tools show their overlay" on or off.
+- `progress_reset_confirmed`: The player confirmed in the settings that their progress over all runs should start from zero.
 
 ## Properties
 

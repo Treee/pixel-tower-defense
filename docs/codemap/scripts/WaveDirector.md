@@ -75,8 +75,8 @@ Stream mode (the surface and cave worlds) has no breaks: enemies come as one con
 - `@export timeout_per_enemy: float = 0.06`: ...plus this much per enemy in the wave, up to wave_timeout_max (user, 2026-12-15: bigger waves need more time to be beaten before the next one comes; see timeout_for).
 - `@export wave_timeout_max: float = 120.0`
 - `@export stream_break_seconds: float = 5.0`: The first break in stream mode: short, so the trickle starts almost at once (user, 2026-12-30).
-- `@export flow_minutes: PackedFloat32Array = [0.0, 10.0, 20.0, 30.0]`: The flow (user, 2026-12-30; DESIGN.md "Enemy flow"): how many enemies come per second at each of these minutes of the run, growing evenly (by a factor) in between. In all about 1.5k by minute 10, 12k by 20 and 50k by 30. Minutes go up; both lists are the same length.
-- `@export flow_per_second: PackedFloat32Array = [0.5, 7.0, 33.0, 110.0]`
+- `@export flow_minutes: PackedFloat32Array = [0.0, 10.0, 20.0, 30.0]`: The flow (user, 2026-12-30; DESIGN.md "Enemy flow"): how many enemies come per second at each of these minutes of the run, growing evenly (by a factor) in between. In all about 2.7k by minute 10, 13k by 20 and 51k by 30. It starts as strong as level 7 first was (user, after playing). Minutes go up; both lists are the same length.
+- `@export flow_per_second: PackedFloat32Array = [2.8, 7.0, 33.0, 110.0]`
 - `@export flow_late_growth: float = 1.06`: Past the last point the flow grows by this factor every minute.
 - `@export stream_level_seconds: float = 60.0`: The level (the wave number in stream mode) rises by one every this many seconds.
 - `@export surge_gap_min: float = 150.0`: Seconds between surges (picked at random in this range).

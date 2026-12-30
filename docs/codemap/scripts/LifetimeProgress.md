@@ -23,6 +23,7 @@ What the player has earned over all runs (autoload `Lifetime`; DESIGN.md "Progre
 ## Constants
 
 - `BACKUP: String = ".bak"`: Added to the save's path: the save before the last one, and a file that couldn't be read.
+- `BEFORE_RESET: String = ".before_reset"`: Added to the save's path: the progress `reset()` threw away.
 - `SAVE_SECONDS: float = 10.0`: Real seconds between saves while there is something new (it also saves on exit).
 - `TECH: StringName = &"tech"`: The multiplier the Worth track sets.
 
@@ -42,6 +43,7 @@ Also: `PATH: String = "user://lifetime.cfg"`, `DAMAGED: String = ".damaged"`
 - `affordable_tech() -> int`: How many tracks have a level that can be bought now.
 - `buy_tech(track: TechCatalog.Track) -> bool`: Buys the next level of *track* if possible and saves at once; returns whether it did.
 - `load_from(path: String) -> void`: Reads the totals and tech levels from *path*, or from its backup if that file is missing or damaged; with neither they start at 0. Later saves go to *path*.
+- `reset() -> bool`: Starts over: no kills, worth or tech levels. The progress so far is kept as a file next to the save (BEFORE_RESET). Returns false, changing nothing, if that copy couldn't be written.
 - `save_if_changed() -> void`: Saves if anything changed since the last save.
 - `save() -> void`: Writes the totals and tech levels. The new file is complete before it replaces the old one, so a crash halfway leaves one good save.
 

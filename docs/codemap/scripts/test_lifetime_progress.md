@@ -25,6 +25,8 @@ LifetimeProgress: kills, their worth and the multipliers kept apart, and a save 
 - `test_a_missing_save_falls_back_to_the_backup() -> void`
 - `test_impossible_values_count_as_damaged() -> void`
 - `test_saving_keeps_sections_it_does_not_know() -> void`
+- `test_a_reset_starts_from_zero_and_keeps_the_old_save() -> void`
+- `test_the_settings_ask_before_a_reset() -> void`
 - `test_kills_and_milestones_earn_points_by_worth() -> void`
 - `test_spending_points_lowers_no_total() -> void`
 - `test_a_level_needs_its_points_and_a_track_ends() -> void`
@@ -38,4 +40,4 @@ LifetimeProgress: kills, their worth and the multipliers kept apart, and a save 
 
 ## Uses
 
-[LifetimeProgress](LifetimeProgress.md), [MilestoneCatalog](MilestoneCatalog.md), [TechCatalog](TechCatalog.md)
+[LifetimeProgress](LifetimeProgress.md), [MilestoneCatalog](MilestoneCatalog.md), [SettingsWindow](SettingsWindow.md), [TechCatalog](TechCatalog.md)
