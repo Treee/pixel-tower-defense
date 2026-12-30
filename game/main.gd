@@ -24,6 +24,8 @@ const CLOUD_SHADOWS: float = 0.3
 @export var heat_per_damage: float = 1.0
 ## How long a den waking stays in the alert strip (real seconds).
 @export var den_alert_seconds: float = 30.0
+## How long the alert showing where the enemies come from stays at a run's start (real seconds).
+@export var front_alert_seconds: float = 90.0
 @export_group("Noise")
 ## Whether what the player does makes noise that stirs nests and wakes dens. Off as a trial (user,
 ## 2026-12-30, DESIGN.md "Enemy flow"): nests stream at their normal rate, dens wake only when hit
@@ -61,6 +63,7 @@ const CLOUD_SHADOWS: float = 0.3
 @onready var sandbox_input: SandboxInput = $SandboxInput
 @onready var spawn_points: SpawnPoints = $SpawnPoints
 @onready var nest_director: NestDirector = $NestDirector
+@onready var front_director: FrontDirector = $FrontDirector
 @onready var den_director: DenDirector = $DenDirector
 @onready var bot_player: BotPlayer = $BotPlayer
 @onready var map_overlays: MapOverlays = $MapOverlays
@@ -255,14 +258,11 @@ func _ready() -> void:
 	wave_director.surge_started.connect(_on_surge_started)
 	wave_director.rest_started.connect(_on_rest_started)
 	nest_director.center = core_at
-	nest_director.nest_requested.connect(gpu_world.place_nest)
-	nest_director.sources_changed.connect(wave_director.set_nests)
-	nest_director.sources_changed.connect(bot_player.set_open_nests) # Dig out while all are sealed.
-	gpu_world.structures_open.connect(nest_director.set_open)
+	if _has_fronts():
+		_connect_fronts(core_at)
+	else:
+		_connect_nests()
 	gpu_world.structures_open.connect(den_director.set_open)
-	nest_director.nests_changed.connect(_on_nests_changed)
-	nest_director.nest_destroyed.connect(_on_nest_destroyed)
-	gpu_world.structures_reported.connect(nest_director.report)
 	gpu_world.structures_reported.connect(den_director.report)
 	gpu_world.structures_hit.connect(den_director.on_hit)
 	den_director.waves = wave_director # Hordes bring only what their wave allows.
@@ -294,6 +294,7 @@ func _ready() -> void:
 		skipped = TechCatalog.waves_skipped(lifetime.tech_level(TechCatalog.Track.START))
 	# The surface and the caves have no waves: enemies stream in all the time.
 	var streams: bool = gpu_world.terrain.caves or gpu_world.terrain.surface_biomes
+	wave_director.fronts = _has_fronts()
 	wave_director.start(MapSetup.run_seed, skipped, streams)
 	_give_head_start(skipped)
 	if gpu_world.terrain.caves:
@@ -302,14 +303,43 @@ func _ready() -> void:
 		wave_director.sources_only = true
 		bot_player.caves = true # The bot digs out to burrows and dens instead of walking to them.
 	elif gpu_world.terrain.surface_biomes:
-		# The surface world (DESIGN.md "Surface world and biomes"): nests stand on open ground and
-		# stream from the start; dens sleep until noise or the player wakes them.
+		# The surface world (DESIGN.md "Enemy flow"): enemies enter at the fronts on the map's
+		# edge, from the start; dens sleep until the player wakes them. No nests until #84.
 		wave_director.sources_only = true
-	nest_director.start(wave_director.run_seed)
+	if _has_fronts():
+		front_director.start(wave_director.run_seed)
+	else:
+		nest_director.start(wave_director.run_seed)
 	var first: WavePlan = wave_director.plan_for(skipped + 1)
 	den_director.set_wave(first.wave, first.hp_scale, wave_director.curve_count(first.wave))
 	den_director.start(wave_director.run_seed)
 	_apply_time()
+
+
+# Surface runs: enemies enter at fronts on the map's edge instead of coming out of nests.
+func _has_fronts() -> bool:
+	return gpu_world.terrain.surface_biomes and not gpu_world.terrain.caves
+
+
+func _connect_fronts(core_at: Vector2) -> void:
+	front_director.center = core_at
+	front_director.flow_wanted.connect(gpu_world.request_flow_read)
+	gpu_world.flow_read.connect(func(dist: PackedFloat32Array) -> void:
+		front_director.read_flow(dist, gpu_world.flow_size(), gpu_world.cell_px))
+	front_director.front_requested.connect(gpu_world.place_front)
+	front_director.sources_changed.connect(wave_director.set_nests)
+	front_director.fronts_found.connect(_on_fronts_found)
+	gpu_world.structures_open.connect(front_director.set_open)
+
+
+func _connect_nests() -> void:
+	nest_director.nest_requested.connect(gpu_world.place_nest)
+	nest_director.sources_changed.connect(wave_director.set_nests)
+	nest_director.sources_changed.connect(bot_player.set_open_nests) # Dig out while all are sealed.
+	gpu_world.structures_open.connect(nest_director.set_open)
+	nest_director.nests_changed.connect(_on_nests_changed)
+	nest_director.nest_destroyed.connect(_on_nest_destroyed)
+	gpu_world.structures_reported.connect(nest_director.report)
 
 
 func _exit_tree() -> void:
@@ -980,7 +1010,8 @@ func _on_wave_started(plan: WavePlan) -> void:
 	gpu_world.set_variants(plan.variants, plan.hp_scale, plan.wave)
 	gpu_world.set_spawn_sites(plan.sites, plan.site_nests)
 	nest_director.hp_scale = plan.hp_scale
-	nest_director.on_wave_started(plan.wave)
+	if not _has_fronts(): # A new front never opens during a run.
+		nest_director.on_wave_started(plan.wave)
 	den_director.set_wave(plan.wave, plan.hp_scale, wave_director.curve_count(plan.wave))
 	bot_player.set_wave(plan.wave)
 	_wave_log.begin(plan) # Before the HUD, so the carousel finds the wave's record.
@@ -1133,6 +1164,23 @@ func _on_rest_started(seconds: float) -> void:
 	hud.show_alert("The horde falls quiet for %d s." % roundi(seconds))
 
 
+# The run's fronts are known (before the first unpause): the player sees where to build first.
+func _on_fronts_found(fronts: Dictionary[int, Vector2]) -> void:
+	var places: Array[Vector2] = []
+	var names: PackedStringArray = []
+	for slot: int in fronts:
+		places.append(fronts[slot])
+		var direction: String = WavePlan.direction_name((fronts[slot] - front_director.center).angle())
+		names.append(direction)
+		hud.raise_alert(StringName("front_%d" % slot), &"alert", BuildingInfo.Severity.WARNING,
+			"Enemies from the %s" % direction, "They enter at the map's edge: build your first defenses on this side",
+			fronts[slot], front_alert_seconds, true)
+		print("Front %d at %s (%s)" % [slot, fronts[slot], direction])
+	hud.show_alert("Enemies will come from the %s: build there first" % " and ".join(names)) # Stays while paused.
+	hud.show_fronts(places)
+	bot_player.set_edge_fronts(places)
+
+
 # The bot's expedition targets: where each nest stands.
 func _on_nests_changed(nests: Dictionary[int, float]) -> void:
 	var positions: Dictionary[int, Vector2] = {}
@@ -1251,6 +1299,7 @@ func debug_snapshot() -> Dictionary:
 		"turrets": _built_turrets(),
 		"waves": _wave_log.recent_lines(2),
 		"nests": nest_director.placed(),
+		"fronts": front_director.positions(),
 		"dens": den_director.count(),
 		"essence": run_state.amount_of(ResourceCatalog.ESSENCE),
 		"lifetime": "%d kills, worth %.1f%s" % [Lifetime.kills, Lifetime.worth, "" if counts_for_lifetime() else " (not counting)"],

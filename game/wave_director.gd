@@ -145,6 +145,9 @@ enum Phase { BREAK, WAVE, STOPPED, STREAM }
 @export var flow_per_second: PackedFloat32Array = [2.8, 7.0, 33.0, 110.0]
 ## Past the last point the flow grows by this factor every minute.
 @export var flow_late_growth: float = 1.06
+## Every front past the first brings this share of the flow on top (user, 2026-12-30: a front adds
+## enemies, it doesn't split them).
+@export var extra_front_share: float = 0.5
 ## The level (the wave number in stream mode) rises by one every this many seconds.
 @export var stream_level_seconds: float = 60.0
 ## Seconds between surges (picked at random in this range).
@@ -180,6 +183,9 @@ static var keep_stream: bool = false
 var sources_only: bool = false
 ## Stream mode: levels began while every nest was sealed and nothing has poured out yet.
 var sealed_levels: int = 0
+## The nests are fronts on the map's edge (FrontDirector, the surface world): every one of them
+## sends enemies all the time, and each adds to the flow (flow_scale).
+var fronts: bool = false
 
 var wave: int = 0
 var phase: Phase = Phase.BREAK
@@ -363,6 +369,11 @@ func flow_count(number: int) -> int:
 	return roundi(total * stream_level_seconds / STEPS)
 
 
+## How many times flow_at comes in all: more with every front past the first (extra_front_share).
+func flow_scale() -> float:
+	return 1.0 + extra_front_share * maxi(nests.size() - 1, 0) if fronts else 1.0
+
+
 ## Minutes the flow has run. It follows the level clock, so a head start begins further along it.
 func flow_minute() -> float:
 	return (maxi(wave - 1, 0) * stream_level_seconds + elapsed) / 60.0
@@ -382,7 +393,7 @@ func plan_for(number: int) -> WavePlan:
 	var hp_scale: float = 1.0
 	for step: int in range(1, number):
 		hp_scale *= growth_after(step, hp_growth, late_hp_growth, hp_taper)
-	var total: int = flow_count(number) if stream else curve_count(number)
+	var total: int = roundi(flow_count(number) * flow_scale()) if stream else curve_count(number)
 	var plan: WavePlan = WavePlan.new(number, _split(total, mix_for(number)), hp_scale)
 	var variants: Array[EnemyVariant] = roll_variants(number, plan.counts)
 	if stream:
@@ -396,12 +407,15 @@ func plan_for(number: int) -> WavePlan:
 
 
 ## Which nests wave [param number] streams out of: 1 early on, later 1 to max_sites (never
-## more than stand). Sets [param plan]'s sites (their directions) and site_nests. Seeded like
+## more than stand); of fronts, all of them. Sets [param plan]'s sites (their directions) and site_nests. Seeded like
 ## the variants, so the forecast matches the wave while the nests stay the same.
 func pick_nests(number: int, plan: WavePlan) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([run_seed, number, "nests"])
 	var count: int = 1 if number < multi_site_from_wave else rng.randi_range(1, max_sites)
+	if fronts:
+		count = nests.size()
+		plan.from_fronts = true
 	var slots: Array[int] = nests.keys()
 	slots.sort()
 	for i: int in range(slots.size() - 1, 0, -1):
@@ -729,6 +743,9 @@ func _spawn_bosses() -> void:
 			bosses[index] = current_plan.variants[index].count
 			any_boss = true
 	if any_boss:
+		if current_plan.site_nests.is_empty() and not nests.is_empty():
+			var from: int = surge_nest() # The level began before any nest was open.
+			stream_site_chosen.emit(nests[from], from)
 		spawn_requested.emit(bosses)
 
 
@@ -842,7 +859,7 @@ func _stream_tick(delta: float) -> void:
 	if _rest_left > 0.0:
 		_rest_left -= delta
 	else:
-		stream_rate = flow_at(flow_minute())
+		stream_rate = flow_at(flow_minute()) * flow_scale()
 		_surge_in -= delta * surge_clock()
 		_boss_held_for = _boss_held_for + delta if boss_alive and not is_boss_wave(wave) else 0.0
 		if not _surge_warned and surge_held():

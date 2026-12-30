@@ -92,6 +92,7 @@ Also: `DROP_COLOR: Color = Color(0.85, 0.62, 0.3)`, `EXPEDITION_COLOR: Color = C
 - `setup(run_state: RunState, buildings: Buildings, actions: PlayerActions, center: Vector2, world_size: int, hollow: float) -> void`: Hands down the run, the buildings the bot reads and the actions it plays through.
 - `set_visibility(data: PackedByteArray) -> void`: The fog picture (GpuWorld.sight_read, real even with fog off): bit 1 of each pixel's first byte is "ground seen".
 - `set_nests(nests: Dictionary[int, Vector2]) -> void`: The nests on the map (slot -> position), the expedition's targets.
+- `set_edge_fronts(places: Array[Vector2]) -> void`: The fronts on the map's edge enemies come from (surface runs): the side its first guns face. Unlike nests they aren't expedition targets.
 - `set_open_nests(nests: Dictionary[int, float]) -> void`: The nests with a path to the core (slot -> direction); none open = dig out (see _dig).
 - `set_standing_dens(positions: Array[Vector2]) -> void`: The dens not yet emptied, asleep or awake (main, once a second): prospecting targets.
 - `set_dens(positions: Array[Vector2], wake_radius: float) -> void`: The sleeping dens and how close a building may come before one wakes (main, once a second).
@@ -107,7 +108,7 @@ Also: `DROP_COLOR: Color = Color(0.85, 0.62, 0.3)`, `EXPEDITION_COLOR: Color = C
 
 ## Private methods
 
-`_ready`, `_physics_process`, `_opening_ring`, `_build`, `_extend_chain`, `_chain_along`, `_mine`, `_mine_rock`, `_rock_spot`, `_rock_in`, `_mark_rock`, `_mark_ahead`, `_dig_kind`, `_miners`, `_diggers_home`, `_sealed`, `_reach_out`, `_dig_to`, `_is_digger`, `_walk_digger`, `_pick_dig_target`, `_mark_corridor`, `_relay_behind`, `_air_defense`, `_air_turrets`, `_away_turrets`, `_target_nest`, `_in_pocket`, `_expedition_tip`, `_mouth_toward`, `_expedition`, `_next_relay_spot`, `_front_toward`, `_count_turrets_near`, `_count_near`, `_open_ground`, `_wakes_den`, `_seen_area`, `_place_turret`, `_place_near`, `_find_spot`, `_spot_fits`, `_make_offsets`, `_place_generator`, `_build_rate_relay`, `_move_to`, `_can_move`, `_spare_relay`, `_drop_targets`, `_nearest_front`, `_in_lane`, `_can_place`, `_neediest_front`, `_next_turret_kind`, `_buy_upgrades`, `_cheapest_upgrade`, `_upgrade_name`, `_seen_in`, `_seen`, `_front_dir`, `_front_point`, `_front_name`, `_count`, `_count_turrets`, `_slots_of`, `_census`, `_changed`, `_say`
+`_ready`, `_physics_process`, `_opening_ring`, `_build`, `_extend_chain`, `_chain_along`, `_mine`, `_mine_rock`, `_rock_spot`, `_rock_in`, `_mark_rock`, `_mark_ahead`, `_dig_kind`, `_miners`, `_diggers_home`, `_sealed`, `_reach_out`, `_dig_to`, `_is_digger`, `_walk_digger`, `_pick_dig_target`, `_mark_corridor`, `_relay_behind`, `_air_defense`, `_air_turrets`, `_away_turrets`, `_target_nest`, `_threat`, `_in_pocket`, `_expedition_tip`, `_mouth_toward`, `_expedition`, `_next_relay_spot`, `_front_toward`, `_count_turrets_near`, `_count_near`, `_open_ground`, `_wakes_den`, `_seen_area`, `_place_turret`, `_place_near`, `_find_spot`, `_spot_fits`, `_make_offsets`, `_place_generator`, `_build_rate_relay`, `_move_to`, `_can_move`, `_spare_relay`, `_drop_targets`, `_nearest_front`, `_in_lane`, `_can_place`, `_neediest_front`, `_next_turret_kind`, `_buy_upgrades`, `_cheapest_upgrade`, `_upgrade_name`, `_seen_in`, `_seen`, `_front_dir`, `_front_point`, `_front_name`, `_count`, `_count_turrets`, `_slots_of`, `_census`, `_changed`, `_say`
 
 ## In scenes and resources
 
@@ -123,4 +124,4 @@ Also: `DROP_COLOR: Color = Color(0.85, 0.62, 0.3)`, `EXPEDITION_COLOR: Color = C
 
 ## Tested by
 
-[bench_bot_scenarios](bench_bot_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_bot](test_bot.md)
+[bench_bot_scenarios](bench_bot_scenarios.md), [ScenarioTest](ScenarioTest.md), [test_bot](test_bot.md), [test_fronts](test_fronts.md)

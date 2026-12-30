@@ -76,8 +76,7 @@ func test_firepower_cost_at_500_turrets() -> void:
 
 func test_routes_cost_on_the_surface() -> void:
 	await start_game(false)
-	var nests: NestDirector = main.nest_director
-	await run_until(func() -> bool: return not nests.placed().is_empty(), 10.0)
+	await run_until(func() -> bool: return not main.front_director.positions().is_empty(), 10.0)
 	await run_for(5.0)
 	main.map_overlays.set_chosen(&"")
 	var off: FrameStats = await _measure_real(MEASURE_SECONDS)
@@ -128,7 +127,7 @@ func _untraced(map_seed: int) -> PackedStringArray:
 			ends = (Vector2(last % size, floori(last / float(size))) * world.cell_px).distance_to(core_at)
 		if ends > 20.0:
 			missing.append("seed %d %s %d at %s: route %d cells, ends %.0f px from the core, distance %.0f, open %s" % [
-				map_seed, "den" if slot >= GpuWorld.NEST_SLOTS else "nest", slot, at.round(), path.size(), ends,
+				map_seed, "den" if slot >= GpuWorld.NEST_SLOTS else "front", slot, at.round(), path.size(), ends,
 				dist[start.y * size + start.x], world.open_structures & (1 << slot) != 0])
 	return missing
 

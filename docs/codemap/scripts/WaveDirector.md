@@ -78,6 +78,7 @@ Stream mode (the surface and cave worlds) has no breaks: enemies come as one con
 - `@export flow_minutes: PackedFloat32Array = [0.0, 10.0, 20.0, 30.0]`: The flow (user, 2026-12-30; DESIGN.md "Enemy flow"): how many enemies come per second at each of these minutes of the run, growing evenly (by a factor) in between. In all about 2.7k by minute 10, 13k by 20 and 51k by 30. It starts as strong as level 7 first was (user, after playing). Minutes go up; both lists are the same length.
 - `@export flow_per_second: PackedFloat32Array = [2.8, 7.0, 33.0, 110.0]`
 - `@export flow_late_growth: float = 1.06`: Past the last point the flow grows by this factor every minute.
+- `@export extra_front_share: float = 0.5`: Every front past the first brings this share of the flow on top (user, 2026-12-30: a front adds enemies, it doesn't split them).
 - `@export stream_level_seconds: float = 60.0`: The level (the wave number in stream mode) rises by one every this many seconds.
 - `@export surge_gap_min: float = 150.0`: Seconds between surges (picked at random in this range).
 - `@export surge_gap_max: float = 270.0`
@@ -93,6 +94,7 @@ Stream mode (the surface and cave worlds) has no breaks: enemies come as one con
 - `static keep_stream: bool = false`: Stream mode is kept across restarts (a static survives the scene reload).
 - `sources_only: bool = false`: Stream mode: enemies only come out of nests (set_nests: the ones with a path to the core). In the closed underground world nothing else is out there, so while every nest is sealed no enemies come and the surge clock waits, but the level still rises (user, 2026-12-17: time presses from the start). Opening a pocket after levels have passed while sealed starts a surge from it at once (only if a whole level passed sealed): the nests built up behind the rock.
 - `sealed_levels: int = 0`: Stream mode: levels began while every nest was sealed and nothing has poured out yet.
+- `fronts: bool = false`: The nests are fronts on the map's edge (FrontDirector, the surface world): every one of them sends enemies all the time, and each adds to the flow (flow_scale).
 - `wave: int = 0`
 - `phase: Phase = Phase.BREAK`
 - `sandbox: bool = false`: Debug sandbox mode (see set_sandbox).
@@ -124,10 +126,11 @@ Stream mode (the surface and cave worlds) has no breaks: enemies come as one con
 - `alive() -> int`: Living enemies at the last report.
 - `flow_at(minute: float) -> float`: Enemies per second the flow brings at *minute* of the run (stream mode).
 - `flow_count(number: int) -> int`: How many enemies the flow brings while level *number* lasts (1 = the first).
+- `flow_scale() -> float`: How many times flow_at comes in all: more with every front past the first (extra_front_share).
 - `flow_minute() -> float`: Minutes the flow has run. It follows the level clock, so a head start begins further along it.
 - `curve_count(number: int) -> int`: How many enemies wave *number* has on the wave curve (base_enemies and its growth). In stream mode the flow sets the numbers instead; surges and den hordes are still sized by this.
 - `plan_for(number: int) -> WavePlan`: What wave *number* brings (1 = the first wave).
-- `pick_nests(number: int, plan: WavePlan) -> void`: Which nests wave *number* streams out of: 1 early on, later 1 to max_sites (never more than stand). Sets *plan*'s sites (their directions) and site_nests. Seeded like the variants, so the forecast matches the wave while the nests stay the same.
+- `pick_nests(number: int, plan: WavePlan) -> void`: Which nests wave *number* streams out of: 1 early on, later 1 to max_sites (never more than stand); of fronts, all of them. Sets *plan*'s sites (their directions) and site_nests. Seeded like the variants, so the forecast matches the wave while the nests stay the same.
 - `roll_sites(number: int) -> PackedFloat32Array`: Where wave *number* comes from: 1 direction early on, later 1 to max_sites, at least site_spacing_degrees apart. Seeded by run_seed and the wave, like the variants.
 - `roll_variants(number: int, counts: Array[int]) -> Array[EnemyVariant]`: Rolls wave *number*'s variants from its plain *counts* per kind: a kind with many enemies splits in two; each variant may roll an element, a bigger body and affixes (more likely in later waves). A tougher variant comes in fewer (count / HP multiplier). Seeded by run_seed and the wave, so the forecast matches what spawns.
 - `is_boss_wave(number: int) -> bool`: Whether wave *number* brings a boss (medium or big).
@@ -163,4 +166,4 @@ Stream mode (the surface and cave worlds) has no breaks: enemies come as one con
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_dens](test_dens.md), [test_nests](test_nests.md), [test_noise](test_noise.md), [test_progression_sim](test_progression_sim.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_tech_tree](test_tech_tree.md), [test_waves](test_waves.md)
+[ScenarioTest](ScenarioTest.md), [test_dens](test_dens.md), [test_fronts](test_fronts.md), [test_nests](test_nests.md), [test_noise](test_noise.md), [test_progression_sim](test_progression_sim.md), [test_sandbox_tools](test_sandbox_tools.md), [test_sappers_bosses](test_sappers_bosses.md), [test_tech_tree](test_tech_tree.md), [test_waves](test_waves.md)

@@ -12,6 +12,7 @@ Exactly what one wave spawns: its enemy variants (base kind, level, size, elemen
 - `variants: Array[EnemyVariant] = []`: What spawns; each enemy belongs to one of these (its index is the enemy's variant).
 - `sites: PackedFloat32Array = PackedFloat32Array([0.0])`: Where the wave comes from: directions from the core, in radians (0 east, PI / 2 south, as on screen). Enemies spawn in the land outside the cocoon in these directions, on ground no building sees; they split evenly between them.
 - `site_nests: PackedInt32Array = PackedInt32Array()`: The nest slot each site streams out of (NestDirector); empty when the wave comes from bare directions (no nests on the map).
+- `from_fronts: bool = false`: The sites are fronts on the map's edge (FrontDirector) rather than nests.
 
 ## Constants
 
@@ -43,4 +44,4 @@ Also: `DIRECTION_NAMES: PackedStringArray`
 
 ## Tested by
 
-[test_alerts](test_alerts.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_progression_sim](test_progression_sim.md), [test_tech_tree](test_tech_tree.md), [test_waves](test_waves.md)
+[test_alerts](test_alerts.md), [test_fronts](test_fronts.md), [test_nests](test_nests.md), [test_phase5](test_phase5.md), [test_progression_sim](test_progression_sim.md), [test_tech_tree](test_tech_tree.md), [test_waves](test_waves.md)

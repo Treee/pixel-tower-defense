@@ -33,7 +33,7 @@ var _chevrons: PackedVector2Array = PackedVector2Array()
 func _init(world: GpuWorld = null) -> void:
 	id = &"routes"
 	title = "Enemy routes"
-	hint = "The way ground enemies walk from each nest and den to the core. Closer to the right end of the scale where more routes meet."
+	hint = "The way ground enemies walk from each front, nest and den to the core. Closer to the right end of the scale where more routes meet."
 	refresh_seconds = 2.0
 	_world = world
 	if world != null:
@@ -117,14 +117,15 @@ func value_at(at: Vector2) -> String:
 			var here: Vector2i = _sources_at.get(index, Vector2i.ZERO)
 			if here.x + here.y > best.x + best.y:
 				best = here
-	return "" if best == Vector2i.ZERO else route_text(best)
+	return "" if best == Vector2i.ZERO else route_text(best, _world != null and _world.is_front(0))
 
 
-## The tooltip line for a cell on the routes of [param sources].x nests and .y dens.
-static func route_text(sources: Vector2i) -> String:
+## The tooltip line for a cell on the routes of [param sources].x nests (or fronts, with
+## [param fronts]) and .y dens.
+static func route_text(sources: Vector2i, fronts: bool = false) -> String:
 	var parts: PackedStringArray = PackedStringArray()
 	if sources.x > 0:
-		parts.append("%d nest%s" % [sources.x, "" if sources.x == 1 else "s"])
+		parts.append("%d %s%s" % [sources.x, "front" if fronts else "nest", "" if sources.x == 1 else "s"])
 	if sources.y > 0:
 		parts.append("%d den%s" % [sources.y, "" if sources.y == 1 else "s"])
 	return "Enemy route from %s" % " and ".join(parts)

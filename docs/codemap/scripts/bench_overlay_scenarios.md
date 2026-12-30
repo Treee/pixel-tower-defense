@@ -23,4 +23,4 @@ Also: `TURRET_COUNT: int = 500`, `TURRETS: Array[int]`, `STEP: float = 8.0`, `SE
 
 ## Uses
 
-[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [FirepowerLayer](FirepowerLayer.md), [FrameCosts](FrameCosts.md), [FrameStats](FrameStats.md), [GpuWorld](GpuWorld.md), [NestDirector](NestDirector.md), [RoutesLayer](RoutesLayer.md), [ScenarioTest](ScenarioTest.md)
+[BuildingCatalog](BuildingCatalog.md), [BuildingLayout](BuildingLayout.md), [FirepowerLayer](FirepowerLayer.md), [FrameCosts](FrameCosts.md), [FrameStats](FrameStats.md), [GpuWorld](GpuWorld.md), [RoutesLayer](RoutesLayer.md), [ScenarioTest](ScenarioTest.md)

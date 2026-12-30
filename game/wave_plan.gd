@@ -21,6 +21,8 @@ var sites: PackedFloat32Array = PackedFloat32Array([0.0])
 ## The nest slot each site streams out of (NestDirector); empty when the wave comes from bare
 ## directions (no nests on the map).
 var site_nests: PackedInt32Array = PackedInt32Array()
+## The sites are fronts on the map's edge (FrontDirector) rather than nests.
+var from_fronts: bool = false
 
 const DIRECTION_NAMES: PackedStringArray = ["east", "south-east", "south", "south-west", "west",
 	"north-west", "north", "north-east"]
@@ -62,7 +64,7 @@ func sites_text() -> String:
 	for angle: float in sites:
 		names.append(direction_name(angle))
 	var tail: String = ""
-	if not site_nests.is_empty():
+	if not site_nests.is_empty() and not from_fronts:
 		tail = " burrow" if names.size() == 1 else " burrows"
 	if names.size() <= 1:
 		return "From the %s%s" % [names[0] if names.size() == 1 else "edges", tail]

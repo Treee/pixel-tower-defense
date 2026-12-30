@@ -10,10 +10,13 @@ signal navigate_requested(at: Vector2)
 
 const VIEW_COLOR: Color = Color(1.0, 1.0, 1.0, 0.85)
 const THREAT_RADIUS: float = 3.0
+## How long a front's arrowhead is, in the picture's pixels.
+const FRONT_SIZE: float = 9.0
 
 var _world_size: float = 1.0
 var _view: Rect2 = Rect2()
 var _threats: Array[Dictionary] = [] # {at, color}
+var _fronts: Array[Vector2] = []
 var _dragging: bool = false
 var _field: Texture2D
 var _field_cell: float = 1.0
@@ -53,6 +56,12 @@ func show_threats(alerts: Array[AlertBoard.Alert]) -> void:
 		if alert.arrow and not alert.entries.is_empty() and alert.entries[0].has("at"):
 			_threats.append({"at": alert.entries[0]["at"],
 				"color": get_theme_color(AlertStrip.SEVERITY_TOKENS[alert.severity], &"UiTokens")})
+	marks_layer.queue_redraw()
+
+
+## The fronts on the map's edge enemies come from: arrowheads pointing at the core, all run long.
+func show_fronts(places: Array[Vector2]) -> void:
+	_fronts = places
 	marks_layer.queue_redraw()
 
 
@@ -101,6 +110,15 @@ func _draw_marks() -> void:
 		var at: Vector2 = to_map(threat["at"])
 		marks_layer.draw_circle(at, THREAT_RADIUS + 1.0, Color(0.0, 0.0, 0.0, 0.8))
 		marks_layer.draw_circle(at, THREAT_RADIUS, threat["color"])
+	for front: Vector2 in _fronts:
+		var tip: Vector2 = to_map(front)
+		var inward: Vector2 = tip.direction_to(picture.size * 0.5)
+		tip += inward * FRONT_SIZE
+		var side: Vector2 = inward.orthogonal() * FRONT_SIZE * 0.6
+		var head: PackedVector2Array = [tip, tip - inward * FRONT_SIZE + side, tip - inward * FRONT_SIZE - side]
+		marks_layer.draw_colored_polygon(head, get_theme_color(&"danger", &"UiTokens"))
+		head.append(tip)
+		marks_layer.draw_polyline(head, Color(0.0, 0.0, 0.0, 0.8), 1.0)
 
 
 func _on_picture_input(event: InputEvent) -> void:

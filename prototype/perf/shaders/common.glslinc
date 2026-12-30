@@ -416,7 +416,8 @@ uint element_of(Variant v) { return (v.size >> 8) & 0xFFu; }
 #define VF_BOSS 2u
 // Enemy buildings never move (see STRUCTURE_SLOTS): a nest streams waves; a den holds a horde
 // (VF_AWAKE while it pours out; VF_EMPTY once its horde and boss are out: it crumbles on its
-// next tick).
+// next tick). A nest that is VF_EMPTY is a front: only a spot on the map's edge where enemies
+// enter, never drawn.
 #define VF_NEST 4u
 #define VF_DEN 8u
 #define VF_AWAKE 16u
@@ -428,6 +429,7 @@ uint element_of(Variant v) { return (v.size >> 8) & 0xFFu; }
 bool is_sapper(Variant v) { return ((v.size >> 16) & VF_SAPPER) != 0u; }
 bool is_boss(Variant v) { return ((v.size >> 16) & VF_BOSS) != 0u; }
 bool is_nest(Variant v) { return ((v.size >> 16) & VF_NEST) != 0u; }
+bool is_front(Variant v) { return ((v.size >> 16) & (VF_NEST | VF_EMPTY)) == (VF_NEST | VF_EMPTY); }
 bool is_den(Variant v) { return ((v.size >> 16) & VF_DEN) != 0u; }
 bool is_awake(Variant v) { return ((v.size >> 16) & VF_AWAKE) != 0u; }
 bool is_empty_den(Variant v) { return ((v.size >> 16) & VF_EMPTY) != 0u; }

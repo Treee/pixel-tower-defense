@@ -593,7 +593,7 @@ void run_nest(uint slot) {
 	if (p.frozen == 0u) {
 		atomicOr(stats[STAT_STRUCTURES_OPEN], STAT_OPEN_WRITTEN | (a.hp > 0.0 && structure_open(slot) ? 1u << slot : 0u));
 	}
-	if (a.hp > 0.0) {
+	if (a.hp > 0.0 && !is_front(v)) {
 		// Nests and dens can't be hurt (see above), so they stay off the target list: turrets
 		// would only waste ammo on them.
 		draw_nest(a);
@@ -687,6 +687,8 @@ bool respawn(inout Agent a, uint idx, uint variant) {
 			uint nest = (p.site_nests >> (8u * (idx % count))) & 0xFFu;
 			if (nest > 0u && nest_alive(nest - 1u)) {
 				placed = near_nest(nest - 1u, h, a.pos);
+				// Enemies come only from the fronts: no room at one this tick means none, not elsewhere.
+				closed = closed || is_front(variants[VARIANT_SLOTS + nest - 1u]);
 			}
 		}
 		for (uint attempt = 0u; attempt < 16u && !placed && !closed; attempt++) {

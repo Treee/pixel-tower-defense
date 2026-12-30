@@ -1,7 +1,7 @@
 extends ScenarioTest
 ## The surface world (main.tscn's default map since 2026-12-22; DESIGN.md "Surface world and
-## biomes"): biome regions on the GPU match the plan, Meadow round the core, and every nest
-## stands in a clearing on open ground with a path to the core, on a few seeds.
+## biomes"): biome regions on the GPU match the plan, Meadow round the core, and
+## enemies enter at one front on the map's edge with a path to the core, on a few seeds.
 
 const SEEDS: Array[int] = [4242, 11, 987]
 
@@ -10,32 +10,52 @@ func before_each() -> void:
 	arena = 0 # The full map.
 
 
-func _nests_reach_the_core(map_seed: int) -> void:
-	await start_game(false, false, Callable(), -1.0, map_seed)
-	assert_not_null(world.surface_layout, "the surface world has its plan")
-	var nests: NestDirector = main.nest_director
-	var all_open: bool = await run_until(func() -> bool:
-		return not nests.placed().is_empty() and nests.sources().size() == nests.placed().size(), 10.0)
-	assert_true(all_open, "seed %d: every nest has a path to the core (%d of %d open)"
-		% [map_seed, nests.sources().size(), nests.placed().size()])
-	for slot: int in nests.placed():
-		var at: Vector2i = Vector2i(nests.position_of(slot))
-		var ground: PackedByteArray = world.debug_materials(Rect2i(at - Vector2i(3, 3), Vector2i(7, 7)))
-		for material: int in ground:
-			assert_false(PixelMaterial.is_solid(material) or material == PixelMaterial.WATER,
-				"seed %d: nest %d stands on open, dry ground" % [map_seed, slot])
+# One front on the map's edge, known while the game is still paused, on open ground with a way to
+# the core; no nests; the enemies enter there and nowhere else (user, 2026-12-30, #80).
+func _one_front_on_the_edge(map_seed: int) -> void:
+	await start_game(false, true, _without_dens, -1.0, map_seed)
+	var fronts: FrontDirector = main.front_director
+	assert_true(await run_until(func() -> bool: return not fronts.positions().is_empty(), 10.0), "the front is found")
+	assert_eq(fronts.positions().size(), 1, "one front")
+	assert_eq(main.nest_director.count(), 0, "no nests")
+	if fronts.positions().is_empty():
+		return
+	var at: Vector2 = fronts.positions()[0]
+	var edge: float = minf(minf(at.x, at.y), minf(world_px - at.x, world_px - at.y))
+	assert_lt(edge, 16.0, "seed %d: at the map's edge" % map_seed)
+	for material: int in world.debug_materials(Rect2i(Vector2i(at) - Vector2i(1, 1), Vector2i(3, 3))):
+		assert_false(PixelMaterial.is_solid(material), "seed %d: on open ground" % map_seed)
+	assert_true(await run_until(func() -> bool: return world.open_structures & 1 != 0, 10.0), "it has a way to the core")
+	assert_true(await run_until(func() -> bool: return world.horde_spawned_total >= 1, 30.0), "enemies come")
+	var since: float = game_time
+	await run_until(func() -> bool: return world.horde_spawned_total >= 10, 30.0)
+	# None is farther from the front than a Swarm can have walked by now.
+	var reach: int = ceili(40.0 + EnemyCatalog.SPEEDS[EnemyCatalog.SWARM] * (game_time - since))
+	var near: Rect2i = Rect2i(Vector2i(at) - Vector2i(reach, reach), Vector2i(reach, reach) * 2).intersection(
+		Rect2i(0, 0, world_px, world_px))
+	var all: int = world.debug_horde(Rect2i(0, 0, world_px, world_px))["enemies"]
+	var close: int = world.debug_horde(near)["enemies"]
+	gut.p("seed %d: front at %s, %d enemies, %d within %d px of it, %d agents" % [map_seed, at, all, close, reach, world.agents_alive()])
+	assert_gt(all, 0)
+	assert_eq(close, all, "seed %d: all of them came in at the front" % map_seed)
 
 
-func test_nests_reach_the_core_seed_a() -> void:
-	await _nests_reach_the_core(SEEDS[0])
+func _without_dens(game: Node) -> void:
+	var dens: DenDirector = game.get_node("DenDirector") as DenDirector
+	dens.min_dens = 0
+	dens.max_dens = 0
 
 
-func test_nests_reach_the_core_seed_b() -> void:
-	await _nests_reach_the_core(SEEDS[1])
+func test_one_front_on_the_edge_seed_a() -> void:
+	await _one_front_on_the_edge(SEEDS[0])
 
 
-func test_nests_reach_the_core_seed_c() -> void:
-	await _nests_reach_the_core(SEEDS[2])
+func test_one_front_on_the_edge_seed_b() -> void:
+	await _one_front_on_the_edge(SEEDS[1])
+
+
+func test_one_front_on_the_edge_seed_c() -> void:
+	await _one_front_on_the_edge(SEEDS[2])
 
 
 func test_biomes_on_the_map_follow_the_plan() -> void:
@@ -137,27 +157,30 @@ func test_scorch_marks_fade() -> void:
 
 
 # Noise is off as a trial (DESIGN.md "Enemy flow"): building and digging change nothing about
-# the nests, and the overlay isn't offered.
+# the flow, and the overlay isn't offered.
 func test_noise_is_off() -> void:
 	await start_game(false, true)
-	var nests: NestDirector = main.nest_director
-	assert_true(await run_until(func() -> bool: return not nests.sources().is_empty(), 10.0), "a nest is open")
+	assert_true(await run_until(func() -> bool: return not waves.nests.is_empty(), 10.0), "a front is open")
 	for i: int in 4:
 		assert_ne(place_built(Vector2(20.0 + 8.0 * i, 20.0), BuildingCatalog.GUN), BuildingLayout.NO_BUILDING, "a gun is built")
 	await run_for(3.0)
 	assert_null(main.map_overlays.layer(&"noise"), "no Noise overlay")
 	assert_eq(main.noise.noise_at(core_at + Vector2(20, 20)), 0.0, "building made no noise")
-	for slot: int in nests.sources():
-		assert_eq(nests.rate_of(slot), 1.0, "nest %d at its normal rate" % slot)
-		assert_eq(waves.rate_of_nest(slot), 1.0, "and so does its stream")
+	for slot: int in waves.nests:
+		assert_eq(waves.rate_of_nest(slot), 1.0, "front %d streams at its normal rate" % slot)
 	assert_eq(waves.surge_clock(), 1.0, "surges keep their normal clock")
 
 
 # The flow starts almost at once (user, 2026-12-30; #79): the first enemies are on the map within
 # seconds, and nobody has to wait long for them to reach the core.
 func test_the_flow_starts_early() -> void:
+	var asked: Array[int] = [0]
+	var came: int = 0
 	for map_seed: int in SEEDS:
-		await start_game(false, true, Callable(), -1.0, map_seed)
+		await start_game(false, true, _without_dens, -1.0, map_seed)
+		waves.spawn_requested.connect(func(counts: Array[int]) -> void:
+			for count: int in counts:
+				asked[0] += count)
 		game_time = 0.0
 		var hit: Array[float] = [-1.0]
 		var on_map: float = -1.0
@@ -168,13 +191,35 @@ func test_the_flow_starts_early() -> void:
 			if core_damage > 0:
 				hit[0] = game_time
 		var near: float = INF
-		for slot: int in main.nest_director.sources():
-			near = minf(near, main.nest_director.position_of(slot).distance_to(core_at))
-		gut.p("seed %d: first enemy on the map at %.0f s, at the core at %.0f s; nearest nest %d px out"
+		for at: Vector2 in main.front_director.positions().values():
+			near = minf(near, at.distance_to(core_at))
+		gut.p("seed %d: first enemy on the map at %.0f s, at the core at %.0f s; the front %d px out"
 			% [map_seed, on_map, hit[0], roundi(near)])
 		assert_between(on_map, 0.0, 30.0, "seed %d: the first enemies set off early" % map_seed)
 		assert_gt(hit[0], 0.0, "seed %d: they reach an undefended core" % map_seed)
+		came += world.horde_spawned_total
 		main.queue_free()
 		main = null
 		await get_tree().process_frame
 		await get_tree().process_frame
+	gut.p("the flow asked for %d enemies, %d came" % [asked[0], came])
+	assert_between(came / maxf(asked[0], 1.0), 0.6, 1.25, "most of the flow comes in at the front (the first few are lost, #95)")
+
+
+# Surface runs have no nests (#80): the bot still builds and fights, on the front's side.
+func test_the_bot_plays_without_nests() -> void:
+	await start_game(false, true, _without_dens, -1.0, SEEDS[0])
+	main.bot_player.set_active(true)
+	await run_for(80.0)
+	var turrets: int = 0
+	var facing: int = 0
+	var front: Vector2 = main.front_director.positions()[0]
+	for slot: int in buildings.layout.slots():
+		if BuildingCatalog.is_turret(buildings.layout.kind_of(slot)):
+			turrets += 1
+			if (buildings.layout.position_of(slot) - core_at).dot(front - core_at) > 0.0:
+				facing += 1
+	gut.p("%d turrets, %d on the front's side; %d kills, core lost %d" % [turrets, facing, kills, core_damage])
+	assert_gt(turrets, 3, "it builds turrets")
+	assert_gt(kills, 20, "it holds the flow off")
+	assert_gt(run_state.core_hp, 0, "the core stands")

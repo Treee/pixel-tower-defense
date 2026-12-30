@@ -191,6 +191,9 @@ const VF_AWAKE: int = 16
 const VF_EMPTY: int = 32
 ## The nest flag in a variant record (VF_NEST in common.glslinc).
 const VF_NEST: int = 4
+## A front (see place_front): a nest that is "empty", so it is never drawn (is_front in
+## common.glslinc).
+const VF_FRONT: int = VF_NEST | VF_EMPTY
 ## How enemy buildings look: their body color (variant record).
 const NEST_COLOR: Color = Color(0.55, 0.22, 0.5)
 const DEN_COLOR: Color = Color(0.42, 0.3, 0.22)
@@ -565,6 +568,8 @@ var _sandbox_slot: int = 0
 ## Nests: the slots waiting to be placed (slot -> direction from the core in radians; the GPU
 ## places one per tick on unseen ground near that direction until one fits).
 var _nest_requests: Dictionary[int, float] = {}
+# Fronts waiting to be opened: slot -> position.
+var _front_places: Dictionary[int, Vector2] = {}
 ## Each requested structure's record (its max HP for placing it in a pocket).
 var _structure_records: Dictionary[int, PackedByteArray] = {}
 ## The underground world's plan when terrain.caves (null otherwise): made with the map, it
@@ -581,6 +586,9 @@ var _site_nests: int = 0
 ## the outer land (until then no spot there has a path and they would land far off course).
 var _ticks_since_map: int = 0
 const NEST_SETTLE_TICKS: int = 120
+## Relax passes per flow cell of the map's width on a new map (even; a pass carries the field one
+## cell on, and routes wind).
+const SETTLE_FLOW_PASSES: int = 2
 var _kill_all_requested: bool = false
 var _horde: HordeLayer = null # Render thread (made in _init_gpu when pixel_horde is on).
 # The horde's shared buffers the turrets and bullets passes bind: _horde's, or tiny stand-ins
@@ -950,6 +958,8 @@ func _run_tick(delta: float, view_only: bool) -> void:
 		_ticks_since_map += 1
 	tick.pocket_stamps = _pocket_stamps
 	_pocket_stamps = []
+	if not _regenerate_requested:
+		_open_fronts(tick)
 	var plan: StructureSites = surface_layout
 	if cave_layout != null:
 		plan = cave_layout
@@ -1336,6 +1346,23 @@ func place_nest(slot: int, angle: float, hp: float, size: int, worth: float) -> 
 		_place_structure(slot, angle, structure_bytes(hp, size, worth, VF_NEST, NEST_COLOR))
 
 
+## Opens front [param slot] (one of the nest slots) at [param at]: an unseen spot enemies enter
+## the map round (FrontDirector picks it).
+func place_front(slot: int, at: Vector2) -> void:
+	if slot < 0 or slot >= NEST_SLOTS:
+		return
+	var record: PackedByteArray = structure_bytes(1.0, 1, 0.0, VF_FRONT, NEST_COLOR)
+	_variant_uploads[VARIANT_SLOTS + slot] = record
+	_structure_records[slot] = record
+	_front_places[slot] = at
+
+
+## Whether [param slot] is a front rather than a nest or den.
+func is_front(slot: int) -> bool:
+	return structure_positions.has(slot) and _structure_records.has(slot) \
+		and (_structure_records[slot].decode_u32(12) >> 16) & VF_FRONT == VF_FRONT
+
+
 ## Puts den [param index] (0 to DEN_SLOTS - 1) on the map, asleep, like [method place_nest]
 ## (its structure slot is NEST_SLOTS + index).
 func place_den(index: int, angle: float, hp: float, size: int, worth: float) -> void:
@@ -1485,17 +1512,7 @@ func _place_at_sites(tick: TickInput, plan: StructureSites) -> void:
 			push_warning("No free site left for structure %d" % slot)
 			_nest_requests.erase(slot)
 			continue
-		var hp: float = _structure_records[slot].decode_float(0)
-		var bytes: PackedByteArray = PackedByteArray()
-		bytes.resize(AGENT_BYTES)
-		bytes.encode_float(0, at.x)
-		bytes.encode_float(4, at.y)
-		bytes.encode_float(8, hp) # dir.x: the max HP it was built with (see run_nest).
-		bytes.encode_float(16, hp)
-		bytes.encode_u32(20, EnemyCatalog.MULTIPIXEL)
-		bytes.encode_u32(24, hash([world_seed, slot]))
-		bytes.encode_u32(28, VARIANT_SLOTS + slot)
-		tick.structure_writes[slot] = bytes
+		tick.structure_writes[slot] = _structure_agent(slot, at)
 		placed[slot] = at
 		if slot >= NEST_SLOTS and plan == surface_layout:
 			_den_hints[slot] = at
@@ -1503,6 +1520,31 @@ func _place_at_sites(tick: TickInput, plan: StructureSites) -> void:
 	# Cleared now: several ticks can run before the deferred report.
 	_nest_requests.clear()
 	_on_nests_read.call_deferred(0, placed)
+
+
+# Opens the fronts asked for since the last tick at their spots.
+func _open_fronts(tick: TickInput) -> void:
+	if _front_places.is_empty():
+		return
+	for slot: int in _front_places:
+		tick.structure_writes[slot] = _structure_agent(slot, _front_places[slot])
+	_on_nests_read.call_deferred(0, _front_places)
+	_front_places = {}
+
+
+# The agent record of structure [param slot] standing at [param at].
+func _structure_agent(slot: int, at: Vector2) -> PackedByteArray:
+	var hp: float = _structure_records[slot].decode_float(0)
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(AGENT_BYTES)
+	bytes.encode_float(0, at.x)
+	bytes.encode_float(4, at.y)
+	bytes.encode_float(8, hp) # dir.x: the max HP it was built with (see run_nest).
+	bytes.encode_float(16, hp)
+	bytes.encode_u32(20, EnemyCatalog.MULTIPIXEL)
+	bytes.encode_u32(24, hash([world_seed, slot]))
+	bytes.encode_u32(28, VARIANT_SLOTS + slot)
+	return bytes
 
 
 # Enemy buildings live in the game only (the perf scene's auto-respawn uses every agent).
@@ -2372,6 +2414,8 @@ func _gpu_frame(tick: TickInput) -> void:
 	if tick.occupancy_dirty and tick.turrets > 0:
 		_dispatch(list, _p_occupancy, _set_occupancy, _push([ws, ws, tick.turrets, 0]),
 			_slot_groups(tick.turrets).x, _slot_groups(tick.turrets).y)
+	if tick.regenerate or not tick.world_load.is_empty():
+		_settle_flow(list)
 	_dispatch_sim(list, tick)
 	# Colors, then agents (which also fill the spatial grid), then turrets on top. While
 	# paused (view only) agents and turrets are only drawn.
@@ -2495,6 +2539,17 @@ func _gpu_frame(tick: TickInput) -> void:
 func _canopy_push(tick: TickInput, mode: int) -> PackedByteArray:
 	return _push([world_size, world_size, mode, _frame, tick.cursor.x, tick.cursor.y, tick.cursor.z,
 		int(int(tick.preview.w) != 0), int(hide_unexplored), tick.time, int(lighting), 0])
+
+
+# A new map's ground distance field, relaxed until it has crossed the whole map: FrontDirector
+# finds the fronts with it before the first tick, also while the game starts paused.
+func _settle_flow(list: int) -> void:
+	var fs: int = flow_size()
+	var groups: int = ceili(fs / 8.0)
+	_dispatch(list, _p_cost, _set_cost, _push([fs, fs, world_size, world_size, cell_px, int(_buildings_block())]),
+		groups, groups)
+	for i: int in fs * SETTLE_FLOW_PASSES: # Even, so the result lands in _dist_a.
+		_dispatch(list, _p_relax, _set_relax_ab if i % 2 == 0 else _set_relax_ba, _push([fs, fs]), groups, groups)
 
 
 # The simulation passes of a tick: material sim and flow field (skipped while paused), and
