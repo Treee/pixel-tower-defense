@@ -367,9 +367,10 @@ How many enemies come over a run was the sum of separate numbers (level count, n
 - **A tech research raises the number of fronts (user; #82)**, not time or beating a boss, so the player sets how fast it gets harder. Like floors in a dungeon or tower: each run plays on a map set up for that run's parameters.
 - **Surges become swells (#81):** the flow climbs for a while, then eases off.
 - **Noise is switched off as a trial (#78, built 2026-12-30).** With the overlay it no longer feels needed. If it isn't missed, the code goes too. Off: nests stream at their normal rate (1x; a quiet nest used to give 0.5x), surges keep their normal clock, there is no Noise overlay or hover text, and dens wake only when hit or built near. `Main.noise_on` brings it back.
-- **Dens and nests get a rework after the terrain changes (#84).** Until then they stay as they are.
+- **A researched front opens from the next run (user)**, so fronts never move in the middle of a fight.
+- **Dens and nests get a rework after the terrain changes (#84).** Until then surface runs have **no nests** (user; part of #80), so the fronts stay clear; dens stay as they are.
 - **Targets:** about 60k kills in a good 30-minute run sounds right (user), maybe more. *First numbers (Claude, to tune), one side:* 0.5 enemies/s in minute 1, 7 at minute 10, 33 at minute 20, 110 at minute 30: about 1.5k, 12k and 50k in total. Swells: about a quarter of a run's enemies. Each extra front: +50%. Dens: no target until their rework.
-- **Open:** how the player moves between runs, going back to an easier floor included (#86); what else a floor sets; whether a researched front opens at once or from the next run (#82).
+- **Open:** how the player moves between runs, going back to an easier floor included (#86); what else a floor sets.
 
 ## The enemy as an opponent: digging, gathering, nest growth (user, 2026-12-21; decided, not built)
 From a first-time player's feedback (a friend, 2026-12-21): fun but "weird"; there is no reason to mine near enemies except being attacked, and a sealed hive left alone just grows until it's too much ("like exploring the whole map in a factory game and letting it rest: annoying rather than fun"). He expected enemies to dig out on their own, or waves per hive rather than global. Claude's read: the threat is a clock (global level, sealed burrows growing), not an opponent; waiting is punished but nothing pulls the player toward the enemy.
