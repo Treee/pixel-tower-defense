@@ -106,3 +106,24 @@ func test_the_inspector_shows_what_it_makes() -> void:
 	var info: BuildingInfo = _buildings.info(_extractor(EXPLOSIVE_AT))
 	assert_true(InspectorText.stats(info).has(PackedStringArray(["Makes", "2 rubble/s"])))
 	assert_true(InspectorText.stats(info).has(PackedStringArray(["Vent", "Explosive Gas"])))
+
+
+func test_black_ground_hides_what_was_never_seen() -> void:
+	var dark: PackedByteArray = PackedByteArray()
+	dark.resize(WORLD * WORLD * 4)
+	_actions.set_visibility(dark)
+	assert_false(_actions.is_hidden(POISON_AT), "the known map hides nothing")
+	_actions.undiscovered_black = true
+	for kind: int in [BuildingCatalog.GUN, BuildingCatalog.EXTRACTOR]:
+		assert_eq(_actions.refusal(POISON_AT, [], kind), "Undiscovered ground")
+	var seen: PackedByteArray = PackedByteArray()
+	seen.resize(WORLD * WORLD)
+	seen.fill(WorldMasks.EXPLORED)
+	_put_vent(seen, POISON_AT, WorldMasks.EXPLORED)
+	var masks: WorldMasks = WorldMasks.new(WORLD)
+	masks.update(seen)
+	_actions.set_masks(masks)
+	assert_false(_actions.is_hidden(POISON_AT), "seen before stays known")
+	assert_eq(_actions.refusal(POISON_AT, [], BuildingCatalog.GUN), "Only an extractor goes on a vent")
+	_actions.set_visibility(PackedByteArray())
+	assert_false(_actions.is_hidden(EXPLOSIVE_AT), "all in sight with fog off")

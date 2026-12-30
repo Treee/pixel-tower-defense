@@ -8,6 +8,8 @@ extends RefCounted
 ## Visibility bits of a cell (fog_sight.glsl): seen now, seen at some point.
 const VIS_SEEN: int = 1
 const VIS_EXPLORED: int = 2
+## Seen at some point, by the fog's memory (VIS_REMEMBERED in probe.glsl).
+const VIS_REMEMBERED: int = 4
 ## Result layout, in 4-byte words (probe.glsl).
 const WORDS: int = 28
 const HOVERED_AT: int = 3
@@ -124,6 +126,12 @@ func is_seen() -> bool:
 ## Whether the cell was ever seen (its material is known, as last seen).
 func is_explored() -> bool:
 	return visibility & (VIS_SEEN | VIS_EXPLORED) != 0
+
+
+## Whether the player ever had the cell in sight, now or before. False is ground that undiscovered
+## black hides (#50).
+func is_discovered() -> bool:
+	return visibility & (VIS_SEEN | VIS_REMEMBERED) != 0
 
 
 ## Units in a debris pile here (rubble or ore bits; a pile's life byte, at least 1).

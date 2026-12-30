@@ -11,6 +11,8 @@ The bottom-left minimap: the world's own rendered texture (GpuWorld.texture) sca
 ## Properties
 
 - `@onready picture: TextureRect = %Picture`
+- `@onready field_layer: Control = %Field`
+- `@onready marks_layer: Control = %Marks`
 
 ## Constants
 
@@ -22,12 +24,13 @@ The bottom-left minimap: the world's own rendered texture (GpuWorld.texture) sca
 - `show_view(view: Rect2) -> void`: The camera's view, in world pixels.
 - `show_threats(alerts: Array[AlertBoard.Alert]) -> void`: Threat alerts (AlertBoard.Alert with arrow set and a position) as dots.
 - `show_field(texture: Texture2D, cell: float, tint: Color) -> void`: The active overlay's field picture (null for none): *cell* world pixels a texel, from the world's top left, drawn with *tint*. Updates to the texture show by themselves.
+- `hide_undiscovered(memory: Texture2D) -> void`: Hides the overlay's field on ground never seen, by *memory* (GpuWorld.memory_texture); null shows it everywhere.
 - `to_map(world: Vector2) -> Vector2`: World position -> the picture's pixels, and back.
 - `to_world(map: Vector2) -> Vector2`
 
 ## Private methods
 
-`_ready`, `_draw_marks`, `_on_picture_input`
+`_ready`, `_fit_field_material`, `_draw_field`, `_draw_marks`, `_on_picture_input`
 
 ## In scenes and resources
 
@@ -35,7 +38,7 @@ The bottom-left minimap: the world's own rendered texture (GpuWorld.texture) sca
 
 ## Uses
 
-[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md)
+[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [MapOverlays](MapOverlays.md)
 
 ## Used by
 

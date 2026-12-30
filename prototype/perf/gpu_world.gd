@@ -326,6 +326,7 @@ var turret_range_scale: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
 @export var fog_of_war: bool = true
 ## On = ground never seen is black until explored. Off (default) = the map is known: ground out
 ## of sight shows dim (as last seen, or as it is if never seen) and only sight shows enemies.
+## In the game, change it through Main.set_undiscovered_black, so the UI keeps quiet about it too.
 @export var hide_unexplored: bool = false
 ## How far the core sees, in world pixels.
 @export var core_sight: float = 40.0
@@ -440,6 +441,8 @@ var night_share: float = 0.0
 
 ## Displays the world colors; assign to a Sprite2D or TextureRect.
 var texture: Texture2DRD = Texture2DRD.new()
+## The terrain as last seen: alpha 1 where the ground was ever in sight, 0 where it never was.
+var memory_texture: Texture2DRD = Texture2DRD.new()
 var agent_count: int = 10000:
 	set(value):
 		agent_count = clampi(value, 0, max_agents)
@@ -834,6 +837,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	memory_texture.texture_rd_rid = RID() # Overlay materials may outlive the texture freed below.
 	RenderingServer.call_on_render_thread(_free_gpu)
 
 
@@ -841,6 +845,7 @@ func _process(_delta: float) -> void:
 	_real_time = fmod(Time.get_ticks_msec() / 1000.0, 3600.0)
 	if not _texture_assigned and _lit_tex.is_valid():
 		texture.texture_rd_rid = _lit_tex
+		memory_texture.texture_rd_rid = _memory_tex
 		_texture_assigned = true
 	# GPU timestamps become readable a few frames after they were captured, and most frames
 	# have no sim tick, so look for them every frame.
@@ -2074,8 +2079,8 @@ func _init_gpu() -> void:
 		PackedByteArray())
 	_sight_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, storage | copy_both,
 		PackedByteArray())
-	_memory_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, storage | copy_both,
-		PackedByteArray())
+	_memory_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,
+		storage | copy_both | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT, PackedByteArray())
 	_occupancy_tex = _make_texture(world_size, RenderingDevice.DATA_FORMAT_R32_UINT, storage | copy_both,
 		PackedByteArray())
 	# Made without data, these hold whatever the GPU memory last held (a freed world's buildings
@@ -2169,12 +2174,14 @@ func _init_gpu() -> void:
 		_buffer(14, _debris_buf), _buffer(15, _variants_buf),
 		_buffer(16, _turrets_buf), _image(10, _occupancy_tex), _buffer(12, _building_damage_buf), _buffer(17, _status_buf),
 		_image(18, _sap_dist_a), _image(19, _fly_dist_a), _image(20, _route_dist_a[0]), _image(21, _route_dist_a[1]),
+		_image(22, _memory_tex),
 		_buffer(23, _agent_status_buf)])
 	_set_collect = _make_set(collect_shader, [_image(0, _world_tex), _buffer(8, _stats_buf)])
 	var masks_shader: RID = _make_shader(SHADER_MASKS)
 	_p_masks = _rd.compute_pipeline_create(masks_shader)
 	_masks_buf = _zero_buffer(world_size * world_size) # One byte per pixel.
-	_set_masks = _make_set(masks_shader, [_image(0, _world_tex), _buffer(1, _masks_buf), _image(2, _deco_tex)])
+	_set_masks = _make_set(masks_shader, [_image(0, _world_tex), _buffer(1, _masks_buf), _image(2, _deco_tex),
+		_image(3, _memory_tex)])
 	var probe_shader: RID = _make_shader(SHADER_PROBE)
 	_p_probe = _rd.compute_pipeline_create(probe_shader)
 	var probe_words: PackedInt32Array = PackedInt32Array()
@@ -2191,7 +2198,7 @@ func _init_gpu() -> void:
 	_set_probe = _make_set(probe_shader, [_buffer(0, _agents_buf), _image(1, _world_tex), _image(2, _vis_tex),
 		_buffer(3, _probe_buf), _buffer(4, _variants_buf), _buffer(5, _agent_status_buf),
 		_buffer(6, _horde_buffers.cells_rid()), _buffer(7, _horde_buffers.status_rid()),
-		_buffer(8, _turrets_buf), _image(9, _height_tex)])
+		_buffer(8, _turrets_buf), _image(9, _height_tex), _image(10, _memory_tex)])
 	var horde_hit: Array[RDUniform] = [_buffer(25, _horde_buffers.cells_rid()), _buffer(26, _horde_buffers.damage_rid()),
 		_buffer(27, _horde_buffers.kinds_rid()), _buffer(28, _horde_buffers.bins_rid()),
 		_buffer(29, _horde_buffers.status_rid())]
@@ -2387,7 +2394,7 @@ func _gpu_frame(tick: TickInput) -> void:
 				int(_buildings_block()), tick.nest_angle, agent_speed_scale, int(auto_respawn), core_radius, int(tick.view_only),
 				tick.spawn_mode, tick.spawn_at.x, tick.spawn_at.y,
 				world_seed, -1.0 if terrain.caves else terrain.cocoon_size, _site_nests, terrain.tunnel_width,
-				tick.nest_place, salvage_scale, ore_drop_scale, _structure_slots() | (tick.routes << 16)] + _sites_push()),
+				tick.nest_place, salvage_scale, ore_drop_scale, _structure_slots() | (tick.routes << 16) | (int(hide_unexplored) << 24)] + _sites_push()),
 			ceili(tick.agents / 256.0), 1)
 	# Flying debris moves and lands (only drawn while paused), drawn over the agents.
 	_dispatch(list, _p_debris, _set_debris, _push([ws, ws, _frame, tick.dt, int(tick.view_only), 0, 0, 0]),

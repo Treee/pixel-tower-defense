@@ -21,6 +21,8 @@ const VENT: int = 8
 const VENT_MIDDLE: int = 16
 ## With VENT_MIDDLE: the vent leaks explosive gas (else poison). Mirrors MASK_VENT_EXPLOSIVE.
 const VENT_EXPLOSIVE: int = 32
+## The pixel was in sight at some point. Mirrors MASK_EXPLORED.
+const EXPLORED: int = 64
 ## Any reason in the ground why a building can't be centered here.
 const BLOCKS_BUILDING: int = BODY_ON_ROCK | BODY_ON_VENT
 

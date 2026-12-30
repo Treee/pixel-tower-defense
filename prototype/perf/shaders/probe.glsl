@@ -26,7 +26,7 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Agents {
 layout(set = 0, binding = 1, r32ui) uniform restrict readonly uimage2D world;
 layout(set = 0, binding = 2, r32ui) uniform restrict readonly uimage2D vis;
 // Result words (ProbeResult in probe_result.gd): 0 search key (nearest distance << 16 | index,
-// all ones = none), 1 world cell, 2 visibility bits, 3 hovered index + 1, 4-11 its record,
+// all ones = none), 1 world cell, 2 visibility bits (bit 2: seen at some point), 3 hovered index + 1, 4-11 its record,
 // 12 its status bits (bit k = status k active), 13 followed index + 1, 14-21 its record, 22 its
 // status bits, 23 the nearest horde stack's cell (0 = none), 24 its pixel (x | y << 16), 25 the
 // status bits of its ground, 26 stage 2's scratch (DIG_* bits), 27 1 = marked rock in range of a
@@ -54,6 +54,9 @@ const uint PROBE_HORDE_STATUS_WORDS = 2u;
 
 layout(set = 0, binding = 8, std430) restrict readonly buffer Turrets { Turret turrets[]; };
 layout(set = 0, binding = 9, rg32f) uniform restrict readonly image2D height;
+// Remembered terrain colors (world_render.glsl): alpha 1 = seen at some point.
+layout(set = 0, binding = 10, rgba8) uniform restrict readonly image2D memory;
+const uint VIS_REMEMBERED = 4u; // Mirrored in ProbeResult.
 const uint DIG_REACHED = 1u; // A turret in range can dig the cell.
 const uint DIG_TOO_HIGH = 2u; // A turret in range stands too low for it.
 
@@ -180,7 +183,7 @@ void main() {
 	ivec2 cell = ivec2(floor(p.at));
 	bool inside = all(greaterThanEqual(cell, ivec2(0))) && all(lessThan(cell, p.size));
 	words[1] = inside ? imageLoad(world, cell).r : 0u;
-	words[2] = inside ? imageLoad(vis, cell).r : 0u;
+	words[2] = inside ? imageLoad(vis, cell).r | (imageLoad(memory, cell).a > 0.0 ? VIS_REMEMBERED : 0u) : 0u;
 	words[3] = key == NONE ? 0u : (key & 0xFFFFu) + 1u;
 	if (key != NONE) {
 		copy_agent(key & 0xFFFFu, 4u);

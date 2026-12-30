@@ -68,7 +68,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [BotLayer](scripts/BotLayer.md) | OverlayLayer | 1 | The bot's view (developer layer)… |
 | [FightingLayer](scripts/FightingLayer.md) | OverlayLayer | 1 | Fighting heat (DESIGN.md "Overlays")… |
 | [FirepowerLayer](scripts/FirepowerLayer.md) | OverlayLayer | 1 | Firepower (DESIGN.md "Overlays")… |
-| [MapOverlays](scripts/MapOverlays.md) | Node2D | 1 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
+| [MapOverlays](scripts/MapOverlays.md) | Node2D | 2 | The map overlays (DESIGN.md "Overlays", user 2026-12-23)… |
 | [NoiseLayer](scripts/NoiseLayer.md) | OverlayLayer | 1 | Noise (DESIGN.md "Stream, surges and noise"): the cloud the player's activity sends into the land, which makes nests stream harder and wakes dens. |
 | [OverlayLayer](scripts/OverlayLayer.md) | RefCounted | 10 | One map overlay (DESIGN.md "Overlays", user 2026-12-23): a data source and how it is drawn. |
 | [OverlayPalette](scripts/OverlayPalette.md) | RefCounted | 12 | The map overlays' shared colors (DESIGN.md "Overlays", user 2026-12-29; #71). |
@@ -214,6 +214,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_surface_scenarios](scripts/test_surface_scenarios.md) | ScenarioTest |  | The surface world (main.tscn's default map since 2026-12-22; DESIGN.md "Surface world and biomes")… |
 | [test_target_scenarios](scripts/test_target_scenarios.md) | ScenarioTest |  | Still targets (2026-12-16)… |
 | [test_terrain_scenarios](scripts/test_terrain_scenarios.md) | ScenarioTest |  | Terrain depth bench (user, 2026-12-23; DESIGN.md "Look and lighting", "Terrain depth")… |
+| [test_undiscovered_scenarios](scripts/test_undiscovered_scenarios.md) | ScenarioTest |  | Undiscovered ground that is black (#50)… |
 
 ## test/unit/
 

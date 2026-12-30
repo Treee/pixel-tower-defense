@@ -20,6 +20,7 @@ What the world probe (shaders/probe.glsl) found under the cursor: the world cell
 ## Constants
 
 - `VIS_SEEN: int = 1`: Visibility bits of a cell (fog_sight.glsl): seen now, seen at some point.
+- `VIS_REMEMBERED: int = 4`: Seen at some point, by the fog's memory (VIS_REMEMBERED in probe.glsl).
 - `WORDS: int = 28`: Result layout, in 4-byte words (probe.glsl).
 
 Also: `VIS_EXPLORED: int = 2`, `HOVERED_AT: int = 3`, `FOLLOWED_AT: int = 13`, `STACK_AT: int = 23`, `TOO_HIGH_AT: int = 27`
@@ -29,6 +30,7 @@ Also: `VIS_EXPLORED: int = 2`, `HOVERED_AT: int = 3`, `FOLLOWED_AT: int = 13`, `
 - `static decode(data: PackedByteArray, probe_at: Vector2) -> ProbeResult`: Decodes *data* (the probe buffer) for a probe at *probe_at*.
 - `is_seen() -> bool`: Whether the cell is in sight now (fog hides what is under it otherwise).
 - `is_explored() -> bool`: Whether the cell was ever seen (its material is known, as last seen).
+- `is_discovered() -> bool`: Whether the player ever had the cell in sight, now or before. False is ground that undiscovered black hides (#50).
 - `pile_units() -> int`: Units in a debris pile here (rubble or ore bits; a pile's life byte, at least 1).
 
 ## Private methods
@@ -76,4 +78,4 @@ A pixel horde stack: how many enemies of which horde kind stand on one pixel.
 
 ## Tested by
 
-[ScenarioTest](ScenarioTest.md), [test_dig_scenarios](test_dig_scenarios.md), [test_world_probe](test_world_probe.md)
+[ScenarioTest](ScenarioTest.md), [test_dig_scenarios](test_dig_scenarios.md), [test_undiscovered_scenarios](test_undiscovered_scenarios.md), [test_world_probe](test_world_probe.md)

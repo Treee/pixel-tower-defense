@@ -14,9 +14,17 @@ static func _text(title: String, status: String, severity: BuildingInfo.Severity
 	return {"title": title, "status": status, "severity": severity, "lines": lines}
 
 
-## The ground at the probe's point (null result: nothing known yet).
-static func ground(result: ProbeResult) -> Dictionary:
-	if result == null or not result.is_explored():
+## Ground the player has never seen, while such ground is black: says nothing about it.
+static func undiscovered() -> Dictionary:
+	return _text("Undiscovered", "", BuildingInfo.Severity.OK, PackedStringArray())
+
+
+## The ground at the probe's point (null result: nothing known yet). [param black]: undiscovered
+## ground is black, so only that stays unnamed and ground seen before is told as last seen.
+static func ground(result: ProbeResult, black: bool = false) -> Dictionary:
+	if black and (result == null or not result.is_discovered()):
+		return undiscovered()
+	if result == null or not (black or result.is_explored()):
 		return _text("Unexplored", "", BuildingInfo.Severity.OK, PackedStringArray())
 	var lines: PackedStringArray = []
 	var units: int = result.pile_units()

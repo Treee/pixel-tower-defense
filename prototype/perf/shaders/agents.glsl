@@ -22,6 +22,8 @@ layout(set = 0, binding = 2, rgba8) uniform restrict writeonly image2D color_out
 layout(set = 0, binding = 7, rg32f) uniform restrict readonly image2D height;
 // Fog of war: bit 0 ground visible, bit 1 air visible. Agents out of sight aren't drawn.
 layout(set = 0, binding = 9, r32ui) uniform restrict readonly uimage2D vis;
+// Remembered terrain colors (world_render.glsl): alpha 1 = seen at some point.
+layout(set = 0, binding = 22, rgba8) uniform restrict readonly image2D memory;
 
 // Must match GpuWorld.AGENT_BYTES (32 bytes).
 struct Agent {
@@ -120,6 +122,7 @@ layout(push_constant, std430) uniform Params {
 
 	// Bits 0-15: agents below this index are enemy buildings (STRUCTURE_SLOTS in the game, 0 in
 	// the perf scene). Bits 16-23: alternate route fields in use (0-2; the push block is full).
+	// Bit 24: ground never seen is black (hide_unexplored).
 	uint structure_slots_routes;
 	vec4 sites; // The wave's spawn sites: x, y, z directions from the core (radians), w how many.
 } p;
@@ -468,7 +471,8 @@ bool structure_open(uint slot) {
 
 // A den out of sight still shows (user, 2026-12-15): a faint violet speck at its heart that
 // flashes into a small star every DEN_TWINKLE_TICKS or so (each den on its own beat), so the
-// player can see where not to build before a building's sight reaches it.
+// player can see where not to build before a building's sight reaches it. Not on ground never
+// seen while that is black: it gives nothing away (user, 2026-12-29, #50).
 #define DEN_TWINKLE_TICKS 150.0
 #define DEN_TWINKLE_SHARE 0.18
 void draw_den_twinkle(Agent a, Variant v) {
@@ -499,8 +503,10 @@ void draw_den_twinkle(Agent a, Variant v) {
 // it is hurt; hidden by fog like any ground enemy.
 void draw_nest(Agent a) {
 	Variant v = variants[a.variant];
-	if ((imageLoad(vis, clamp(ivec2(a.pos), ivec2(0), p.world_size - 1)).r & 1u) == 0u) {
-		if (is_den(v) && !is_empty_den(v)) {
+	ivec2 middle = clamp(ivec2(a.pos), ivec2(0), p.world_size - 1);
+	if ((imageLoad(vis, middle).r & 1u) == 0u) {
+		bool hidden = (p.structure_slots_routes & (1u << 24)) != 0u && imageLoad(memory, middle).a == 0.0;
+		if (is_den(v) && !is_empty_den(v) && !hidden) {
 			draw_den_twinkle(a, v);
 		}
 		return;

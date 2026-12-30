@@ -18,6 +18,7 @@ Extractors (user, 2026-12-28; #45): they stand on a vent's middle and nowhere el
 - `test_a_blueprint_a_dark_one_and_a_ruin_pay_nothing() -> void`
 - `test_moves_only_to_another_vent() -> void`
 - `test_the_inspector_shows_what_it_makes() -> void`
+- `test_black_ground_hides_what_was_never_seen() -> void`
 
 ## Private methods
 

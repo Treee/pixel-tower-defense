@@ -260,6 +260,11 @@ func quickbar_tools() -> Array[int]:
 	return quickbar.active_tools()
 
 
+## Hides the minimap's overlay field on ground never seen (see Minimap.hide_undiscovered).
+func hide_undiscovered(memory: Texture2D) -> void:
+	minimap.hide_undiscovered(memory)
+
+
 ## Hands the minimap the world's picture and size (world pixels on a side).
 func set_world(texture: Texture2D, world_size: int) -> void:
 	minimap.setup(texture, world_size)

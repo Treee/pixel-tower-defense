@@ -13,9 +13,15 @@ The map overlays (DESIGN.md "Overlays", user 2026-12-23): holds every OverlayLay
 
 - `@onready field_sprite: Sprite2D = $Field`
 
+## Constants
+
+`KNOWN_GROUND: Shader`
+
 ## Methods
 
 - `add_layer(overlay: OverlayLayer) -> void`
+- `static known_ground_material(memory: Texture2D, map_per_unit: Vector2) -> ShaderMaterial`: A material that shows a CanvasItem only over ground seen at some point: *memory* is GpuWorld.memory_texture, *map_per_unit* the share of the map one unit of the item's own coordinates covers.
+- `hide_undiscovered(memory: Texture2D, world_size: int) -> void`: Hides fields and marks on ground never seen (undiscovered ground is black), by *memory* (GpuWorld.memory_texture) of a *world_size* map; null shows them everywhere.
 - `set_palette(palette: OverlayPalette) -> void`: Gives every layer the colors of *palette* and redraws the shown one; active_changed fires again, so the legend follows.
 - `layers(dev: bool) -> Array[OverlayLayer]`: The layers for the drawer: player layers, and developer ones too with *dev*.
 - `layer(id: StringName) -> OverlayLayer`
@@ -28,11 +34,15 @@ The map overlays (DESIGN.md "Overlays", user 2026-12-23): holds every OverlayLay
 
 ## Private methods
 
-`_ready`, `_apply`, `_process`, `_show_field`, `_draw`
+`_ready`, `_fit_field_material`, `_apply`, `_process`, `_show_field`, `_draw`
 
 ## In scenes and resources
 
 - `game/overlays/map_overlays.tscn` node `.` (Node2D)
+
+## Shaders
+
+`game/overlays/known_ground.gdshader`
 
 ## Uses
 
@@ -40,7 +50,7 @@ The map overlays (DESIGN.md "Overlays", user 2026-12-23): holds every OverlayLay
 
 ## Used by
 
-[Main](Main.md)
+[Main](Main.md), [Minimap](Minimap.md)
 
 ## Tested by
 

@@ -363,6 +363,7 @@ void main() {
 	// Fog: visible terrain is shown live and remembered; explored terrain shows dim as it was
 	// last seen; unexplored terrain is black, or (map known) dim as it is now.
 	float tag = TAG_TERRAIN;
+	bool black = false; // Never seen and not to be known: nothing may be drawn on it.
 	if ((imageLoad(vis, g).r & 1u) != 0u) {
 		imageStore(memory, g, vec4(col, 1.0));
 		if (deco_glow || (m == M_LAVA && lava_flow(vec2(g)) >= LAVA_CRUST)) {
@@ -381,6 +382,7 @@ void main() {
 		if (seen.a == 0.0 && p.hide_unexplored == 0u) {
 			seen = vec4(col, 1.0);
 		}
+		black = seen.a == 0.0;
 		float grey = dot(seen.rgb, vec3(0.3, 0.5, 0.2));
 		col = seen.a > 0.0 ? mix(seen.rgb, vec3(grey), 0.5) * 0.55 : vec3(0.0);
 		// Faint glints out of sight, on ground the player knows.
@@ -394,7 +396,7 @@ void main() {
 			col = mix(col, vec3(0.45, 0.85, 1.0), 0.35);
 		}
 	}
-	if (p.preview_mode != 0u) {
+	if (p.preview_mode != 0u && !black) { // Its edge follows the heights: hidden on black ground.
 		col = preview_tint(col, g);
 	}
 	if (p.show_flow != 0u) {

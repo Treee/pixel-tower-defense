@@ -676,7 +676,8 @@ func placement_preview() -> Dictionary:
 			built.append(at)
 		else:
 			reasons[why] = reasons.get(why, 0) + 1
-	var gas: int = _actions.vent_gas(cells[0]) if kind == BuildingCatalog.EXTRACTOR else VentSpot.NONE
+	var names_vent: bool = kind == BuildingCatalog.EXTRACTOR and not _actions.is_hidden(cells[0])
+	var gas: int = _actions.vent_gas(cells[0]) if names_vent else VentSpot.NONE
 	return {"kind": kind, "count": cells.size(), "placeable": bought, "cost": cost, "budget": budget,
 		"price": _buildings.placement_cost(kind, 0), "power": BuildingCatalog.COSTS[kind] * bought,
 		"rate": _buildings.build_rate_at(cells[0]), "vent_gas": gas, "rubble_rate": _buildings.gas_rubble_rate(gas),
