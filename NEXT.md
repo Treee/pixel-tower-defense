@@ -16,12 +16,13 @@ Current state only, kept under 8 KB: it loads into every session. Tasks, tests a
 - **UI** redesign done, paused. **Progression pacing** accepted (`progression_default.tres`).
 - **Lifetime totals** (2026-12-29, #53): autoload `Lifetime` keeps kills, their worth and the multipliers apart, in `user://lifetime.cfg`. Cheats and sandbox tools stop a run's count; MCP playtests switch `recording` off.
 - **Reset progress** (2026-12-30, #92): Settings, asks first; `LifetimeProgress.reset` keeps the old save as `lifetime.cfg.before_reset`.
+- **Pause menu** (2026-12-30, #97): Esc with nothing to close or cancel; `PauseMenu` in the Hud, `Main._menu_open` holds the game still apart from `_paused`.
 - **Pace bench is out of use** until its redo (#93, user): don't run `bench_pace`.
 - **Milestones** (2026-12-29, #54): `MilestoneCatalog` ladder on lifetime worth; turrets free at 2k/5k/10k/20k, the others give tech points. Tracker top left, pop-up under the time controls. `Main.lifetime` is null in tests unless they hand one in.
 - **Enemy flow** (2026-12-30, #79): on the surface and in caves the numbers follow `WaveDirector.flow_at` (points in the Inspector), not the level; the level sets toughness, kinds and bosses. Surges and dens still size by the old curve (`curve_count`). ProgressionSim doesn't know the flow.
 - **Noise is off as a trial** (2026-12-30, #78): `Main.noise_on` brings it back. Nests stream at 1x, dens wake only when hit or built near.
 - **Tech tree** (2026-12-29, #55): `TechCatalog`, levels in `Lifetime`, window on T; Damage, Economy, Worth, Head start, 3 levels each. For MCP playtests point progress at a throwaway file: `Lifetime.load_from("user://mcp_tech.cfg")`, then restart.
-- **Tests:** GUT 506/506; scenarios 161/161 (2026-12-30). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
+- **Tests:** GUT 509/509; scenarios 167/167 (2026-12-30). They unlock every turret (`keep_locks` tests locks; MCP: `RunState.unlock_all()`).
 
 ## What to do next
 On the GitHub board, not here: https://github.com/users/Treee/projects/3 (`backlog` skill). Milestone "Kills count for something" is built (#52 to #56). Milestone "Enemies build up from one side" is under way (#61, DESIGN.md "Enemy flow"): flow (#79, built), one front on the map edge (#80, built), swells (#81); then research that adds fronts (#82) and a talk on moving between runs (#86). After that terrain (#29, #59), then dens and nests (#84). The bot gets a rules-driven redesign, to talk through first (#83).

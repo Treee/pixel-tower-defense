@@ -2,7 +2,7 @@
 
 `game/ui/hud.gd` · extends `CanvasLayer`
 
-The run's HUD. The floating modules (FloatingHud: core and resources with the alert strip, the wave carousel, time, hint line, quickbar, bottom right the selection inspector, the drawers and the management grid, markers over buildings in trouble, and the cursor tooltip) plus the centered windows (build catalog, statistics, tech tree, settings) and the game-over panel. It only displays what it's told and reports clicks with signals; main wires it up through the methods below. Escape closes the topmost window (settings, tech tree, statistics, the catalog, then a drawer) before the build tools see it; only one drawer is open at a time. Alerts (AlertBoard) come from the buildings' problems, read every alert_refresh real seconds, and from events raised by main (raise_alert) or seen here (the core taking damage).
+The run's HUD. The floating modules (FloatingHud: core and resources with the alert strip, the wave carousel, time, hint line, quickbar, bottom right the selection inspector, the drawers and the management grid, markers over buildings in trouble, and the cursor tooltip) plus the centered windows (build catalog, statistics, tech tree, settings) and the game-over panel. It only displays what it's told and reports clicks with signals; main wires it up through the methods below. Escape closes the topmost window (settings, tech tree, statistics, the catalog, then a drawer) before the build tools see it, and with nothing left to cancel it opens the pause menu (Main asks for it); only one drawer is open at a time. Alerts (AlertBoard) come from the buildings' problems, read every alert_refresh real seconds, and from events raised by main (raise_alert) or seen here (the core taking damage).
 
 ## Signals
 
@@ -16,6 +16,9 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `overlay_picked(id: StringName)`: The player picked a map overlay in the drawer ("" for none).
 - `overlay_follow_tool_toggled(on: bool)`: The player switched "tools show their overlay" on or off.
 - `progress_reset_confirmed`: The player confirmed in the settings that their progress over all runs should start from zero.
+- `pause_menu_toggled(open: bool)`: The pause menu opened or closed: the game stands still while it is open.
+- `restart_confirmed`: The player confirmed in the pause menu that a new run should start.
+- `quit_confirmed`: The player confirmed in the pause menu that the game should quit.
 
 ## Properties
 
@@ -27,6 +30,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `@onready game_over_label: Label = %GameOverLabel`
 - `@onready build_catalog: BuildCatalog = %BuildCatalog`
 - `@onready settings_window: SettingsWindow = %SettingsWindow`
+- `@onready pause_menu: PauseMenu = %PauseMenu`
 - `@onready statistics_window: StatisticsWindow = %StatisticsWindow`
 - `@onready tech_window: TechWindow = %TechWindow`
 - `@onready game_over_tech_button: Button = %GameOverTechButton`
@@ -66,6 +70,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 - `show_view(view: Rect2) -> void`: The camera's view in world pixels, for the minimap's frame.
 - `toggle_build_catalog() -> void`: Opens or closes the build catalog (C or the grid button).
 - `toggle_settings() -> void`
+- `open_pause_menu() -> void`: Opens the pause menu (Esc with nothing left to close or cancel).
 - `show_time(paused: bool, speed: float) -> void`: Shows whether the game is paused and at what speed it runs.
 - `show_resource(resource: int, amount: int, cap: int, sources: Dictionary, net: float, trend: float, limits: PackedStringArray) -> void`: Shows one resource in the HUD (if pinned) and the resources drawer (if open); rubble also prices the quickbar and catalog. See CoreResources.tooltip_for for the arguments.
 - `set_core_hp(hp: int, max_hp: int) -> void`
@@ -100,7 +105,7 @@ The run's HUD. The floating modules (FloatingHud: core and resources with the al
 
 ## Uses
 
-[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [FloatingHud](FloatingHud.md), [FrameCosts](FrameCosts.md), [Inspector](Inspector.md), [LifetimeProgress](LifetimeProgress.md), [ManagementGrid](ManagementGrid.md), [MilestoneCatalog](MilestoneCatalog.md), [Minimap](Minimap.md), [Network](Network.md), [OverlayDrawer](OverlayDrawer.md), [OverlayLayer](OverlayLayer.md), [Quickbar](Quickbar.md), [ResourceCatalog](ResourceCatalog.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [TechWindow](TechWindow.md), [UiContent](UiContent.md), [UiPreferences](UiPreferences.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
+[AlertBoard](AlertBoard.md), [AlertStrip](AlertStrip.md), [BuildCatalog](BuildCatalog.md), [BuildController](BuildController.md), [BuildingInfo](BuildingInfo.md), [Buildings](Buildings.md), [CoreResources](CoreResources.md), [CursorTooltip](CursorTooltip.md), [EnemyCard](EnemyCard.md), [ExceptionOverlay](ExceptionOverlay.md), [FloatingHud](FloatingHud.md), [FrameCosts](FrameCosts.md), [Inspector](Inspector.md), [LifetimeProgress](LifetimeProgress.md), [ManagementGrid](ManagementGrid.md), [MilestoneCatalog](MilestoneCatalog.md), [Minimap](Minimap.md), [Network](Network.md), [OverlayDrawer](OverlayDrawer.md), [OverlayLayer](OverlayLayer.md), [PauseMenu](PauseMenu.md), [Quickbar](Quickbar.md), [ResourceCatalog](ResourceCatalog.md), [ResourceDrawer](ResourceDrawer.md), [SettingsWindow](SettingsWindow.md), [StatisticsWindow](StatisticsWindow.md), [TechWindow](TechWindow.md), [UiContent](UiContent.md), [UiPreferences](UiPreferences.md), [UpgradeDrawer](UpgradeDrawer.md), [WaveCarousel](WaveCarousel.md), [WaveLog](WaveLog.md), [WavePlan](WavePlan.md)
 
 ## Used by
 

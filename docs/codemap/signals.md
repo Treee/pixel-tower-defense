@@ -122,8 +122,8 @@ Every signal a project script declares, with where it is emitted and who connect
 ## [EdgeArrow](scripts/EdgeArrow.md)
 
 - **pressed**
-  - emitted in: EdgeArrow._gui_input, test_lifetime_progress.test_the_settings_ask_before_a_reset, test_management.test_picking_a_tile_selects_the_tool_and_closes, test_phase5.test_every_tool_can_be_put_on_the_quickbar, test_tech_tree.test_the_tracker_shows_points_and_opens_the_tree, test_tech_tree.test_the_window_shows_and_sells_levels
-  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Hud._ready → `toggle_tech`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `overlays_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, MilestoneTracker._ready → `tech_pressed.emit`, OverlayDrawer._ready → `close`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `_ask_reset`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TechRow.setup → `(lambda)`, TechWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
+  - emitted in: EdgeArrow._gui_input, test_lifetime_progress.test_the_settings_ask_before_a_reset, test_management.test_picking_a_tile_selects_the_tool_and_closes, test_pause_menu.test_opening_and_resuming_are_announced_once_each, test_pause_menu.test_restart_and_quit_ask_first, test_pause_menu_scenarios.test_escape_on_the_restart_question_goes_back_to_the_menu, test_pause_menu_scenarios.test_settings_from_the_menu_go_back_to_it, test_phase5.test_every_tool_can_be_put_on_the_quickbar, test_tech_tree.test_the_tracker_shows_points_and_opens_the_tree, test_tech_tree.test_the_window_shows_and_sells_levels
+  - connected in: AlertStrip._build_icons → `(lambda)`, AlertStrip._ready → `close_list`, AlertStrip._show_list → `locate_requested.emit.bind(entry["at"])`, BuildCatalog._ready → `(lambda)`, BuildCatalog._ready → `_pick.bind(tool_id)`, BuildCatalog._ready → `close`, DebugPanel._ready → `(lambda)`, EnemyCard._ready → `close`, ExceptionOverlay._place_arrows → `locate_requested.emit`, Hud._ready → `toggle_tech`, Inspector._build_element_buttons → `(lambda)`, Inspector._ready → `_on_sell`, Inspector._ready → `close_pressed.emit`, Inspector._ready → `overdrive_toggled.emit`, Inspector._ready → `relocate_pressed.emit`, Inspector._show_kinds → `narrow_pressed.emit.bind(kind)`, ManagementGrid._ready → `build_pressed.emit`, ManagementGrid._ready → `overlays_pressed.emit`, ManagementGrid._ready → `resources_pressed.emit`, ManagementGrid._ready → `statistics_pressed.emit`, ManagementGrid._ready → `upgrades_pressed.emit`, MapTools._ready → `(lambda)`, MapTools._ready → `_on_load_map`, MapTools._ready → `_on_load_preset`, MapTools._ready → `_on_new_map`, MapTools._ready → `_on_save_map`, MapTools._ready → `_on_save_preset`, MilestoneTracker._ready → `tech_pressed.emit`, OverlayDrawer._ready → `close`, PauseMenu._ready → `_ask.bind(quit_dialog)`, PauseMenu._ready → `_ask.bind(restart_dialog)`, PauseMenu._ready → `close`, PauseMenu._ready → `settings_pressed.emit`, Quickbar._ready → `_on_slot_pressed.bind(row, index)`, Quickbar._ready → `set_active_row.bind(row)`, ResourceDrawer._ready → `close`, SettingsWindow._ready → `_ask_reset`, SettingsWindow._ready → `close`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_spawn_pressed`, StatisticsWindow._ready → `close`, TechRow.setup → `(lambda)`, TechWindow._ready → `close`, TimeModule._ready → `next_wave_pressed.emit`, TimeModule._ready → `play_pause_pressed.emit`, TimeModule._ready → `settings_pressed.emit`, TimeModule._ready → `speed_step_pressed.emit.bind(-1)`, TimeModule._ready → `speed_step_pressed.emit.bind(1)`, UpdatePanel._ready → `_on_action`, UpgradeDrawer._ready → `close`, UpgradeRow.setup → `(lambda)`
 
 ## [EnemyCard](scripts/EnemyCard.md)
 
@@ -264,6 +264,15 @@ Every signal a project script declares, with where it is emitted and who connect
 - **progress_reset_confirmed** *(shared)*
   - emitted in: Hud._ready
   - connected in: Main._ready → `_on_progress_reset_confirmed`
+- **pause_menu_toggled**
+  - emitted in: Hud._ready
+  - connected in: Main._ready → `_on_pause_menu_toggled`
+- **restart_confirmed** *(shared)*
+  - emitted in: Hud._ready
+  - connected in: Main._ready → `get_tree().reload_current_scene`
+- **quit_confirmed** *(shared)*
+  - emitted in: Hud._ready
+  - connected in: Main._ready → `get_tree().quit`
 
 ## [Inspector](scripts/Inspector.md)
 
@@ -381,6 +390,21 @@ Every signal a project script declares, with where it is emitted and who connect
 - **follow_tool_toggled**
   - emitted in: OverlayDrawer._ready
   - connected in: Hud._ready → `overlay_follow_tool_toggled.emit`
+
+## [PauseMenu](scripts/PauseMenu.md)
+
+- **toggled**
+  - emitted in: PauseMenu.close, PauseMenu.open
+  - connected in: DebugPanel._ready → `(lambda)`, Hud._ready → `pause_menu_toggled.emit`, MapTools._ready → `(lambda)`, OverlayDrawer._ready → `follow_tool_toggled.emit`, OverlayDrawer.setup → `_on_toggled.bind(overlay.id)`, ResourceRow.setup → `(lambda)`, SpawnTools._ready → `(lambda)`, SpawnTools._ready → `_on_repeat_toggled`, SpawnTools._ready → `_on_stream_toggled`, UpgradeDrawer._ready → `(lambda)`
+- **settings_pressed** *(shared)*
+  - emitted in: PauseMenu._ready
+  - connected in: Hud._ready → `settings_window.toggle`
+- **restart_confirmed** *(shared)*
+  - emitted in: PauseMenu._ready
+  - connected in: Hud._ready → `restart_confirmed.emit`
+- **quit_confirmed** *(shared)*
+  - emitted in: PauseMenu._ready
+  - connected in: Hud._ready → `quit_confirmed.emit`
 
 ## [PixelHordeField](scripts/PixelHordeField.md)
 
@@ -534,7 +558,7 @@ Every signal a project script declares, with where it is emitted and who connect
 - **next_wave_pressed** *(shared)*
   - emitted in: TimeModule._ready
   - connected in: Hud._ready → `next_wave_pressed.emit`
-- **settings_pressed**
+- **settings_pressed** *(shared)*
   - emitted in: TimeModule._ready
   - connected in: Hud._ready → `settings_window.toggle`
 

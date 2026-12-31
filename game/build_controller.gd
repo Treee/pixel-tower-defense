@@ -203,6 +203,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		was_hold = is_inspect_hold(_cancel_pressed_msec)
 		was_click = _cancel_pressed_msec >= 0 and not was_hold
 		_cancel_pressed_msec = -1
+	if not right_button and event.is_action_pressed("cancel") and _can_cancel():
+		get_viewport().set_input_as_handled() # Or Main would open the pause menu as well.
 	if tool == TOOL_MARK and _drag == Drag.NONE and event.is_action_pressed("cancel"):
 		_begin_mark(false) # A right drag clears marks; released in place it drops the tool.
 	elif tool == TOOL_MARK and _drag == Drag.MARK and not _mark_on and event.is_action_released("cancel"):
@@ -233,6 +235,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_begin_fill(tool)
 	elif event.is_action_released("place") and _drag != Drag.NONE and not (_drag == Drag.MARK and not _mark_on):
 		_end_drag(_mouse_world())
+
+
+# Whether Esc has something to cancel here: a drag, a tool or a selection.
+func _can_cancel() -> bool:
+	return _drag != Drag.NONE or _relocating or tool != TOOL_NONE or not _selected.is_empty()
 
 
 func _process(delta: float) -> void:

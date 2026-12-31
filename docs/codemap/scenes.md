@@ -76,6 +76,7 @@ Instanced in: `game/main.tscn`
 - `BuildCatalog`: instance of `game/ui/build_catalog.tscn`
 - `StatisticsWindow`: instance of `game/ui/statistics_window.tscn`
 - `TechWindow`: instance of `game/ui/tech_window.tscn`
+- `PauseMenu`: instance of `game/ui/pause_menu.tscn`
 - `SettingsWindow`: instance of `game/ui/settings_window.tscn`
 
 Instanced in: `game/main.tscn`
@@ -256,6 +257,14 @@ Loaded by: [WaveCarousel](scripts/WaveCarousel.md)
 - `.` (ScrollContainer): [MapTools](scripts/MapTools.md)
 
 Instanced in: `game/ui/debug_panel.tscn`
+
+## game/ui/pause_menu.tscn
+
+- `.` (Control): [PauseMenu](scripts/PauseMenu.md)
+
+Instanced in: `game/ui/hud.tscn`
+
+Loaded by: [test_pause_menu](scripts/test_pause_menu.md)
 
 ## game/ui/settings_window.tscn
 

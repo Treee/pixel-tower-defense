@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://game/ui/statistics_window.tscn" id="4_43u44"]
 [ext_resource type="PackedScene" path="res://game/ui/settings_window.tscn" id="4_wsmuv"]
 [ext_resource type="PackedScene" path="res://game/ui/tech_window.tscn" id="5_tech"]
+[ext_resource type="PackedScene" path="res://game/ui/pause_menu.tscn" id="6_pause"]
 
 [node name="Hud" type="CanvasLayer" unique_id=2126161758]
 script = ExtResource("1_hud")
@@ -62,6 +63,9 @@ unique_name_in_owner = true
 unique_name_in_owner = true
 
 [node name="TechWindow" parent="." instance=ExtResource("5_tech")]
+unique_name_in_owner = true
+
+[node name="PauseMenu" parent="." instance=ExtResource("6_pause")]
 unique_name_in_owner = true
 
 [node name="SettingsWindow" parent="." unique_id=1811686528 instance=ExtResource("4_wsmuv")]
