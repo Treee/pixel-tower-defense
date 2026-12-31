@@ -3,6 +3,11 @@
 Session write-ups moved out of NEXT.md on 2026-12-16, unchanged, newest sections near the top. NEXT.md keeps only the current state.
 
 
+## 2026-12-30 (Pause menu on Esc: #97)
+- The user looked for Reset progress behind Esc and didn't find it. Esc with nothing to close or cancel now pauses and opens Resume, Settings, Restart run and Quit game.
+- Tried in the game: the menu, Settings from it, restarting and quitting.
+- GUT 509/509, scenarios 167/167.
+
 ## 2026-12-30 (One front on the map edge: #80)
 - Surface runs have no nests: enemies enter at one spot on the map's edge (`FrontDirector`), about 600 px out. First enemies on the map after 6 s, at an undefended core after 31 to 40 s (3 maps; with nests 14 to 19 s).
 - A new map relaxes the ground flow field at once (2 passes per cell of its width), so the front is known while the game is still paused.

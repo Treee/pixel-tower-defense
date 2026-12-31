@@ -101,6 +101,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [Hud](scripts/Hud.md) | CanvasLayer | 1 | The run's HUD. |
 | [InspectorText](scripts/InspectorText.md) | RefCounted | 3 | The words the inspector and the cursor tooltips show, made from BuildingInfo snapshots, SelectionSummary and BuildController.placement_preview. |
 | [MapTools](scripts/MapTools.md) | ScrollContainer | 2 | The debug panel's Map tab: generator settings for a new map (layout, seed, sizes), presets of them, the paint brush, and saved maps. |
+| [PauseMenu](scripts/PauseMenu.md) | Control | 1 | The Esc menu: Resume, Settings, Restart run and Quit game over a dimmed game. |
 | [QuickbarLayout](scripts/QuickbarLayout.md) | RefCounted | 2 | Which tool sits in each quickbar slot: ROWS rows of ROW_SIZE slots, one of them active (the number keys pick its slots). |
 | [SettingsWindow](scripts/SettingsWindow.md) | Control | 1 | The centered settings window… |
 | [SpawnTools](scripts/SpawnTools.md) | ScrollContainer | 2 | The debug panel's Spawns tab… |
@@ -206,6 +207,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_lifetime_scenarios](scripts/test_lifetime_scenarios.md) | ScenarioTest |  | The player's lifetime totals (LifetimeProgress) and test runs: kills made here must not reach them. |
 | [test_material_scenarios](scripts/test_material_scenarios.md) | ScenarioTest |  | The surface materials (phase 3, 2026-12-22; DESIGN.md "Phase 3 as built")… |
 | [test_overlay_scenarios](scripts/test_overlay_scenarios.md) | ScenarioTest |  | Map overlays in the whole game (DESIGN.md "Overlays")… |
+| [test_pause_menu_scenarios](scripts/test_pause_menu_scenarios.md) | ScenarioTest |  | Esc through the whole game: it cancels what is active first, then opens the pause menu, which holds the game still and gives back the time setting from before. |
 | [test_perf_scenarios](scripts/test_perf_scenarios.md) | ScenarioTest |  | Performance at scale: CPU cost per part (FrameCosts) of a big built network, measured in the real game. |
 | [test_pickup_scenarios](scripts/test_pickup_scenarios.md) | ScenarioTest |  | Transmitters picking up drops (2026-12-17, user: "a resource dropped should never be duplicated"; extractors until 2026-12-21). |
 | [test_pocket_scenarios](scripts/test_pocket_scenarios.md) | ScenarioTest |  | Hazard pockets and den hints (surface world phase 5, 2026-12-22; DESIGN.md "Phase 5 decisions")… |
@@ -246,6 +248,7 @@ Also: [signals](signals.md) (who emits and connects each signal) · [scenes](sce
 | [test_network](scripts/test_network.md) | GutTest |  | Network, the power field… |
 | [test_noise](scripts/test_noise.md) | GutTest |  | Noise (user, 2026-12-17; DESIGN.md "Stream, surges and noise")… |
 | [test_overlays](scripts/test_overlays.md) | GutTest |  | Map overlays (DESIGN.md "Overlays"): the firepower field, which layer shows (chosen by hand or brought by a tool), and the choice kept in the preferences. |
+| [test_pause_menu](scripts/test_pause_menu.md) | GutTest |  | The pause menu on its own: what it announces, and that ending a run asks first. |
 | [test_phase5](scripts/test_phase5.md) | GutTest |  | Phase 5 of the UI: the quickbar's rows and layout, number keys by slot, the pipette, the minimap's mapping, and the statistics tables. |
 | [test_progression_sim](scripts/test_progression_sim.md) | GutTest |  | ProgressionSim: the model that paces the road to a billion kills. |
 | [test_refinery](scripts/test_refinery.md) | GutTest |  | Fire refinery auras (user, 2026-12-21; roster step 3)… |

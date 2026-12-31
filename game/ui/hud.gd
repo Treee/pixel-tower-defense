@@ -6,7 +6,7 @@ extends CanvasLayer
 ## plus the centered windows (build catalog, statistics, tech tree, settings) and the game-over panel. It only displays
 ## what it's told and reports clicks with signals; main wires it up through the methods below.
 ## Escape closes the topmost window (settings, tech tree, statistics, the catalog, then a drawer) before the build
-## tools see it; only one drawer is open at a time. Alerts (AlertBoard) come from the buildings'
+## tools see it, and with nothing left to cancel it opens the pause menu (Main asks for it); only one drawer is open at a time. Alerts (AlertBoard) come from the buildings'
 ## problems, read every alert_refresh real seconds, and from events raised by main (raise_alert)
 ## or seen here (the core taking damage).
 
@@ -30,6 +30,12 @@ signal overlay_picked(id: StringName)
 signal overlay_follow_tool_toggled(on: bool)
 ## The player confirmed in the settings that their progress over all runs should start from zero.
 signal progress_reset_confirmed
+## The pause menu opened or closed: the game stands still while it is open.
+signal pause_menu_toggled(open: bool)
+## The player confirmed in the pause menu that a new run should start.
+signal restart_confirmed
+## The player confirmed in the pause menu that the game should quit.
+signal quit_confirmed
 
 ## The hint line when nothing is selected.
 const INSPECT_HINT: String = "Hold right click: details under the cursor"
@@ -59,6 +65,7 @@ var _core_at: Vector2 = Vector2.ZERO
 @onready var game_over_label: Label = %GameOverLabel
 @onready var build_catalog: BuildCatalog = %BuildCatalog
 @onready var settings_window: SettingsWindow = %SettingsWindow
+@onready var pause_menu: PauseMenu = %PauseMenu
 @onready var statistics_window: StatisticsWindow = %StatisticsWindow
 @onready var tech_window: TechWindow = %TechWindow
 @onready var game_over_tech_button: Button = %GameOverTechButton
@@ -85,6 +92,11 @@ func _ready() -> void:
 	floating.time_module.next_wave_pressed.connect(next_wave_pressed.emit)
 	floating.time_module.settings_pressed.connect(settings_window.toggle)
 	settings_window.progress_reset_confirmed.connect(progress_reset_confirmed.emit)
+	settings_window.visibility_changed.connect(func() -> void: pause_menu.show_buttons(not settings_window.visible))
+	pause_menu.settings_pressed.connect(settings_window.toggle)
+	pause_menu.toggled.connect(pause_menu_toggled.emit)
+	pause_menu.restart_confirmed.connect(restart_confirmed.emit)
+	pause_menu.quit_confirmed.connect(quit_confirmed.emit)
 	var grid: ManagementGrid = floating.management_grid
 	grid.build_pressed.connect(toggle_build_catalog)
 	grid.upgrades_pressed.connect(toggle_upgrades)
@@ -122,6 +134,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if settings_window.visible:
 		settings_window.close()
+	elif pause_menu.visible:
+		pause_menu.close()
 	elif tech_window.visible:
 		tech_window.close()
 	elif statistics_window.visible:
@@ -290,6 +304,11 @@ func toggle_build_catalog() -> void:
 
 func toggle_settings() -> void:
 	settings_window.toggle()
+
+
+## Opens the pause menu (Esc with nothing left to close or cancel).
+func open_pause_menu() -> void:
+	pause_menu.open()
 
 
 func _show_open() -> void:
@@ -470,7 +489,7 @@ func _apply_preferences() -> void:
 func _apply_ui_scale() -> void:
 	var ui_scale: float = Preferences.ui_scale
 	var screen: Vector2 = get_viewport().get_visible_rect().size
-	for root: Control in [floating, build_catalog, tech_window, settings_window, game_over_panel] as Array[Control]:
+	for root: Control in [floating, build_catalog, tech_window, pause_menu, settings_window, game_over_panel] as Array[Control]:
 		root.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		# Grow toward the bottom right, or a new size is applied around the old center.
 		root.grow_horizontal = Control.GROW_DIRECTION_END

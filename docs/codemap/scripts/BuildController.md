@@ -62,7 +62,7 @@ Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SE
 
 ## Private methods
 
-`_input`, `_unhandled_input`, `_process`, `_draw`, `_draw_placements`, `_draw_aura`, `_draw_pickups`, `_plan_links`, `_draw_selection`, `_draw_den_circles`, `_draw_ghost`, `_draw_outline`, `_begin_drag`, `_end_drag`, `_begin_mark`, `_begin_fill`, `_place_fill`, `_placeable`, `_fill_cells`, `_update_preview`, `_move_offset`, `_set_selection`, `_move_preview`, `_wakes_den`, `_reason_lines`, `_update_hover`, `_can_move`, `_mouse_world`, `_mouse_cell_center`, `_ghost_cell`
+`_input`, `_unhandled_input`, `_can_cancel`, `_process`, `_draw`, `_draw_placements`, `_draw_aura`, `_draw_pickups`, `_plan_links`, `_draw_selection`, `_draw_den_circles`, `_draw_ghost`, `_draw_outline`, `_begin_drag`, `_end_drag`, `_begin_mark`, `_begin_fill`, `_place_fill`, `_placeable`, `_fill_cells`, `_update_preview`, `_move_offset`, `_set_selection`, `_move_preview`, `_wakes_den`, `_reason_lines`, `_update_hover`, `_can_move`, `_mouse_world`, `_mouse_cell_center`, `_ghost_cell`
 
 ## In scenes and resources
 
@@ -78,4 +78,4 @@ Also: `TOOL_NONE: int = -1`, `TOOL_WALL: int = 100`, `TOOL_MARK: int = 101`, `SE
 
 ## Tested by
 
-[test_floating_hud](test_floating_hud.md), [test_inspect_hold](test_inspect_hold.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_mark_tool](test_mark_tool.md), [test_overlays](test_overlays.md), [test_phase5](test_phase5.md), [test_ui_foundation](test_ui_foundation.md), [test_upgrades](test_upgrades.md)
+[test_floating_hud](test_floating_hud.md), [test_inspect_hold](test_inspect_hold.md), [test_inspector](test_inspector.md), [test_management](test_management.md), [test_mark_tool](test_mark_tool.md), [test_overlays](test_overlays.md), [test_pause_menu_scenarios](test_pause_menu_scenarios.md), [test_phase5](test_phase5.md), [test_ui_foundation](test_ui_foundation.md), [test_upgrades](test_upgrades.md)

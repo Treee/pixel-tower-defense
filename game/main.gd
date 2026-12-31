@@ -69,6 +69,7 @@ const CLOUD_SHADOWS: float = 0.3
 @onready var map_overlays: MapOverlays = $MapOverlays
 
 var _paused: bool = true
+var _menu_open: bool = false # The pause menu holds the game still without touching _paused.
 var _speed_index: int = 1
 var _last_frame_usec: int = 0
 # GPU world values before upgrades (upgrades scale these).
@@ -286,6 +287,9 @@ func _ready() -> void:
 	hud.speed_step_pressed.connect(_step_speed)
 	hud.next_wave_pressed.connect(wave_director.skip_break)
 	hud.progress_reset_confirmed.connect(_on_progress_reset_confirmed)
+	hud.pause_menu_toggled.connect(_on_pause_menu_toggled)
+	hud.restart_confirmed.connect(get_tree().reload_current_scene)
+	hud.quit_confirmed.connect(get_tree().quit)
 
 	run_state.reset()
 	_setup_lifetime()
@@ -360,6 +364,8 @@ func _process(delta: float) -> void:
 	_last_frame_usec = now
 	_log_spike(frame_usec)
 	var pan: Vector2 = Input.get_vector("pan_left", "pan_right", "pan_up", "pan_down")
+	if _menu_open:
+		pan = Vector2.ZERO # Arrow keys move through the menu instead.
 	camera.position += pan * pan_speed * real_delta / camera.zoom.x
 	var view: Vector2 = get_viewport_rect().size / camera.zoom
 	hud.show_view(Rect2(camera.get_screen_center_position() - view * 0.5, view))
@@ -538,6 +544,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toggle_tech()
 	elif event.is_action_pressed("toggle_settings"):
 		hud.toggle_settings()
+	elif event.is_action_pressed("cancel") and not event is InputEventMouseButton:
+		hud.open_pause_menu() # Windows, drawers and the build tools took Esc first if they had a use for it.
 	elif event.is_action_pressed("toggle_build_catalog"):
 		hud.toggle_build_catalog()
 	elif event.is_action_pressed("toggle_resources"):
@@ -1332,6 +1340,11 @@ func _on_core_destroyed() -> void:
 	hud.show_game_over(wave_director.wave)
 
 
+func _on_pause_menu_toggled(open: bool) -> void:
+	_menu_open = open
+	_apply_time()
+
+
 func _toggle_pause() -> void:
 	_paused = not _paused
 	_apply_time()
@@ -1355,9 +1368,10 @@ func _step_speed(direction: int) -> void:
 
 
 func _apply_time() -> void:
-	Engine.time_scale = 0.0 if _paused else SPEEDS[_speed_index]
-	gpu_world.frozen = _paused
-	hud.show_time(_paused, SPEEDS[_speed_index])
+	var stopped: bool = _paused or _menu_open
+	Engine.time_scale = 0.0 if stopped else SPEEDS[_speed_index]
+	gpu_world.frozen = stopped
+	hud.show_time(stopped, SPEEDS[_speed_index])
 
 
 func _on_max_fps_changed(fps: int) -> void:
